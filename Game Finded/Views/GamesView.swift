@@ -10,7 +10,7 @@
 import SwiftUI
 
 struct GamesView: View {
-    @State private var viewModel = GamesViewModel()
+    let viewModel: GamesViewModel
     @State private var showHostPicker = false
 
     var body: some View {
@@ -29,10 +29,6 @@ struct GamesView: View {
                     }
                 }
                 .refreshable { await viewModel.load() }
-                .task {
-                    await viewModel.load()
-                    viewModel.startRealtime()
-                }
                 .sheet(isPresented: $showHostPicker) {
                     HostSlotPickerSheet(slots: viewModel.openSlots) { slot, skill, gender, cap, minPlayers, description in
                         await viewModel.host(

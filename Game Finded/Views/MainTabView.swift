@@ -9,31 +9,24 @@
 import SwiftUI
 
 struct MainTabView: View {
+    // One shared games view-model across tabs, so Games and My Games stay in
+    // sync (same data, same Realtime subscription, same detail screen).
+    @State private var gamesViewModel = GamesViewModel()
+
     var body: some View {
         TabView {
-            GamesView()
+            GamesView(viewModel: gamesViewModel)
                 .tabItem { Label("Games", systemImage: "sportscourt") }
 
-            MyGamesPlaceholderView()
+            MyGamesView(viewModel: gamesViewModel)
                 .tabItem { Label("My Games", systemImage: "calendar") }
 
             ProfileView()
                 .tabItem { Label("Profile", systemImage: "person.crop.circle") }
         }
-    }
-}
-
-// MARK: - My Games
-
-private struct MyGamesPlaceholderView: View {
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView(
-                "Nothing Booked",
-                systemImage: "calendar",
-                description: Text("Games you host or RSVP to will appear here.")
-            )
-            .navigationTitle("My Games")
+        .task {
+            await gamesViewModel.load()
+            gamesViewModel.startRealtime()
         }
     }
 }
