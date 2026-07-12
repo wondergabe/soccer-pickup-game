@@ -15,11 +15,15 @@ struct RosterEntry: Codable, Hashable {
     let playerId: UUID
     let status: String        // "confirmed" | "waitlist"
     let createdAt: Date?
+    let position: String?     // "any" | "goalkeeper" | "outfield"
+    let note: String?         // optional note to the host
 
     enum CodingKeys: String, CodingKey {
         case playerId = "player_id"
         case status
         case createdAt = "created_at"
+        case position
+        case note
     }
 }
 

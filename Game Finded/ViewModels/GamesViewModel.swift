@@ -91,13 +91,18 @@ final class GamesViewModel {
         }
     }
 
-    func toggleJoin(_ match: Match) async {
+    func join(_ match: Match, position: String, note: String?) async {
         do {
-            if match.isJoined(by: currentUserId) {
-                try await matchService.leave(matchId: match.id)
-            } else {
-                try await matchService.join(matchId: match.id)
-            }
+            try await matchService.join(matchId: match.id, position: position, note: note)
+            await load()
+        } catch {
+            actionError = Self.friendly(error)
+        }
+    }
+
+    func leave(_ match: Match) async {
+        do {
+            try await matchService.leave(matchId: match.id)
             await load()
         } catch {
             actionError = Self.friendly(error)

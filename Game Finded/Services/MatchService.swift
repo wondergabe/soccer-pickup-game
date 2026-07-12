@@ -19,7 +19,7 @@ struct MatchService {
     func fetchOpenMatches() async throws -> [Match] {
         try await client
             .from("matches")
-            .select("*, slot:slots(*, facility:facilities(*)), reservations(player_id, status, created_at)")
+            .select("*, slot:slots(*, facility:facilities(*)), reservations(player_id, status, created_at, position, note)")
             .in("status", values: ["open", "full"])
             .order("created_at", ascending: true)
             .execute()
@@ -49,12 +49,13 @@ struct MatchService {
             .execute()
     }
 
-    /// RSVP the current user. The DB assigns confirmed or waitlist automatically.
-    func join(matchId: UUID) async throws {
+    /// RSVP the current user with a position preference and optional note.
+    /// The DB assigns confirmed or waitlist automatically.
+    func join(matchId: UUID, position: String, note: String?) async throws {
         let userId = try await client.auth.session.user.id
         try await client
             .from("reservations")
-            .insert(NewReservation(match_id: matchId, player_id: userId))
+            .insert(NewReservation(match_id: matchId, player_id: userId, position: position, note: note))
             .execute()
     }
 
@@ -83,5 +84,7 @@ struct MatchService {
     private struct NewReservation: Encodable {
         let match_id: UUID
         let player_id: UUID
+        let position: String
+        let note: String?
     }
 }

@@ -18,6 +18,7 @@ struct MatchDetailView: View {
     let viewModel: GamesViewModel
 
     @State private var names: [UUID: String] = [:]
+    @State private var showJoinSheet = false
     private let profileService = ProfileService()
 
     private var match: Match? { viewModel.matches.first { $0.id == matchId } }
@@ -47,6 +48,11 @@ struct MatchDetailView: View {
                 }
                 .safeAreaInset(edge: .bottom) { joinBar(match) }
                 .task(id: match.reservations.count) { await loadNames(match) }
+                .sheet(isPresented: $showJoinSheet) {
+                    JoinGameSheet(match: match, isWaitlist: match.isFull) { position, note in
+                        await viewModel.join(match, position: position, note: note)
+                    }
+                }
             } else {
                 ContentUnavailableView(
                     "Game Unavailable",
@@ -215,7 +221,7 @@ struct MatchDetailView: View {
             }
 
             ForEach(match.confirmed, id: \.playerId) { entry in
-                playerRow(entry.playerId, match: match)
+                playerRow(entry, match: match)
             }
 
             let waitlisted = match.reservations
@@ -224,30 +230,48 @@ struct MatchDetailView: View {
             if !waitlisted.isEmpty {
                 Text("Waitlist").font(.subheadline.bold()).padding(.top, 4)
                 ForEach(Array(waitlisted.enumerated()), id: \.element.playerId) { index, entry in
-                    HStack {
+                    HStack(alignment: .top) {
                         Text("#\(index + 1)").font(.caption.bold()).foregroundStyle(.secondary)
-                        playerRow(entry.playerId, match: match)
+                        playerRow(entry, match: match)
                     }
                 }
             }
         }
     }
 
-    private func playerRow(_ id: UUID, match: Match) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "person.crop.circle.fill").foregroundStyle(.tint)
-            Text(name(for: id))
-            if id == match.hostId {
-                Text("Host").font(.caption2.bold())
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(.tint.opacity(0.15), in: Capsule())
+    private func playerRow(_ entry: RosterEntry, match: Match) -> some View {
+        let id = entry.playerId
+        let viewerIsHost = match.isHosted(by: viewModel.currentUserId)
+
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 10) {
+                Image(systemName: "person.crop.circle.fill").foregroundStyle(.tint)
+                Text(name(for: id))
+                if id == match.hostId {
+                    Text("Host").font(.caption2.bold())
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(.tint.opacity(0.15), in: Capsule())
+                }
+                if id == viewModel.currentUserId {
+                    Text("You").font(.caption2).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if entry.position == "goalkeeper" {
+                    Label("GK", systemImage: "hand.raised.fill")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.orange)
+                }
             }
-            if id == viewModel.currentUserId {
-                Text("You").font(.caption2).foregroundStyle(.secondary)
+            .font(.subheadline)
+
+            // The note is only shown to the host.
+            if viewerIsHost, let note = entry.note, !note.isEmpty {
+                Text("“\(note)”")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 30)
             }
-            Spacer()
         }
-        .font(.subheadline)
     }
 
     // MARK: - Location
@@ -295,7 +319,11 @@ struct MatchDetailView: View {
         return VStack(spacing: 0) {
             Divider()
             Button {
-                Task { await viewModel.toggleJoin(match) }
+                if joined {
+                    Task { await viewModel.leave(match) }
+                } else {
+                    showJoinSheet = true
+                }
             } label: {
                 Text(ctaText(match))
                     .fontWeight(.semibold)
