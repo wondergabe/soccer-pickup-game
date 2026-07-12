@@ -35,6 +35,7 @@ final class HealthManager {
     private(set) var status: Status
     private(set) var summary: HealthSummary?
     private(set) var isRefreshing = false
+    private(set) var lastUpdated: Date?
     /// Set when the Health read-permission string is missing from Info (setup issue).
     private(set) var setupIssue = false
 
@@ -100,6 +101,7 @@ final class HealthManager {
             restingHR: resting,
             stepsToday: steps
         )
+        lastUpdated = Date()
     }
 
     // MARK: - Queries

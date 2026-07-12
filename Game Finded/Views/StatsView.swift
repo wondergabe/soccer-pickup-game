@@ -122,7 +122,11 @@ struct StatsView: View {
     @ViewBuilder
     private var healthSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Apple Watch & Oura").font(.headline)
+            HStack {
+                Text("Apple Watch & Oura").font(.headline)
+                Spacer()
+                if case .connected = health.status { syncPill }
+            }
 
             switch health.status {
             case .unavailable:
@@ -166,27 +170,69 @@ struct StatsView: View {
     }
 
     private var healthGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-            HealthMetricCard(value: "\(health.summary?.soccerSessions ?? 0)", unit: "this week",
-                             label: "Sessions", systemImage: "figure.soccer", tint: Brand.primary)
-            HealthMetricCard(value: "\(health.summary?.activeCalories ?? 0)", unit: "kcal",
-                             label: "Active energy", systemImage: "flame.fill", tint: .orange)
+        let s = health.summary
+        return LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+            HealthMetricCard(value: "\(s?.soccerSessions ?? 0)", unit: "this week",
+                             label: "Sessions", systemImage: "figure.soccer", tint: Brand.primary,
+                             level: level(Double(s?.soccerSessions ?? 0), goal: 3),
+                             status: goalStatus(Double(s?.soccerSessions ?? 0), goal: 3))
+            HealthMetricCard(value: "\(s?.activeCalories ?? 0)", unit: "kcal",
+                             label: "Active energy", systemImage: "flame.fill", tint: .orange,
+                             level: level(Double(s?.activeCalories ?? 0), goal: 1500),
+                             status: goalStatus(Double(s?.activeCalories ?? 0), goal: 1500))
             HealthMetricCard(value: distanceText, unit: "km",
-                             label: "Distance", systemImage: "figure.run", tint: .blue)
+                             label: "Distance", systemImage: "figure.run", tint: .blue,
+                             level: level(s?.distanceKm ?? 0, goal: 10),
+                             status: goalStatus(s?.distanceKm ?? 0, goal: 10))
             HealthMetricCard(value: restingText, unit: "bpm",
-                             label: "Resting HR", systemImage: "heart.fill", tint: .pink)
-            HealthMetricCard(value: "\(health.summary?.stepsToday ?? 0)", unit: "today",
-                             label: "Steps", systemImage: "shoeprints.fill", tint: .teal)
+                             label: "Resting HR", systemImage: "heart.fill", tint: .pink,
+                             level: restingLevel, status: restingStatus)
+            HealthMetricCard(value: "\(s?.stepsToday ?? 0)", unit: "today",
+                             label: "Steps", systemImage: "shoeprints.fill", tint: .teal,
+                             level: level(Double(s?.stepsToday ?? 0), goal: 10000),
+                             status: goalStatus(Double(s?.stepsToday ?? 0), goal: 10000))
         }
     }
 
-    private var distanceText: String {
-        String(format: "%.1f", health.summary?.distanceKm ?? 0)
+    private var syncPill: some View {
+        Group {
+            if health.isRefreshing {
+                Label("Syncing…", systemImage: "arrow.triangle.2.circlepath")
+                    .foregroundStyle(.secondary)
+            } else if let updated = health.lastUpdated {
+                Label("Synced \(updated.formatted(.relative(presentation: .named)))",
+                      systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(Brand.primary)
+            }
+        }
+        .font(.caption.bold())
     }
 
+    private var distanceText: String { String(format: "%.1f", health.summary?.distanceKm ?? 0) }
     private var restingText: String {
         if let hr = health.summary?.restingHR { return "\(Int(hr.rounded()))" }
         return "—"
+    }
+
+    // Goal-progress helpers (fraction toward a weekly/daily target).
+    private func level(_ value: Double, goal: Double) -> Double { min(max(value / goal, 0), 1) }
+    private func goalStatus(_ value: Double, goal: Double) -> MetricStatus {
+        let ratio = value / goal
+        if ratio >= 1 { return MetricStatus(text: "Great", color: Brand.primary) }
+        if ratio >= 0.5 { return MetricStatus(text: "On track", color: .orange) }
+        return MetricStatus(text: "Low", color: .secondary)
+    }
+
+    // Resting HR uses standard adult ranges (lower fill = healthier).
+    private var restingLevel: Double? {
+        guard let hr = health.summary?.restingHR else { return nil }
+        return min(max((hr - 40) / 60, 0), 1)
+    }
+    private var restingStatus: MetricStatus? {
+        guard let hr = health.summary?.restingHR else { return nil }
+        if hr < 60 { return MetricStatus(text: "Low", color: .blue) }
+        if hr <= 100 { return MetricStatus(text: "Normal", color: Brand.primary) }
+        return MetricStatus(text: "Elevated", color: .red)
     }
 
     // MARK: - Recent games
@@ -231,28 +277,53 @@ private struct StatTile: View {
     }
 }
 
+struct MetricStatus {
+    let text: String
+    let color: Color
+}
+
 private struct HealthMetricCard: View {
     let value: String
     let unit: String
     let label: String
     let systemImage: String
     let tint: Color
+    var level: Double?
+    var status: MetricStatus?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
                 Image(systemName: systemImage).foregroundStyle(tint)
-                Spacer()
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(value).font(.title2.bold()).contentTransition(.numericText())
+                    Text(unit).font(.caption).foregroundStyle(.secondary)
+                }
+                Text(label).font(.caption).foregroundStyle(.secondary)
+                if let status {
+                    Text(status.text).font(.caption2.bold()).foregroundStyle(status.color)
+                }
             }
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value).font(.title2.bold()).contentTransition(.numericText())
-                Text(unit).font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            if let level {
+                indicator(level: level, color: status?.color ?? tint)
             }
-            Text(label).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Brand.cornerRadius))
+    }
+
+    private func indicator(level: Double, color: Color) -> some View {
+        GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                Capsule().fill(Color(.tertiarySystemFill))
+                Capsule().fill(color)
+                    .frame(height: geo.size.height * max(0.08, min(level, 1)))
+            }
+        }
+        .frame(width: 6)
+        .padding(.vertical, 2)
     }
 }
 
