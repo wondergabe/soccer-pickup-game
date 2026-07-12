@@ -2,8 +2,8 @@
 //  ProfileService.swift
 //  Game Finded
 //
-//  Reads the current user's profile. Right now we only need the `is_host` flag,
-//  which gates the ability to create (host) games.
+//  Reads and writes profile data: the current user's profile, other players'
+//  name/avatar for rosters, avatar uploads to Storage, and host ratings.
 //
 
 import Foundation
@@ -12,44 +12,103 @@ import Supabase
 struct ProfileService {
     private let client = SupabaseManager.shared.client
 
-    /// Whether the signed-in user is an approved host.
-    func fetchIsHost() async throws -> Bool {
+    // MARK: - Current user
+
+    func fetchMyProfile() async throws -> Profile {
         let userId = try await client.auth.session.user.id
-        let rows: [HostFlag] = try await client
+        return try await client
             .from("profiles")
-            .select("is_host")
+            .select()
             .eq("id", value: userId)
-            .limit(1)
+            .single()
             .execute()
             .value
-        return rows.first?.isHost ?? false
     }
 
-    /// Display names for a set of user ids, for showing rosters and host names.
-    func fetchDisplayNames(ids: [UUID]) async throws -> [UUID: String] {
-        guard !ids.isEmpty else { return [:] }
-        let rows: [NamedProfile] = try await client
+    /// Whether the signed-in user is an approved host (used to gate hosting UI).
+    func fetchIsHost() async throws -> Bool {
+        (try? await fetchMyProfile().isHost) ?? false
+    }
+
+    func updateProfile(displayName: String, preferredPosition: String?) async throws {
+        let userId = try await client.auth.session.user.id
+        try await client
             .from("profiles")
-            .select("id, display_name")
-            .in("id", values: ids.map { $0.uuidString })
+            .update(ProfileUpdate(display_name: displayName, preferred_position: preferredPosition))
+            .eq("id", value: userId)
+            .execute()
+    }
+
+    // MARK: - Avatar (Supabase Storage)
+
+    /// Uploads JPEG avatar data, saves the public URL on the profile, returns it.
+    func uploadAvatar(_ data: Data) async throws -> String {
+        let userId = try await client.auth.session.user.id
+        let path = "\(userId.uuidString).jpg"
+        try await client.storage
+            .from("avatars")
+            .upload(path, data: data, options: FileOptions(contentType: "image/jpeg", upsert: true))
+
+        // Cache-bust so the freshly uploaded image displays immediately.
+        let base = try client.storage.from("avatars").getPublicURL(path: path).absoluteString
+        let url = base + "?t=\(Int(Date().timeIntervalSince1970))"
+
+        try await client
+            .from("profiles")
+            .update(["avatar_url": url])
+            .eq("id", value: userId)
+            .execute()
+        return url
+    }
+
+    // MARK: - Other players
+
+    /// Name + avatar for a set of user ids, for rosters/host cards.
+    func fetchPlayers(ids: [UUID]) async throws -> [UUID: PlayerProfile] {
+        guard !ids.isEmpty else { return [:] }
+        let rows: [PlayerProfile] = try await client
+            .from("profiles")
+            .select("id, display_name, avatar_url")
+            .in("id", values: ids.map(\.uuidString))
             .execute()
             .value
-        return Dictionary(uniqueKeysWithValues: rows.compactMap { row in
-            row.displayName.map { (row.id, $0) }
-        })
+        return Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
     }
 
-    private struct HostFlag: Decodable {
-        let isHost: Bool
-        enum CodingKeys: String, CodingKey { case isHost = "is_host" }
+    func fetchProfile(id: UUID) async throws -> Profile {
+        try await client
+            .from("profiles")
+            .select()
+            .eq("id", value: id)
+            .single()
+            .execute()
+            .value
     }
 
-    private struct NamedProfile: Decodable {
-        let id: UUID
-        let displayName: String?
-        enum CodingKeys: String, CodingKey {
-            case id
-            case displayName = "display_name"
-        }
+    // MARK: - Host ratings
+
+    func rateHost(matchId: UUID, hostId: UUID, stars: Int) async throws {
+        let raterId = try await client.auth.session.user.id
+        try await client
+            .from("host_ratings")
+            .upsert(
+                HostRatingPayload(match_id: matchId, host_id: hostId, rater_id: raterId, stars: stars),
+                onConflict: "match_id,rater_id"
+            )
+            .execute()
+    }
+
+    // MARK: - Payloads
+
+    private struct ProfileUpdate: Encodable {
+        let display_name: String
+        let preferred_position: String?
+    }
+
+    private struct HostRatingPayload: Encodable {
+        let match_id: UUID
+        let host_id: UUID
+        let rater_id: UUID
+        let stars: Int
     }
 }

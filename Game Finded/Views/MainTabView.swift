@@ -46,9 +46,40 @@ struct MainTabView: View {
 private struct ProfileView: View {
     @Environment(AuthViewModel.self) private var auth
 
+    @State private var profile: Profile?
+    @State private var showEdit = false
+    private let service = ProfileService()
+
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    HStack(spacing: 16) {
+                        InitialsAvatar(
+                            name: profile?.displayName ?? "?",
+                            imageURL: profile?.avatarURL,
+                            size: 64
+                        )
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(profile?.displayName ?? "Your profile").font(.headline)
+                            if let position = positionLabel {
+                                Text(position).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            if let profile, profile.isHost, profile.hostRatingCount > 0, let rating = profile.hostRating {
+                                Label(String(format: "%.1f host rating (%d)", rating, profile.hostRatingCount),
+                                      systemImage: "star.fill")
+                                    .font(.caption).foregroundStyle(.yellow)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                Section {
+                    Button("Edit Profile") { showEdit = true }
+                        .disabled(profile == nil)
+                }
+
                 Section {
                     Button(role: .destructive) {
                         Task { await auth.signOut() }
@@ -58,6 +89,24 @@ private struct ProfileView: View {
                 }
             }
             .navigationTitle("Profile")
+            .task { profile = try? await service.fetchMyProfile() }
+            .sheet(isPresented: $showEdit) {
+                if let profile {
+                    ProfileEditView(profile: profile) { updated in
+                        self.profile = updated
+                    }
+                }
+            }
+        }
+    }
+
+    private var positionLabel: String? {
+        switch profile?.preferredPosition {
+        case "st": "Striker"
+        case "cm": "Midfielder"
+        case "cb": "Defender"
+        case "gk": "Goalkeeper"
+        default: nil
         }
     }
 }

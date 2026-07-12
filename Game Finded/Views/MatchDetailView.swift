@@ -21,7 +21,10 @@ struct MatchDetailView: View {
     @State private var showDirectionsOptions = false
     @State private var showConfetti = false
     @State private var showStatsSheet = false
+    @State private var showRateHost = false
+    @State private var hostProfile: Profile?
     @Environment(\.openURL) private var openURL
+    private let profileService = ProfileService()
 
     private var match: Match? { viewModel.matches.first { $0.id == matchId } }
 
@@ -66,6 +69,15 @@ struct MatchDetailView: View {
                 }
                 .sheet(isPresented: $showStatsSheet) {
                     StatsLogSheet(matchId: match.id)
+                }
+                .sheet(isPresented: $showRateHost) {
+                    RateHostSheet(hostName: name(for: match.hostId)) { stars in
+                        try? await profileService.rateHost(matchId: match.id, hostId: match.hostId, stars: stars)
+                        hostProfile = try? await profileService.fetchProfile(id: match.hostId)
+                    }
+                }
+                .task {
+                    hostProfile = try? await profileService.fetchProfile(id: match.hostId)
                 }
             } else {
                 ContentUnavailableView(
@@ -241,12 +253,24 @@ struct MatchDetailView: View {
 
     private func hostCard(_ match: Match) -> some View {
         HStack(spacing: 12) {
-            InitialsAvatar(name: name(for: match.hostId), size: 44)
+            InitialsAvatar(name: name(for: match.hostId), imageURL: avatarURL(for: match.hostId), size: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Your host").font(.caption).foregroundStyle(.secondary)
                 Text(name(for: match.hostId)).font(.headline)
+                if let profile = hostProfile, profile.hostRatingCount > 0, let rating = profile.hostRating {
+                    Label(String(format: "%.1f · %d game%@", rating, profile.hostRatingCount, profile.hostRatingCount == 1 ? "" : "s"),
+                          systemImage: "star.fill")
+                        .font(.caption).foregroundStyle(.yellow)
+                } else {
+                    Text("New host").font(.caption).foregroundStyle(.secondary)
+                }
             }
             Spacer()
+            if canRateHost(match) {
+                Button("Rate") { showRateHost = true }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
         }
         .padding()
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
@@ -289,7 +313,7 @@ struct MatchDetailView: View {
 
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
-                InitialsAvatar(name: name(for: id), size: 32)
+                InitialsAvatar(name: name(for: id), imageURL: avatarURL(for: id), size: 32)
                 Text(name(for: id))
                 if id == match.hostId {
                     Text("Host").font(.caption2.bold())
@@ -402,8 +426,14 @@ struct MatchDetailView: View {
     // MARK: - Names
 
     private func name(for id: UUID) -> String {
-        if let name = viewModel.names[id] { return name }
+        if let name = viewModel.players[id]?.displayName { return name }
         return id == viewModel.currentUserId ? "You" : "Player"
+    }
+
+    private func avatarURL(for id: UUID) -> String? { viewModel.players[id]?.avatarURL }
+
+    private func canRateHost(_ match: Match) -> Bool {
+        match.isConfirmed(by: viewModel.currentUserId) && !match.isHosted(by: viewModel.currentUserId)
     }
 
     // MARK: - Helpers

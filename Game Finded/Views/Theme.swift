@@ -125,16 +125,15 @@ struct SkeletonCard: View {
 
 // MARK: - Avatars
 
-/// A colorful circle with a person's initials — deterministic color per name.
+/// A person's avatar: their uploaded photo if present, else a colorful circle
+/// with their initials (deterministic color per name).
 struct InitialsAvatar: View {
     let name: String
+    var imageURL: String?
     var size: CGFloat = 36
 
     private var initials: String {
-        let letters = name
-            .split(separator: " ")
-            .prefix(2)
-            .compactMap(\.first)
+        let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
         let result = String(letters).uppercased()
         return result.isEmpty ? "?" : result
     }
@@ -145,9 +144,24 @@ struct InitialsAvatar: View {
     }
 
     var body: some View {
+        Group {
+            if let imageURL, let url = URL(string: imageURL) {
+                AsyncImage(url: url) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    initialsCircle
+                }
+            } else {
+                initialsCircle
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+    }
+
+    private var initialsCircle: some View {
         Circle()
             .fill(color.gradient)
-            .frame(width: size, height: size)
             .overlay(
                 Text(initials)
                     .font(.system(size: size * 0.4, weight: .semibold))
@@ -159,14 +173,14 @@ struct InitialsAvatar: View {
 /// Overlapping avatars with a "+N" overflow bubble.
 struct AvatarStack: View {
     let ids: [UUID]
-    let names: [UUID: String]
+    let players: [UUID: PlayerProfile]
     var maxShown = 4
     var size: CGFloat = 28
 
     var body: some View {
         HStack(spacing: -size * 0.35) {
             ForEach(Array(ids.prefix(maxShown)), id: \.self) { id in
-                InitialsAvatar(name: names[id] ?? "?", size: size)
+                InitialsAvatar(name: players[id]?.displayName ?? "?", imageURL: players[id]?.avatarURL, size: size)
                     .overlay(Circle().stroke(Color(.secondarySystemGroupedBackground), lineWidth: 2))
             }
             if ids.count > maxShown {

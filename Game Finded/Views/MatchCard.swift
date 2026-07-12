@@ -12,7 +12,7 @@ import SwiftUI
 struct MatchCard: View {
     let match: Match
     let currentUserId: UUID?
-    let names: [UUID: String]
+    let players: [UUID: PlayerProfile]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -72,7 +72,7 @@ struct MatchCard: View {
 
     private var footer: some View {
         HStack {
-            AvatarStack(ids: match.confirmed.map(\.playerId), names: names)
+            AvatarStack(ids: match.confirmed.map(\.playerId), players: players)
             Spacer()
             if let status = statusText {
                 Text(status.text)

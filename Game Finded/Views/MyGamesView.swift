@@ -66,7 +66,7 @@ struct MyGamesView: View {
                         MatchCard(
                             match: match,
                             currentUserId: viewModel.currentUserId,
-                            names: viewModel.names
+                            players: viewModel.players
                         )
                     }
                     .buttonStyle(PressableCardStyle())

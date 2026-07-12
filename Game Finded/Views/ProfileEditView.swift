@@ -1,0 +1,116 @@
+//
+//  ProfileEditView.swift
+//  Game Finded
+//
+//  Edit your name, preferred position, and avatar photo. The photo uploads to
+//  Supabase Storage; name/position save to the profiles row.
+//
+
+import SwiftUI
+import PhotosUI
+
+struct ProfileEditView: View {
+    @State var profile: Profile
+    var onSaved: (Profile) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var name: String
+    @State private var position: String?
+    @State private var avatarURL: String?
+    @State private var photoItem: PhotosPickerItem?
+    @State private var isUploading = false
+    @State private var isSaving = false
+
+    private let service = ProfileService()
+
+    init(profile: Profile, onSaved: @escaping (Profile) -> Void) {
+        _profile = State(initialValue: profile)
+        self.onSaved = onSaved
+        _name = State(initialValue: profile.displayName ?? "")
+        _position = State(initialValue: profile.preferredPosition)
+        _avatarURL = State(initialValue: profile.avatarURL)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack {
+                        Spacer()
+                        VStack(spacing: 12) {
+                            InitialsAvatar(name: name.isEmpty ? "?" : name, imageURL: avatarURL, size: 92)
+                                .overlay(alignment: .bottomTrailing) {
+                                    if isUploading { ProgressView() }
+                                }
+                            PhotosPicker("Change photo", selection: $photoItem, matching: .images)
+                                .font(.subheadline)
+                        }
+                        Spacer()
+                    }
+                }
+
+                Section("Name") {
+                    TextField("Your name", text: $name)
+                        .textContentType(.name)
+                }
+
+                Section("Preferred position") {
+                    Picker("Position", selection: $position) {
+                        Text("No preference").tag(String?.none)
+                        Text("ST").tag(String?("st"))
+                        Text("CM").tag(String?("cm"))
+                        Text("CB").tag(String?("cb"))
+                        Text("GK").tag(String?("gk"))
+                    }
+                    .pickerStyle(.segmented)
+                }
+            }
+            .navigationTitle("Edit Profile")
+            .navigationBarTitleDisplayMode(.inline)
+            .sensoryFeedback(.selection, trigger: position)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { Task { await save() } }
+                        .disabled(isSaving || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .onChange(of: photoItem) { _, newItem in
+                Task { await upload(newItem) }
+            }
+        }
+    }
+
+    private func upload(_ item: PhotosPickerItem?) async {
+        guard let item else { return }
+        isUploading = true
+        defer { isUploading = false }
+        guard
+            let data = try? await item.loadTransferable(type: Data.self),
+            let url = try? await service.uploadAvatar(data)
+        else {
+            Haptics.warning()
+            return
+        }
+        avatarURL = url
+        Haptics.success()
+    }
+
+    private func save() async {
+        isSaving = true
+        defer { isSaving = false }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            try await service.updateProfile(displayName: trimmed, preferredPosition: position)
+            profile.displayName = trimmed
+            profile.preferredPosition = position
+            profile.avatarURL = avatarURL
+            Haptics.success()
+            onSaved(profile)
+            dismiss()
+        } catch {
+            Haptics.warning()
+        }
+    }
+}
