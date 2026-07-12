@@ -11,7 +11,7 @@ import SwiftUI
 struct MainTabView: View {
     var body: some View {
         TabView {
-            GamesPlaceholderView()
+            GamesView()
                 .tabItem { Label("Games", systemImage: "sportscourt") }
 
             MyGamesPlaceholderView()
@@ -19,21 +19,6 @@ struct MainTabView: View {
 
             ProfileView()
                 .tabItem { Label("Profile", systemImage: "person.crop.circle") }
-        }
-    }
-}
-
-// MARK: - Games (future slot feed)
-
-private struct GamesPlaceholderView: View {
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView(
-                "No Games Yet",
-                systemImage: "sportscourt",
-                description: Text("Open pickup games at partner facilities will show up here.")
-            )
-            .navigationTitle("Games")
         }
     }
 }
