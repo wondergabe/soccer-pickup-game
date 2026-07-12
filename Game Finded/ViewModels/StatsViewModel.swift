@@ -28,6 +28,18 @@ final class StatsViewModel {
     var gamesLogged: Int { stats.count }
     var totalGoals: Int { stats.reduce(0) { $0 + $1.goals } }
     var totalAssists: Int { stats.reduce(0) { $0 + $1.assists } }
+
+    // MARK: - This week
+
+    private var weekStart: Date {
+        Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
+    }
+    private var weekStats: [GameStat] {
+        stats.filter { ($0.match?.slot?.startTime ?? .distantPast) >= weekStart }
+    }
+    var weekGoals: Int { weekStats.reduce(0) { $0 + $1.goals } }
+    var weekAssists: Int { weekStats.reduce(0) { $0 + $1.assists } }
+    var weekGames: Int { weekStats.count }
     var wins: Int { stats.filter { $0.result == "win" }.count }
     var draws: Int { stats.filter { $0.result == "draw" }.count }
     var losses: Int { stats.filter { $0.result == "loss" }.count }

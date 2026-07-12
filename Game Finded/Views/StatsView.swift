@@ -48,9 +48,14 @@ struct StatsView: View {
         case .loaded:
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    sectionHeader("This Week")
+                    weekTiles
+                    healthSection
+
+                    sectionHeader("All Time")
                     tiles
                     if viewModel.decidedGames > 0 { recordCard }
-                    healthSection
+
                     recentGames
                 }
                 .padding()
@@ -59,7 +64,21 @@ struct StatsView: View {
         }
     }
 
-    // MARK: - Career tiles
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.title3.bold())
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Tiles
+
+    private var weekTiles: some View {
+        HStack(spacing: 12) {
+            StatTile(value: "\(viewModel.weekGoals)", label: "Goals", systemImage: "soccerball.inverse", tint: Brand.primary)
+            StatTile(value: "\(viewModel.weekAssists)", label: "Assists", systemImage: "hand.thumbsup.fill", tint: .blue)
+            StatTile(value: "\(viewModel.weekGames)", label: "Games", systemImage: "figure.soccer", tint: .orange)
+        }
+    }
 
     private var tiles: some View {
         HStack(spacing: 12) {

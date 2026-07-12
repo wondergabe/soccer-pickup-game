@@ -16,7 +16,7 @@ struct StatsService {
         let userId = try await client.auth.session.user.id
         return try await client
             .from("game_stats")
-            .select("*, match:matches(*, slot:slots(*, facility:facilities(*)))")
+            .select("*, match:matches(*, slot:slots(*, facility:facilities(*)), reservations(player_id, status, created_at, position, note))")
             .eq("player_id", value: userId)
             .order("created_at", ascending: false)
             .execute()
