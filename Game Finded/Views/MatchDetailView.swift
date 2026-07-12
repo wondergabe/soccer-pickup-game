@@ -30,6 +30,9 @@ struct MatchDetailView: View {
                         header(match)
                         chips(match)
                         title(match)
+                        if let position = match.waitlistPosition(of: viewModel.currentUserId) {
+                            waitlistBanner(position: position)
+                        }
                         if match.minPlayers > 0 { confidenceBar(match) }
                         infoGrid(match)
                         if let details = match.description, !details.isEmpty {
@@ -109,6 +112,18 @@ struct MatchDetailView: View {
                     .font(.subheadline).foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func waitlistBanner(position: Int) -> some View {
+        Label(
+            "You're #\(position) on the waitlist — we'll move you in automatically if a spot opens.",
+            systemImage: "hourglass"
+        )
+        .font(.footnote)
+        .foregroundStyle(.orange)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
     }
 
     // MARK: - Minimum-to-run confidence bar
@@ -274,7 +289,7 @@ struct MatchDetailView: View {
     // MARK: - Sticky Join bar
 
     private func joinBar(_ match: Match) -> some View {
-        let confirmed = match.isConfirmed(by: viewModel.currentUserId)
+        let joined = match.isJoined(by: viewModel.currentUserId)
         let isHost = match.isHosted(by: viewModel.currentUserId)
 
         return VStack(spacing: 0) {
@@ -288,17 +303,19 @@ struct MatchDetailView: View {
                     .frame(height: 50)
             }
             .buttonStyle(.borderedProminent)
-            .tint(confirmed ? .red : .accentColor)
-            .disabled(isHost || (match.isFull && !confirmed))
+            .tint(joined ? .red : .accentColor)
+            .disabled(isHost)
             .padding()
         }
         .background(.bar)
     }
 
     private func ctaText(_ match: Match) -> String {
-        if match.isHosted(by: viewModel.currentUserId) { return "You're hosting this game" }
-        if match.isConfirmed(by: viewModel.currentUserId) { return "Leave game" }
-        if match.isFull { return "Game is full" }
+        let userId = viewModel.currentUserId
+        if match.isHosted(by: userId) { return "You're hosting this game" }
+        if match.isConfirmed(by: userId) { return "Leave game" }
+        if let position = match.waitlistPosition(of: userId) { return "Leave waitlist (#\(position))" }
+        if match.isFull { return "Join waitlist" }
         return "Join game — Free"
     }
 

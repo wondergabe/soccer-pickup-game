@@ -34,6 +34,8 @@ final class GamesViewModel {
     private let matchService = MatchService()
     private let profileService = ProfileService()
 
+    private var realtimeStarted = false
+
     func load() async {
         do {
             currentUserId = try? await SupabaseManager.shared.client.auth.session.user.id
@@ -47,6 +49,22 @@ final class GamesViewModel {
             state = .loaded
         } catch {
             state = .error(error.localizedDescription)
+        }
+    }
+
+    /// Subscribes to reservation changes so spots-left / rosters update live.
+    /// Any insert/update/delete (someone joins, leaves, or gets promoted off the
+    /// waitlist) triggers a refresh. Safe to call repeatedly — only starts once.
+    func startRealtime() {
+        guard !realtimeStarted else { return }
+        realtimeStarted = true
+        Task { [weak self] in
+            let channel = SupabaseManager.shared.client.channel("public:reservations")
+            let changes = channel.postgresChange(AnyAction.self, schema: "public", table: "reservations")
+            await channel.subscribe()
+            for await _ in changes {
+                await self?.load()
+            }
         }
     }
 
