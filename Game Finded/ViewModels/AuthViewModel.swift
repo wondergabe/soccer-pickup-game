@@ -30,6 +30,8 @@ final class AuthViewModel {
     private(set) var sessionState: SessionState = .loading
     /// A friendly, user-facing error message (nil when there's nothing to show).
     var errorMessage: String?
+    /// A non-error status note, e.g. "check your email to confirm."
+    var infoMessage: String?
     /// True while an auth network call is in flight (drives spinners / disabling).
     var isProcessing = false
 
@@ -69,8 +71,20 @@ final class AuthViewModel {
 
     func signUp(email: String, password: String) async {
         guard validate(email: email, password: password) else { return }
-        await run {
-            try await self.client.auth.signUp(email: email, password: password)
+        isProcessing = true
+        errorMessage = nil
+        infoMessage = nil
+        defer { isProcessing = false }
+        do {
+            let response = try await client.auth.signUp(email: email, password: password)
+            // When "Confirm email" is on, Supabase creates the user but returns
+            // no session — so the auth listener won't route us in. Tell the user
+            // to check their inbox instead of appearing to do nothing.
+            if response.session == nil {
+                infoMessage = "Account created! Check your email to confirm your address, then sign in."
+            }
+        } catch {
+            errorMessage = Self.friendlyMessage(for: error)
         }
     }
 
@@ -134,6 +148,7 @@ final class AuthViewModel {
     private func run(_ operation: @escaping () async throws -> Void) async {
         isProcessing = true
         errorMessage = nil
+        infoMessage = nil
         defer { isProcessing = false }
         do {
             try await operation()
@@ -146,6 +161,7 @@ final class AuthViewModel {
     /// mistakes. Returns false and sets `errorMessage` when input is invalid.
     private func validate(email: String, password: String) -> Bool {
         errorMessage = nil
+        infoMessage = nil
         let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.contains("@"), trimmed.contains(".") else {
             errorMessage = "Please enter a valid email address."
@@ -163,6 +179,12 @@ final class AuthViewModel {
         let message = error.localizedDescription
         if message.localizedCaseInsensitiveContains("invalid login") {
             return "Incorrect email or password."
+        }
+        if message.localizedCaseInsensitiveContains("not confirmed") {
+            return "Please confirm your email first — check your inbox for the confirmation link."
+        }
+        if message.localizedCaseInsensitiveContains("rate limit") {
+            return "Too many attempts. Please wait a minute and try again."
         }
         if message.localizedCaseInsensitiveContains("already registered") ||
             message.localizedCaseInsensitiveContains("already been registered") {

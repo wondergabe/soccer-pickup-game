@@ -44,6 +44,13 @@ struct AuthView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
+                    if let infoMessage = auth.infoMessage {
+                        Text(infoMessage)
+                            .font(.footnote)
+                            .foregroundStyle(.green)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
                     primaryButton
                     toggleModeButton
                     dividerRow
