@@ -69,14 +69,24 @@ final class AuthViewModel {
 
     // MARK: - Email / password
 
-    func signUp(email: String, password: String) async {
+    func signUp(email: String, password: String, displayName: String) async {
         guard validate(email: email, password: password) else { return }
+        let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else {
+            errorMessage = "Please enter your name."
+            return
+        }
         isProcessing = true
         errorMessage = nil
         infoMessage = nil
         defer { isProcessing = false }
         do {
-            let response = try await client.auth.signUp(email: email, password: password)
+            // Passed as user metadata; the profiles trigger copies it into display_name.
+            let response = try await client.auth.signUp(
+                email: email,
+                password: password,
+                data: ["display_name": .string(trimmedName)]
+            )
             // When "Confirm email" is on, Supabase creates the user but returns
             // no session — so the auth listener won't route us in. Tell the user
             // to check their inbox instead of appearing to do nothing.

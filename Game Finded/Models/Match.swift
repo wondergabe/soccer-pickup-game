@@ -4,17 +4,22 @@
 //
 //  A hosted game: one host claims an open slot and sets the match parameters.
 //  Other players RSVP via `reservations`. We embed the slot (+ facility) and the
-//  roster's player IDs so we can show spots-left and whether the current user is in.
+//  roster (player id + status + created_at) so we can show counts, waitlist
+//  position, and whether the current user is in.
 //
 
 import Foundation
 
-/// Minimal roster entry — we only fetch player_id to count spots and detect "am I in".
+/// A roster entry as returned by the embedded `reservations(...)` select.
 struct RosterEntry: Codable, Hashable {
     let playerId: UUID
+    let status: String        // "confirmed" | "waitlist"
+    let createdAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case playerId = "player_id"
+        case status
+        case createdAt = "created_at"
     }
 }
 
@@ -25,6 +30,8 @@ struct Match: Codable, Identifiable, Hashable {
     let skillLevel: String     // "all" | "beginner" | "intermediate" | "advanced"
     let genderMix: String      // "coed" | "mens" | "womens"
     let playerCap: Int
+    let minPlayers: Int        // 0 = no minimum
+    let description: String?
     let status: String         // "open" | "full" | "cancelled"
     let slot: Slot?
     let reservations: [RosterEntry]
@@ -36,22 +43,42 @@ struct Match: Codable, Identifiable, Hashable {
         case skillLevel = "skill_level"
         case genderMix = "gender_mix"
         case playerCap = "player_cap"
+        case minPlayers = "min_players"
+        case description
         case status
         case slot
         case reservations
     }
 
-    var joinedCount: Int { reservations.count }
+    // MARK: - Roster math (confirmed vs waitlist)
+
+    var confirmed: [RosterEntry] { reservations.filter { $0.status == "confirmed" } }
+    var joinedCount: Int { confirmed.count }
+    var waitlistCount: Int { reservations.filter { $0.status == "waitlist" }.count }
     var spotsLeft: Int { max(0, playerCap - joinedCount) }
     var isFull: Bool { joinedCount >= playerCap }
 
-    func isJoined(by userId: UUID?) -> Bool {
-        guard let userId else { return false }
-        return reservations.contains { $0.playerId == userId }
+    /// Whether enough players have confirmed for the game to actually run.
+    var meetsMinimum: Bool { minPlayers <= 0 || joinedCount >= minPlayers }
+    var playersUntilMinimum: Int { max(0, minPlayers - joinedCount) }
+
+    func myStatus(_ userId: UUID?) -> String? {
+        guard let userId else { return nil }
+        return reservations.first { $0.playerId == userId }?.status
     }
 
-    func isHosted(by userId: UUID?) -> Bool {
-        guard let userId else { return false }
-        return hostId == userId
+    func isJoined(by userId: UUID?) -> Bool { myStatus(userId) != nil }
+    func isConfirmed(by userId: UUID?) -> Bool { myStatus(userId) == "confirmed" }
+    func isWaitlisted(by userId: UUID?) -> Bool { myStatus(userId) == "waitlist" }
+    func isHosted(by userId: UUID?) -> Bool { userId != nil && hostId == userId }
+
+    /// 1-based waitlist position for the given user, or nil if not waitlisted.
+    func waitlistPosition(of userId: UUID?) -> Int? {
+        guard let userId else { return nil }
+        let ordered = reservations
+            .filter { $0.status == "waitlist" }
+            .sorted { ($0.createdAt ?? .distantFuture) < ($1.createdAt ?? .distantFuture) }
+        guard let index = ordered.firstIndex(where: { $0.playerId == userId }) else { return nil }
+        return index + 1
     }
 }

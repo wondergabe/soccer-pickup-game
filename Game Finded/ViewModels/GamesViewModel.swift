@@ -50,13 +50,22 @@ final class GamesViewModel {
         }
     }
 
-    func host(slot: Slot, skillLevel: String, genderMix: String, playerCap: Int) async {
+    func host(
+        slot: Slot,
+        skillLevel: String,
+        genderMix: String,
+        playerCap: Int,
+        minPlayers: Int,
+        description: String?
+    ) async {
         do {
             try await matchService.hostMatch(
                 slotId: slot.id,
                 skillLevel: skillLevel,
                 genderMix: genderMix,
-                playerCap: playerCap
+                playerCap: playerCap,
+                minPlayers: minPlayers,
+                description: description
             )
             await load()
         } catch {

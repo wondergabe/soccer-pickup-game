@@ -13,6 +13,7 @@ struct AuthView: View {
     @Environment(AuthViewModel.self) private var auth
 
     @State private var isSignUp = false
+    @State private var displayName = ""
     @State private var email = ""
     @State private var password = ""
 
@@ -26,6 +27,12 @@ struct AuthView: View {
                     header
 
                     VStack(spacing: 12) {
+                        if isSignUp {
+                            TextField("Your name", text: $displayName)
+                                .textContentType(.name)
+                                .autocorrectionDisabled()
+                        }
+
                         TextField("Email", text: $email)
                             .textContentType(.emailAddress)
                             .keyboardType(.emailAddress)
@@ -93,7 +100,7 @@ struct AuthView: View {
         Button {
             Task {
                 if isSignUp {
-                    await auth.signUp(email: email, password: password)
+                    await auth.signUp(email: email, password: password, displayName: displayName)
                 } else {
                     await auth.signIn(email: email, password: password)
                 }

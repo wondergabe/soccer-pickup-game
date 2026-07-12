@@ -2,11 +2,12 @@
 //  MatchDetailView.swift
 //  Game Finded
 //
-//  The screen you land on when tapping a game in the feed: the details, who's
-//  going, where it's played, and a sticky Join / Leave action pinned to the bottom.
+//  The screen you land on when tapping a game: details, the minimum-to-run
+//  confidence bar, host, who's going, where it's played, and a sticky Join / Leave
+//  action pinned to the bottom.
 //
-//  It reads the match live from GamesViewModel by id, so joining/leaving (and later
-//  realtime updates) keep this screen in sync without passing a stale copy around.
+//  Reads the match live from GamesViewModel by id so joining/leaving keeps it in
+//  sync. Roster/host display names are fetched separately (they live in profiles).
 //
 
 import SwiftUI
@@ -15,6 +16,9 @@ import MapKit
 struct MatchDetailView: View {
     let matchId: UUID
     let viewModel: GamesViewModel
+
+    @State private var names: [UUID: String] = [:]
+    private let profileService = ProfileService()
 
     private var match: Match? { viewModel.matches.first { $0.id == matchId } }
 
@@ -26,7 +30,12 @@ struct MatchDetailView: View {
                         header(match)
                         chips(match)
                         title(match)
+                        if match.minPlayers > 0 { confidenceBar(match) }
                         infoGrid(match)
+                        if let details = match.description, !details.isEmpty {
+                            detailsSection(details)
+                        }
+                        hostCard(match)
                         playersSection(match)
                         locationSection(match)
                         Color.clear.frame(height: 8)
@@ -34,6 +43,7 @@ struct MatchDetailView: View {
                     .padding()
                 }
                 .safeAreaInset(edge: .bottom) { joinBar(match) }
+                .task(id: match.reservations.count) { await loadNames(match) }
             } else {
                 ContentUnavailableView(
                     "Game Unavailable",
@@ -50,23 +60,15 @@ struct MatchDetailView: View {
 
     private func header(_ match: Match) -> some View {
         ZStack(alignment: .bottomLeading) {
-            LinearGradient(
-                colors: [.green, .teal],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            LinearGradient(colors: [.green, .teal], startPoint: .topLeading, endPoint: .bottomTrailing)
             Image(systemName: "soccerball")
                 .font(.system(size: 90))
                 .foregroundStyle(.white.opacity(0.18))
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .trailing)
-
             VStack(alignment: .leading, spacing: 2) {
-                Text(match.slot?.facility?.name ?? "Pickup Game")
-                    .font(.title2.bold())
-                if let city = match.slot?.facility?.city {
-                    Text(city).font(.subheadline)
-                }
+                Text(match.slot?.facility?.name ?? "Pickup Game").font(.title2.bold())
+                if let city = match.slot?.facility?.city { Text(city).font(.subheadline) }
             }
             .foregroundStyle(.white)
             .padding()
@@ -104,10 +106,38 @@ struct MatchDetailView: View {
                 .font(.title3.bold())
             if let name = match.slot?.facility?.name {
                 Label(name, systemImage: "mappin.and.ellipse")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.secondary)
             }
         }
+    }
+
+    // MARK: - Minimum-to-run confidence bar
+
+    private func confidenceBar(_ match: Match) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(match.meetsMinimum ? "This game is on! 🎉" : "Almost there")
+                    .font(.subheadline.bold())
+                Spacer()
+                Text("\(match.joinedCount)/\(match.minPlayers)")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            ProgressView(
+                value: Double(min(match.joinedCount, match.minPlayers)),
+                total: Double(match.minPlayers)
+            )
+            .tint(match.meetsMinimum ? .green : .orange)
+
+            if match.meetsMinimum {
+                Label("Enough players to run the game.", systemImage: "checkmark.circle.fill")
+                    .font(.caption).foregroundStyle(.green)
+            } else {
+                Text("\(match.playersUntilMinimum) more to lock it in!")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+        }
+        .padding()
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 
     // MARK: - Info grid
@@ -119,7 +149,7 @@ struct MatchDetailView: View {
                          value: slot.startTime.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()),
                          subtitle: relativeDay(slot.startTime))
                 InfoCard(title: "Time",
-                         value: "\(slot.startTime.formatted(date: .omitted, time: .shortened))",
+                         value: slot.startTime.formatted(date: .omitted, time: .shortened),
                          subtitle: "Ends \(slot.endTime.formatted(date: .omitted, time: .shortened))")
                 InfoCard(title: "Game type",
                          value: slot.fieldSize,
@@ -131,6 +161,33 @@ struct MatchDetailView: View {
         }
     }
 
+    // MARK: - Description
+
+    private func detailsSection(_ details: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Details").font(.headline)
+            Text(details).font(.subheadline).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Host
+
+    private func hostCard(_ match: Match) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "person.crop.circle.fill")
+                .font(.system(size: 40))
+                .foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Your host").font(.caption).foregroundStyle(.secondary)
+                Text(name(for: match.hostId)).font(.headline)
+            }
+            Spacer()
+        }
+        .padding()
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+
     // MARK: - Players
 
     private func playersSection(_ match: Match) -> some View {
@@ -139,28 +196,43 @@ struct MatchDetailView: View {
                 Text("Players").font(.headline)
                 Spacer()
                 Text("\(match.joinedCount)/\(match.playerCap)")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.secondary)
+                    .font(.subheadline.bold()).foregroundStyle(.secondary)
             }
 
-            HStack(spacing: 6) {
-                ForEach(0..<min(match.joinedCount, 12), id: \.self) { _ in
-                    Image(systemName: "person.crop.circle.fill")
-                        .foregroundStyle(.tint)
-                }
-                ForEach(0..<min(match.spotsLeft, 12), id: \.self) { _ in
-                    Image(systemName: "person.crop.circle.badge.plus")
-                        .foregroundStyle(.secondary.opacity(0.4))
-                }
+            ForEach(match.confirmed, id: \.playerId) { entry in
+                playerRow(entry.playerId, match: match)
             }
-            .font(.title3)
 
-            if match.isJoined(by: viewModel.currentUserId) {
-                Label("You're in this game", systemImage: "checkmark.seal.fill")
-                    .font(.footnote)
-                    .foregroundStyle(.green)
+            let waitlisted = match.reservations
+                .filter { $0.status == "waitlist" }
+                .sorted { ($0.createdAt ?? .distantFuture) < ($1.createdAt ?? .distantFuture) }
+            if !waitlisted.isEmpty {
+                Text("Waitlist").font(.subheadline.bold()).padding(.top, 4)
+                ForEach(Array(waitlisted.enumerated()), id: \.element.playerId) { index, entry in
+                    HStack {
+                        Text("#\(index + 1)").font(.caption.bold()).foregroundStyle(.secondary)
+                        playerRow(entry.playerId, match: match)
+                    }
+                }
             }
         }
+    }
+
+    private func playerRow(_ id: UUID, match: Match) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "person.crop.circle.fill").foregroundStyle(.tint)
+            Text(name(for: id))
+            if id == match.hostId {
+                Text("Host").font(.caption2.bold())
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(.tint.opacity(0.15), in: Capsule())
+            }
+            if id == viewModel.currentUserId {
+                Text("You").font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .font(.subheadline)
     }
 
     // MARK: - Location
@@ -170,7 +242,6 @@ struct MatchDetailView: View {
         if let facility = match.slot?.facility {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Where you'll play").font(.headline)
-
                 if let coordinate = coordinate(for: facility) {
                     Map(initialPosition: .region(MKCoordinateRegion(
                         center: coordinate,
@@ -182,14 +253,12 @@ struct MatchDetailView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .allowsHitTesting(false)
                 }
-
                 VStack(alignment: .leading, spacing: 2) {
                     Text(facility.name).font(.subheadline.bold())
                     if let address = facility.address {
                         Text(address).font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
-
                 if let coordinate = coordinate(for: facility) {
                     Button {
                         openInMaps(facility, coordinate: coordinate)
@@ -205,7 +274,7 @@ struct MatchDetailView: View {
     // MARK: - Sticky Join bar
 
     private func joinBar(_ match: Match) -> some View {
-        let joined = match.isJoined(by: viewModel.currentUserId)
+        let confirmed = match.isConfirmed(by: viewModel.currentUserId)
         let isHost = match.isHosted(by: viewModel.currentUserId)
 
         return VStack(spacing: 0) {
@@ -213,24 +282,39 @@ struct MatchDetailView: View {
             Button {
                 Task { await viewModel.toggleJoin(match) }
             } label: {
-                Text(ctaText(joined: joined, isHost: isHost, isFull: match.isFull))
+                Text(ctaText(match))
                     .fontWeight(.semibold)
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
             }
             .buttonStyle(.borderedProminent)
-            .tint(joined ? .red : .accentColor)
-            .disabled(isHost || (match.isFull && !joined))
+            .tint(confirmed ? .red : .accentColor)
+            .disabled(isHost || (match.isFull && !confirmed))
             .padding()
         }
         .background(.bar)
     }
 
-    private func ctaText(joined: Bool, isHost: Bool, isFull: Bool) -> String {
-        if isHost { return "You're hosting this game" }
-        if joined { return "Leave game" }
-        if isFull { return "Game is full" }
+    private func ctaText(_ match: Match) -> String {
+        if match.isHosted(by: viewModel.currentUserId) { return "You're hosting this game" }
+        if match.isConfirmed(by: viewModel.currentUserId) { return "Leave game" }
+        if match.isFull { return "Game is full" }
         return "Join game — Free"
+    }
+
+    // MARK: - Names
+
+    private func loadNames(_ match: Match) async {
+        var ids = Set(match.reservations.map(\.playerId))
+        ids.insert(match.hostId)
+        if let fetched = try? await profileService.fetchDisplayNames(ids: Array(ids)) {
+            names.merge(fetched) { _, new in new }
+        }
+    }
+
+    private func name(for id: UUID) -> String {
+        if id == viewModel.currentUserId { return names[id] ?? "You" }
+        return names[id] ?? "Player"
     }
 
     // MARK: - Helpers
@@ -302,14 +386,9 @@ private struct InfoCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title.uppercased())
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.headline)
-            Text(subtitle)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text(title.uppercased()).font(.caption2).foregroundStyle(.secondary)
+            Text(value).font(.headline)
+            Text(subtitle).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()

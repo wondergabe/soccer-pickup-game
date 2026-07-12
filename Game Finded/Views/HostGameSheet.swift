@@ -12,11 +12,13 @@ import SwiftUI
 struct HostGameForm: View {
     let slot: Slot
     /// Called with the chosen settings; the caller performs the async host + dismiss.
-    let onHost: (_ skill: String, _ gender: String, _ cap: Int) async -> Void
+    let onHost: (_ skill: String, _ gender: String, _ cap: Int, _ minPlayers: Int, _ description: String?) async -> Void
 
     @State private var skill = "all"
     @State private var gender = "coed"
     @State private var cap = 12
+    @State private var minPlayers = 8
+    @State private var details = ""
     @State private var isSubmitting = false
 
     var body: some View {
@@ -40,10 +42,17 @@ struct HostGameForm: View {
                     Text("Women's").tag("womens")
                 }
                 Stepper("Player cap: \(cap)", value: $cap, in: 2...30)
+                Stepper("Minimum to play: \(minPlayers)", value: $minPlayers, in: 0...cap)
+            }
+
+            Section("Details (optional)") {
+                TextField("Format, rules, what to bring…", text: $details, axis: .vertical)
+                    .lineLimit(3...6)
             }
 
             Section {
-                Text("You'll be added as the first player. \(cap - 1) more can join.")
+                Text("You'll be added as the first player. \(cap - 1) more can join."
+                     + (minPlayers > 0 ? " The game runs once \(minPlayers) confirm." : ""))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -55,7 +64,8 @@ struct HostGameForm: View {
                 Button("Host") {
                     Task {
                         isSubmitting = true
-                        await onHost(skill, gender, cap)
+                        let trimmed = details.trimmingCharacters(in: .whitespacesAndNewlines)
+                        await onHost(skill, gender, cap, minPlayers, trimmed.isEmpty ? nil : trimmed)
                         isSubmitting = false
                     }
                 }

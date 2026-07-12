@@ -4,7 +4,7 @@
 //
 //  Postgrest calls for hosting games and RSVPing. Hosting goes through a database
 //  function (`host_match`) so claiming the slot, creating the match, and adding the
-//  host to the roster all happen atomically. The roster cap is enforced server-side.
+//  host to the roster all happen atomically. Roster status is assigned server-side.
 //
 
 import Foundation
@@ -19,7 +19,7 @@ struct MatchService {
     func fetchOpenMatches() async throws -> [Match] {
         try await client
             .from("matches")
-            .select("*, slot:slots(*, facility:facilities(*)), reservations(player_id)")
+            .select("*, slot:slots(*, facility:facilities(*)), reservations(player_id, status, created_at)")
             .in("status", values: ["open", "full"])
             .order("created_at", ascending: true)
             .execute()
@@ -29,18 +29,27 @@ struct MatchService {
     // MARK: - Write
 
     /// Claims an open slot and creates a match with the host as player 1.
-    func hostMatch(slotId: UUID, skillLevel: String, genderMix: String, playerCap: Int) async throws {
+    func hostMatch(
+        slotId: UUID,
+        skillLevel: String,
+        genderMix: String,
+        playerCap: Int,
+        minPlayers: Int,
+        description: String?
+    ) async throws {
         try await client
             .rpc("host_match", params: HostParams(
                 p_slot_id: slotId,
                 p_skill_level: skillLevel,
                 p_gender_mix: genderMix,
-                p_player_cap: playerCap
+                p_player_cap: playerCap,
+                p_min_players: minPlayers,
+                p_description: description
             ))
             .execute()
     }
 
-    /// RSVP the current user. The DB trigger rejects this if the game is full.
+    /// RSVP the current user. The DB assigns confirmed or waitlist automatically.
     func join(matchId: UUID) async throws {
         let userId = try await client.auth.session.user.id
         try await client
@@ -67,6 +76,8 @@ struct MatchService {
         let p_skill_level: String
         let p_gender_mix: String
         let p_player_cap: Int
+        let p_min_players: Int
+        let p_description: String?
     }
 
     private struct NewReservation: Encodable {

@@ -11,7 +11,7 @@ import SwiftUI
 struct HostSlotPickerSheet: View {
     let slots: [Slot]
     /// Performs the host action. The sheet dismisses itself afterward.
-    let onHost: (_ slot: Slot, _ skill: String, _ gender: String, _ cap: Int) async -> Void
+    let onHost: (_ slot: Slot, _ skill: String, _ gender: String, _ cap: Int, _ minPlayers: Int, _ description: String?) async -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -27,8 +27,8 @@ struct HostSlotPickerSheet: View {
                 } else {
                     List(slots) { slot in
                         NavigationLink {
-                            HostGameForm(slot: slot) { skill, gender, cap in
-                                await onHost(slot, skill, gender, cap)
+                            HostGameForm(slot: slot) { skill, gender, cap, minPlayers, description in
+                                await onHost(slot, skill, gender, cap, minPlayers, description)
                                 dismiss()
                             }
                         } label: {

@@ -31,8 +31,15 @@ struct GamesView: View {
                 .refreshable { await viewModel.load() }
                 .task { await viewModel.load() }
                 .sheet(isPresented: $showHostPicker) {
-                    HostSlotPickerSheet(slots: viewModel.openSlots) { slot, skill, gender, cap in
-                        await viewModel.host(slot: slot, skillLevel: skill, genderMix: gender, playerCap: cap)
+                    HostSlotPickerSheet(slots: viewModel.openSlots) { slot, skill, gender, cap, minPlayers, description in
+                        await viewModel.host(
+                            slot: slot,
+                            skillLevel: skill,
+                            genderMix: gender,
+                            playerCap: cap,
+                            minPlayers: minPlayers,
+                            description: description
+                        )
                     }
                 }
                 .alert(

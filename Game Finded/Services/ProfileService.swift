@@ -25,8 +25,31 @@ struct ProfileService {
         return rows.first?.isHost ?? false
     }
 
+    /// Display names for a set of user ids, for showing rosters and host names.
+    func fetchDisplayNames(ids: [UUID]) async throws -> [UUID: String] {
+        guard !ids.isEmpty else { return [:] }
+        let rows: [NamedProfile] = try await client
+            .from("profiles")
+            .select("id, display_name")
+            .in("id", values: ids.map { $0.uuidString })
+            .execute()
+            .value
+        return Dictionary(uniqueKeysWithValues: rows.compactMap { row in
+            row.displayName.map { (row.id, $0) }
+        })
+    }
+
     private struct HostFlag: Decodable {
         let isHost: Bool
         enum CodingKeys: String, CodingKey { case isHost = "is_host" }
+    }
+
+    private struct NamedProfile: Decodable {
+        let id: UUID
+        let displayName: String?
+        enum CodingKeys: String, CodingKey {
+            case id
+            case displayName = "display_name"
+        }
     }
 }
