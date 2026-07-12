@@ -1,0 +1,20 @@
+# --- macOS / iCloud ---
+.DS_Store
+
+# --- Xcode ---
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+*.moved-aside
+
+# --- Swift Package Manager ---
+.swiftpm/
+.build/
+
+# --- Secrets ---
+# The real Supabase config lives here. The anon/publishable key is a *public*
+# client key (protected by Row Level Security on the server), so this is more
+# about building a good habit than hiding a true secret. See
+# SupabaseConfig.example.swift for the template to recreate it.
+Game Finded/Config/SupabaseConfig.swift
