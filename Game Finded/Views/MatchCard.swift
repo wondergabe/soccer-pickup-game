@@ -63,9 +63,11 @@ struct MatchCard: View {
             HStack(spacing: 4) {
                 Image(systemName: "person.2.fill")
                 Text("\(match.joinedCount)/\(match.playerCap)")
+                    .contentTransition(.numericText())
             }
             .font(.subheadline.bold())
             .foregroundStyle(countColor)
+            .animation(.snappy, value: match.joinedCount)
         }
     }
 

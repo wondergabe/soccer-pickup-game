@@ -59,6 +59,10 @@ struct HostGameForm: View {
         }
         .navigationTitle("Host Game")
         .navigationBarTitleDisplayMode(.inline)
+        .sensoryFeedback(.selection, trigger: skill)
+        .sensoryFeedback(.selection, trigger: gender)
+        .sensoryFeedback(.selection, trigger: cap)
+        .sensoryFeedback(.selection, trigger: minPlayers)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Host") {

@@ -29,6 +29,9 @@ struct GamesView: View {
     var body: some View {
         NavigationStack {
             content
+                .sensoryFeedback(.selection, trigger: skillFilter)
+                .sensoryFeedback(.selection, trigger: genderFilter)
+                .sensoryFeedback(.selection, trigger: spotsOnly)
                 .navigationTitle("Games")
                 .toolbar {
                     if viewModel.isHost {

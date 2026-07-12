@@ -66,6 +66,8 @@ struct JoinGameSheet: View {
             }
             .navigationTitle(isWaitlist ? "Join Waitlist" : "Join Game")
             .navigationBarTitleDisplayMode(.inline)
+            .sensoryFeedback(.selection, trigger: position)
+            .sensoryFeedback(.selection, trigger: agreed)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

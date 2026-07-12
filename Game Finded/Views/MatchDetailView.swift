@@ -45,6 +45,7 @@ struct MatchDetailView: View {
                         Color.clear.frame(height: 8)
                     }
                     .padding()
+                    .animation(.spring(response: 0.4, dampingFraction: 0.82), value: match.reservations)
                 }
                 .safeAreaInset(edge: .bottom) { joinBar(match) }
                 .sheet(isPresented: $showJoinSheet) {
@@ -141,6 +142,7 @@ struct MatchDetailView: View {
                 Spacer()
                 Text("\(match.joinedCount)/\(match.minPlayers)")
                     .font(.subheadline).foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
             }
             ProgressView(
                 value: Double(min(match.joinedCount, match.minPlayers)),
@@ -215,6 +217,7 @@ struct MatchDetailView: View {
                 Spacer()
                 Text("\(match.joinedCount)/\(match.playerCap)")
                     .font(.subheadline.bold()).foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
             }
 
             ForEach(match.confirmed, id: \.playerId) { entry in

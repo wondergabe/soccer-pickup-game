@@ -12,19 +12,24 @@ struct MainTabView: View {
     // One shared games view-model across tabs, so Games and My Games stay in
     // sync (same data, same Realtime subscription, same detail screen).
     @State private var gamesViewModel = GamesViewModel()
+    @State private var selection = 0
 
     var body: some View {
-        TabView {
+        TabView(selection: $selection) {
             GamesView(viewModel: gamesViewModel)
+                .tag(0)
                 .tabItem { Label("Games", systemImage: "sportscourt") }
 
             MyGamesView(viewModel: gamesViewModel)
+                .tag(1)
                 .tabItem { Label("My Games", systemImage: "calendar") }
 
             ProfileView()
+                .tag(2)
                 .tabItem { Label("Profile", systemImage: "person.crop.circle") }
         }
         .tint(Brand.primary)
+        .sensoryFeedback(.selection, trigger: selection)
         .task {
             await gamesViewModel.load()
             gamesViewModel.startRealtime()
