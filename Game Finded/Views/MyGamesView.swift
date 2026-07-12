@@ -69,7 +69,7 @@ struct MyGamesView: View {
                             names: viewModel.names
                         )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableCardStyle())
                 }
             } header: {
                 Text(title)

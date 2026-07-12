@@ -100,8 +100,10 @@ final class GamesViewModel {
                 minPlayers: minPlayers,
                 description: description
             )
+            Haptics.success()
             await load()
         } catch {
+            Haptics.warning()
             actionError = Self.friendly(error)
         }
     }
@@ -109,8 +111,10 @@ final class GamesViewModel {
     func join(_ match: Match, position: String, note: String?) async {
         do {
             try await matchService.join(matchId: match.id, position: position, note: note)
+            Haptics.success()
             await load()
         } catch {
+            Haptics.warning()
             actionError = Self.friendly(error)
         }
     }
@@ -118,8 +122,10 @@ final class GamesViewModel {
     func leave(_ match: Match) async {
         do {
             try await matchService.leave(matchId: match.id)
+            Haptics.tap()
             await load()
         } catch {
+            Haptics.warning()
             actionError = Self.friendly(error)
         }
     }

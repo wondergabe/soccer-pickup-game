@@ -50,6 +50,37 @@ struct TagChip: View {
     }
 }
 
+// MARK: - Button style
+
+/// Subtle press-scale for tappable cards (also keeps the label's own colors).
+struct PressableCardStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+// MARK: - Filter chip
+
+struct FilterChip: View {
+    let title: String
+    var active = false
+    var showsChevron = true
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(title)
+            if showsChevron { Image(systemName: "chevron.down").font(.caption2.bold()) }
+        }
+        .font(.subheadline.weight(.medium))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(Capsule().fill(active ? Brand.primary.opacity(0.18) : Color(.secondarySystemFill)))
+        .foregroundStyle(active ? Brand.primary : .primary)
+    }
+}
+
 // MARK: - Avatars
 
 /// A colorful circle with a person's initials — deterministic color per name.

@@ -13,6 +13,19 @@ struct GamesView: View {
     let viewModel: GamesViewModel
     @State private var showHostPicker = false
 
+    // Feed filters (client-side).
+    @State private var skillFilter: String?
+    @State private var genderFilter: String?
+    @State private var spotsOnly = false
+
+    private var filteredMatches: [Match] {
+        viewModel.matches.filter { match in
+            (skillFilter == nil || match.skillLevel == skillFilter)
+                && (genderFilter == nil || match.genderMix == genderFilter)
+                && (!spotsOnly || !match.isFull)
+        }
+    }
+
     var body: some View {
         NavigationStack {
             content
@@ -78,32 +91,107 @@ struct GamesView: View {
                     description: Text("Check back soon — new games are posted regularly.")
                 )
             } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
-                        ForEach(DaySection.group(viewModel.matches)) { section in
-                            Section {
-                                ForEach(section.matches) { match in
-                                    NavigationLink {
-                                        MatchDetailView(matchId: match.id, viewModel: viewModel)
-                                    } label: {
-                                        MatchCard(
-                                            match: match,
-                                            currentUserId: viewModel.currentUserId,
-                                            names: viewModel.names
-                                        )
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            } header: {
-                                DayHeader(title: section.title)
-                            }
-                        }
-                    }
-                    .padding(.horizontal)
-                    .padding(.bottom, 12)
+                VStack(spacing: 0) {
+                    filterBar
+                    Divider()
+                    feed
                 }
                 .background(Color(.systemGroupedBackground))
             }
+        }
+    }
+
+    private var filterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Menu {
+                    Picker("Skill", selection: $skillFilter) {
+                        Text("All levels").tag(String?.none)
+                        Text("Beginner").tag(String?("beginner"))
+                        Text("Intermediate").tag(String?("intermediate"))
+                        Text("Advanced").tag(String?("advanced"))
+                    }
+                } label: {
+                    FilterChip(title: skillFilter == nil ? "Skill" : skillTitle, active: skillFilter != nil)
+                }
+
+                Menu {
+                    Picker("Gender", selection: $genderFilter) {
+                        Text("Any").tag(String?.none)
+                        Text("Co-ed").tag(String?("coed"))
+                        Text("Men's").tag(String?("mens"))
+                        Text("Women's").tag(String?("womens"))
+                    }
+                } label: {
+                    FilterChip(title: genderFilter == nil ? "Type" : genderTitle, active: genderFilter != nil)
+                }
+
+                Button {
+                    withAnimation { spotsOnly.toggle() }
+                } label: {
+                    FilterChip(title: "Spots available", active: spotsOnly, showsChevron: false)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+        }
+    }
+
+    @ViewBuilder
+    private var feed: some View {
+        let games = filteredMatches
+        if games.isEmpty {
+            ContentUnavailableView(
+                "No Games Match",
+                systemImage: "line.3.horizontal.decrease.circle",
+                description: Text("Try clearing your filters.")
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
+                    ForEach(DaySection.group(games)) { section in
+                        Section {
+                            ForEach(section.matches) { match in
+                                NavigationLink {
+                                    MatchDetailView(matchId: match.id, viewModel: viewModel)
+                                } label: {
+                                    MatchCard(
+                                        match: match,
+                                        currentUserId: viewModel.currentUserId,
+                                        names: viewModel.names
+                                    )
+                                }
+                                .buttonStyle(PressableCardStyle())
+                            }
+                        } header: {
+                            DayHeader(title: section.title)
+                        }
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 12)
+                .animation(.default, value: viewModel.matches)
+            }
+        }
+    }
+
+    private var skillTitle: String {
+        switch skillFilter {
+        case "beginner": "Beginner"
+        case "intermediate": "Intermediate"
+        case "advanced": "Advanced"
+        default: "Skill"
+        }
+    }
+
+    private var genderTitle: String {
+        switch genderFilter {
+        case "coed": "Co-ed"
+        case "mens": "Men's"
+        case "womens": "Women's"
+        default: "Type"
         }
     }
 }
