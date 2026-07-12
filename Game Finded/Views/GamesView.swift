@@ -76,8 +76,10 @@ struct GamesView: View {
                     ForEach(DaySection.group(viewModel.matches)) { section in
                         Section(section.title) {
                             ForEach(section.matches) { match in
-                                MatchRow(match: match, currentUserId: viewModel.currentUserId) {
-                                    Task { await viewModel.toggleJoin(match) }
+                                NavigationLink {
+                                    MatchDetailView(matchId: match.id, viewModel: viewModel)
+                                } label: {
+                                    MatchRow(match: match, currentUserId: viewModel.currentUserId)
                                 }
                             }
                         }
@@ -137,7 +139,6 @@ private struct DaySection: Identifiable {
 private struct MatchRow: View {
     let match: Match
     let currentUserId: UUID?
-    let onToggle: () -> Void
 
     private var joined: Bool { match.isJoined(by: currentUserId) }
     private var isHost: Bool { match.isHosted(by: currentUserId) }
@@ -189,13 +190,10 @@ private struct MatchRow: View {
         if isHost {
             Text("Hosting").font(.caption.bold()).foregroundStyle(.secondary)
         } else if joined {
-            Button("Leave", role: .destructive, action: onToggle)
-                .buttonStyle(.bordered)
+            Label("Joined", systemImage: "checkmark")
+                .font(.caption.bold()).foregroundStyle(.green)
         } else if match.isFull {
             Text("FULL").font(.caption.bold()).foregroundStyle(.red)
-        } else {
-            Button("Join", action: onToggle)
-                .buttonStyle(.borderedProminent)
         }
     }
 

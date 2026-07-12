@@ -14,10 +14,12 @@ struct Facility: Codable, Identifiable, Hashable {
     let name: String
     let address: String?
     let city: String?
+    let latitude: Double?
+    let longitude: Double?
     let contactPhone: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, address, city
+        case id, name, address, city, latitude, longitude
         case contactPhone = "contact_phone"
     }
 }
