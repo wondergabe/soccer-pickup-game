@@ -35,6 +35,8 @@ final class HealthManager {
     private(set) var status: Status
     private(set) var summary: HealthSummary?
     private(set) var isRefreshing = false
+    /// Set when the Health read-permission string is missing from Info (setup issue).
+    private(set) var setupIssue = false
 
     nonisolated private let store = HKHealthStore()
     private let connectedKey = "healthConnected"
@@ -61,6 +63,13 @@ final class HealthManager {
     /// Prompts for Health access, then loads the summary.
     func connect() async {
         guard status != .unavailable else { return }
+        // HealthKit read authorization hard-crashes if this Info string is absent,
+        // so we check first and surface a setup message instead.
+        guard Bundle.main.object(forInfoDictionaryKey: "NSHealthShareUsageDescription") != nil else {
+            setupIssue = true
+            return
+        }
+        setupIssue = false
         do {
             try await store.requestAuthorization(toShare: [], read: readTypes)
             UserDefaults.standard.set(true, forKey: connectedKey)

@@ -154,6 +154,15 @@ struct StatsView: View {
                 .controlSize(.small)
         }
         .card()
+        .overlay(alignment: .bottomLeading) {
+            if health.setupIssue {
+                Text("Health permission not configured yet.")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 6)
+            }
+        }
     }
 
     private var healthGrid: some View {
