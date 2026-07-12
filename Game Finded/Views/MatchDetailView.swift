@@ -19,6 +19,7 @@ struct MatchDetailView: View {
 
     @State private var showJoinSheet = false
     @State private var showDirectionsOptions = false
+    @State private var showConfetti = false
     @Environment(\.openURL) private var openURL
 
     private var match: Match? { viewModel.matches.first { $0.id == matchId } }
@@ -63,6 +64,19 @@ struct MatchDetailView: View {
         }
         .navigationTitle("Game Details")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: match?.meetsMinimum ?? false) { wasMet, isMet in
+            // Celebrate the moment the game locks in (only when a minimum is set).
+            if isMet && !wasMet && (match?.minPlayers ?? 0) > 0 {
+                showConfetti = true
+                HapticEngine.shared.playCelebration()
+            }
+        }
+        .overlay {
+            if showConfetti {
+                ConfettiView { showConfetti = false }
+                    .ignoresSafeArea()
+            }
+        }
     }
 
     // MARK: - Header

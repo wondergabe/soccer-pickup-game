@@ -111,7 +111,7 @@ final class GamesViewModel {
     func join(_ match: Match, position: String, note: String?) async {
         do {
             try await matchService.join(matchId: match.id, position: position, note: note)
-            Haptics.success()
+            HapticEngine.shared.playJoin()
             await load()
         } catch {
             Haptics.warning()

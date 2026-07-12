@@ -75,7 +75,16 @@ struct GamesView: View {
     private var content: some View {
         switch viewModel.state {
         case .loading:
-            ProgressView("Finding games…")
+            ScrollView {
+                VStack(spacing: 14) {
+                    ForEach(0..<5, id: \.self) { _ in SkeletonCard() }
+                }
+                .padding(.horizontal)
+                .padding(.top)
+                .shimmering()
+            }
+            .background(Color(.systemGroupedBackground))
+            .allowsHitTesting(false)
 
         case .error(let message):
             ContentUnavailableView {

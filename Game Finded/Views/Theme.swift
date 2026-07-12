@@ -81,6 +81,48 @@ struct FilterChip: View {
     }
 }
 
+// MARK: - Skeleton loading
+
+/// A gentle opacity pulse for placeholder content.
+private struct Shimmer: ViewModifier {
+    @State private var dim = false
+    func body(content: Content) -> some View {
+        content
+            .opacity(dim ? 0.45 : 1)
+            .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: dim)
+            .onAppear { dim = true }
+    }
+}
+
+extension View {
+    func shimmering() -> some View { modifier(Shimmer()) }
+}
+
+/// A placeholder card shown while the feed loads.
+struct SkeletonCard: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                RoundedRectangle(cornerRadius: 6).frame(width: 150, height: 16)
+                Spacer()
+                RoundedRectangle(cornerRadius: 6).frame(width: 48, height: 14)
+            }
+            HStack(spacing: 6) {
+                Capsule().frame(width: 54, height: 22)
+                Capsule().frame(width: 70, height: 22)
+                Capsule().frame(width: 60, height: 22)
+            }
+            HStack {
+                RoundedRectangle(cornerRadius: 14).frame(width: 96, height: 28)
+                Spacer()
+                RoundedRectangle(cornerRadius: 6).frame(width: 44, height: 16)
+            }
+        }
+        .foregroundStyle(.quaternary)
+        .card()
+    }
+}
+
 // MARK: - Avatars
 
 /// A colorful circle with a person's initials — deterministic color per name.
