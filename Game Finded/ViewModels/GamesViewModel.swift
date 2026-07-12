@@ -2,9 +2,9 @@
 //  GamesViewModel.swift
 //  Game Finded
 //
-//  Drives the Games tab: loads open slots (to host) and hosted games (to join),
-//  and performs host / join / leave actions. The roster cap is enforced in the
-//  database; here we just surface friendly messages when an action is rejected.
+//  Drives the Games tab: loads joinable games (grouped by day in the view) and,
+//  for approved hosts, the open slots they can turn into games. Players join/leave;
+//  the roster cap is enforced in the database.
 //
 
 import Foundation
@@ -22,23 +22,28 @@ final class GamesViewModel {
     }
 
     private(set) var state: LoadState = .loading
-    private(set) var openSlots: [Slot] = []
     private(set) var matches: [Match] = []
+    private(set) var openSlots: [Slot] = []       // only used by hosts, to create games
     private(set) var currentUserId: UUID?
+    private(set) var isHost = false
 
     /// One-off error from a host/join/leave action, shown as an alert.
     var actionError: String?
 
     private let slotService = SlotService()
     private let matchService = MatchService()
+    private let profileService = ProfileService()
 
     func load() async {
         do {
             currentUserId = try? await SupabaseManager.shared.client.auth.session.user.id
-            async let slots = slotService.fetchOpenSlots()
-            async let matches = matchService.fetchOpenMatches()
-            self.openSlots = try await slots
-            self.matches = try await matches
+            async let matchesTask = matchService.fetchOpenMatches()
+            async let slotsTask = slotService.fetchOpenSlots()
+            async let hostTask = profileService.fetchIsHost()
+
+            self.matches = try await matchesTask
+            self.openSlots = try await slotsTask
+            self.isHost = (try? await hostTask) ?? false
             state = .loaded
         } catch {
             state = .error(error.localizedDescription)
@@ -79,6 +84,9 @@ final class GamesViewModel {
         }
         if message.localizedCaseInsensitiveContains("no longer available") {
             return "That slot was just claimed by someone else."
+        }
+        if message.localizedCaseInsensitiveContains("approved hosts") {
+            return "Only approved hosts can create games."
         }
         return message.isEmpty ? "Something went wrong. Please try again." : message
     }

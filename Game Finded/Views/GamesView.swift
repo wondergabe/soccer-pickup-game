@@ -2,25 +2,36 @@
 //  GamesView.swift
 //  Game Finded
 //
-//  The Games tab: one combined feed of hosted games to JOIN and open slots to
-//  HOST. Pull to refresh. Roster caps are enforced server-side; the UI reflects
-//  spots-left after each action.
+//  The Games tab: a browse-and-join feed of hosted games, grouped by day, each
+//  row showing a joined/cap player count. Approved hosts get a ＋ button to create
+//  a game from an open slot.
 //
 
 import SwiftUI
 
 struct GamesView: View {
     @State private var viewModel = GamesViewModel()
-    @State private var slotToHost: Slot?
+    @State private var showHostPicker = false
 
     var body: some View {
         NavigationStack {
             content
                 .navigationTitle("Games")
+                .toolbar {
+                    if viewModel.isHost {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button {
+                                showHostPicker = true
+                            } label: {
+                                Label("Host a Game", systemImage: "plus")
+                            }
+                        }
+                    }
+                }
                 .refreshable { await viewModel.load() }
                 .task { await viewModel.load() }
-                .sheet(item: $slotToHost) { slot in
-                    HostGameSheet(slot: slot) { skill, gender, cap in
+                .sheet(isPresented: $showHostPicker) {
+                    HostSlotPickerSheet(slots: viewModel.openSlots) { slot, skill, gender, cap in
                         await viewModel.host(slot: slot, skillLevel: skill, genderMix: gender, playerCap: cap)
                     }
                 }
@@ -54,27 +65,20 @@ struct GamesView: View {
             }
 
         case .loaded:
-            if viewModel.matches.isEmpty && viewModel.openSlots.isEmpty {
+            if viewModel.matches.isEmpty {
                 ContentUnavailableView(
                     "No Games Right Now",
                     systemImage: "sportscourt",
-                    description: Text("Check back soon — new field slots open up regularly.")
+                    description: Text("Check back soon — new games are posted regularly.")
                 )
             } else {
                 List {
-                    if !viewModel.matches.isEmpty {
-                        Section("Join a game") {
-                            ForEach(viewModel.matches) { match in
+                    ForEach(DaySection.group(viewModel.matches)) { section in
+                        Section(section.title) {
+                            ForEach(section.matches) { match in
                                 MatchRow(match: match, currentUserId: viewModel.currentUserId) {
                                     Task { await viewModel.toggleJoin(match) }
                                 }
-                            }
-                        }
-                    }
-                    if !viewModel.openSlots.isEmpty {
-                        Section("Open to host") {
-                            ForEach(viewModel.openSlots) { slot in
-                                SlotHostRow(slot: slot) { slotToHost = slot }
                             }
                         }
                     }
@@ -84,7 +88,51 @@ struct GamesView: View {
     }
 }
 
-// MARK: - Rows
+// MARK: - Day grouping
+
+private struct DaySection: Identifiable {
+    let id: String
+    let title: String
+    let matches: [Match]
+
+    /// Groups matches into ordered day sections (Today, Tomorrow, then dates).
+    static func group(_ matches: [Match]) -> [DaySection] {
+        let calendar = Calendar.current
+        let dated = matches
+            .compactMap { match -> (Date, Match)? in
+                guard let start = match.slot?.startTime else { return nil }
+                return (start, match)
+            }
+            .sorted { $0.0 < $1.0 }
+
+        var order: [Date] = []
+        var buckets: [Date: [Match]] = [:]
+        for (start, match) in dated {
+            let day = calendar.startOfDay(for: start)
+            if buckets[day] == nil {
+                buckets[day] = []
+                order.append(day)
+            }
+            buckets[day]?.append(match)
+        }
+
+        return order.map { day in
+            DaySection(
+                id: ISO8601DateFormatter().string(from: day),
+                title: title(for: day, calendar: calendar),
+                matches: buckets[day] ?? []
+            )
+        }
+    }
+
+    private static func title(for day: Date, calendar: Calendar) -> String {
+        if calendar.isDateInToday(day) { return "Today" }
+        if calendar.isDateInTomorrow(day) { return "Tomorrow" }
+        return day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+    }
+}
+
+// MARK: - Row
 
 private struct MatchRow: View {
     let match: Match
@@ -96,34 +144,44 @@ private struct MatchRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            HStack(alignment: .firstTextBaseline) {
                 Text(match.slot?.facility?.name ?? "Pickup game")
                     .font(.headline)
                 Spacer()
-                if let size = match.slot?.fieldSize {
-                    ChipView(text: size)
+                if let start = match.slot?.startTime {
+                    Text(start.formatted(date: .omitted, time: .shortened))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
             }
 
-            if let slot = match.slot {
-                Label(timeRange(for: slot), systemImage: "clock")
-                    .font(.subheadline)
+            HStack {
+                Text(subtitle)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
+                Spacer()
+                HStack(spacing: 4) {
+                    Image(systemName: "person.2.fill")
+                    Text("\(match.joinedCount)/\(match.playerCap)")
+                }
+                .font(.subheadline).fontWeight(.semibold)
+                .foregroundStyle(match.isFull ? .red : .primary)
             }
 
-            Text("\(skillLabel) · \(genderLabel)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
             HStack {
-                Text("\(match.joinedCount)/\(match.playerCap) players")
-                    .font(.subheadline).fontWeight(.semibold)
-                    .foregroundStyle(match.isFull ? .red : .green)
+                if let city = match.slot?.facility?.city {
+                    Text(city).font(.caption).foregroundStyle(.secondary)
+                }
                 Spacer()
                 trailingControl
             }
         }
         .padding(.vertical, 4)
+    }
+
+    private var subtitle: String {
+        let size = match.slot?.fieldSize ?? ""
+        return "Indoor · \(size) · \(skillLabel) · \(genderLabel)"
     }
 
     @ViewBuilder
@@ -157,53 +215,4 @@ private struct MatchRow: View {
         default: "Coed"
         }
     }
-}
-
-private struct SlotHostRow: View {
-    let slot: Slot
-    let onHost: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(slot.facility?.name ?? "Open field")
-                    .font(.headline)
-                Spacer()
-                ChipView(text: slot.fieldSize)
-            }
-
-            if let city = slot.facility?.city {
-                Text(city).font(.subheadline).foregroundStyle(.secondary)
-            }
-
-            HStack {
-                Label(timeRange(for: slot), systemImage: "clock")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Host", action: onHost)
-                    .buttonStyle(.borderedProminent)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-}
-
-private struct ChipView: View {
-    let text: String
-    var body: some View {
-        Text(text)
-            .font(.caption.bold())
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(.tint.opacity(0.15), in: Capsule())
-    }
-}
-
-// MARK: - Shared formatting
-
-private func timeRange(for slot: Slot) -> String {
-    let start = slot.startTime.formatted(date: .abbreviated, time: .shortened)
-    let end = slot.endTime.formatted(date: .omitted, time: .shortened)
-    return "\(start) – \(end)"
 }
