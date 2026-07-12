@@ -24,8 +24,12 @@ struct MainTabView: View {
                 .tag(1)
                 .tabItem { Label("My Games", systemImage: "calendar") }
 
-            ProfileView()
+            StatsView()
                 .tag(2)
+                .tabItem { Label("Stats", systemImage: "chart.bar.fill") }
+
+            ProfileView()
+                .tag(3)
                 .tabItem { Label("Profile", systemImage: "person.crop.circle") }
         }
         .tint(Brand.primary)

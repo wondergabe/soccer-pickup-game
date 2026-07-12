@@ -20,6 +20,7 @@ struct MatchDetailView: View {
     @State private var showJoinSheet = false
     @State private var showDirectionsOptions = false
     @State private var showConfetti = false
+    @State private var showStatsSheet = false
     @Environment(\.openURL) private var openURL
 
     private var match: Match? { viewModel.matches.first { $0.id == matchId } }
@@ -42,6 +43,15 @@ struct MatchDetailView: View {
                         }
                         hostCard(match)
                         playersSection(match)
+                        if match.isConfirmed(by: viewModel.currentUserId) {
+                            Button {
+                                showStatsSheet = true
+                            } label: {
+                                Label("Log your stats", systemImage: "chart.bar.fill")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                        }
                         locationSection(match)
                         Color.clear.frame(height: 8)
                     }
@@ -53,6 +63,9 @@ struct MatchDetailView: View {
                     JoinGameSheet(match: match, isWaitlist: match.isFull) { position, note in
                         await viewModel.join(match, position: position, note: note)
                     }
+                }
+                .sheet(isPresented: $showStatsSheet) {
+                    StatsLogSheet(matchId: match.id)
                 }
             } else {
                 ContentUnavailableView(
