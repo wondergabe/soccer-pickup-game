@@ -19,6 +19,7 @@ struct MatchDetailView: View {
 
     @State private var names: [UUID: String] = [:]
     @State private var showJoinSheet = false
+    @State private var showDirectionsOptions = false
     @Environment(\.openURL) private var openURL
     private let profileService = ProfileService()
 
@@ -304,11 +305,16 @@ struct MatchDetailView: View {
                 }
                 if let coordinate = coordinate(for: facility) {
                     Button {
-                        openInGoogleMaps(facility, coordinate: coordinate)
+                        showDirectionsOptions = true
                     } label: {
-                        Label("Directions in Google Maps", systemImage: "arrow.triangle.turn.up.right.diamond")
+                        Label("Get Directions", systemImage: "arrow.triangle.turn.up.right.diamond")
                     }
                     .font(.subheadline)
+                    .confirmationDialog("Get Directions", isPresented: $showDirectionsOptions, titleVisibility: .visible) {
+                        Button("Apple Maps") { openInAppleMaps(facility, coordinate: coordinate) }
+                        Button("Google Maps") { openInGoogleMaps(facility, coordinate: coordinate) }
+                        Button("Cancel", role: .cancel) {}
+                    }
                 }
             }
         }
@@ -371,6 +377,12 @@ struct MatchDetailView: View {
     private func coordinate(for facility: Facility) -> CLLocationCoordinate2D? {
         guard let lat = facility.latitude, let lon = facility.longitude else { return nil }
         return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+
+    private func openInAppleMaps(_ facility: Facility, coordinate: CLLocationCoordinate2D) {
+        let item = MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
+        item.name = facility.name
+        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
     }
 
     /// Opens Google Maps directions to the facility. This universal link launches
