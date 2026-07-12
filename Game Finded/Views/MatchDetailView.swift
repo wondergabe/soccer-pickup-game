@@ -96,12 +96,25 @@ struct MatchDetailView: View {
 
     private func header(_ match: Match) -> some View {
         ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: [.green, .teal], startPoint: .topLeading, endPoint: .bottomTrailing)
-            Image(systemName: "soccerball")
-                .font(.system(size: 90))
-                .foregroundStyle(.white.opacity(0.18))
-                .padding()
-                .frame(maxWidth: .infinity, alignment: .trailing)
+            // Real facility photo when available, gradient otherwise.
+            if let urlString = match.slot?.facility?.photoURL, let url = URL(string: urlString) {
+                AsyncImage(url: url) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    heroGradient
+                }
+            } else {
+                heroGradient
+                Image(systemName: "soccerball")
+                    .font(.system(size: 90))
+                    .foregroundStyle(.white.opacity(0.18))
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+
+            // Legibility scrim behind the text.
+            LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .bottom, endPoint: .center)
+
             VStack(alignment: .leading, spacing: 2) {
                 Text(match.slot?.facility?.name ?? "Pickup Game").font(.title2.bold())
                 if let city = match.slot?.facility?.city { Text(city).font(.subheadline) }
@@ -109,8 +122,12 @@ struct MatchDetailView: View {
             .foregroundStyle(.white)
             .padding()
         }
-        .frame(height: 160)
+        .frame(height: 180)
         .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var heroGradient: some View {
+        LinearGradient(colors: [.green, .teal], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     // MARK: - Chips

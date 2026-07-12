@@ -24,7 +24,8 @@ struct MatchCard: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top) {
+        HStack(alignment: .center, spacing: 12) {
+            thumbnail
             VStack(alignment: .leading, spacing: 2) {
                 Text(match.slot?.facility?.name ?? "Pickup game")
                     .font(.headline)
@@ -38,6 +39,24 @@ struct MatchCard: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Brand.primary)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var thumbnail: some View {
+        let shape = RoundedRectangle(cornerRadius: 10)
+        if let urlString = match.slot?.facility?.photoURL, let url = URL(string: urlString) {
+            AsyncImage(url: url) { image in
+                image.resizable().aspectRatio(contentMode: .fill)
+            } placeholder: {
+                shape.fill(Brand.primary.opacity(0.15))
+            }
+            .frame(width: 52, height: 52)
+            .clipShape(shape)
+        } else {
+            shape.fill(Brand.primary.opacity(0.15))
+                .frame(width: 52, height: 52)
+                .overlay(Image(systemName: "sportscourt.fill").foregroundStyle(Brand.primary))
         }
     }
 
