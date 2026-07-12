@@ -78,21 +78,46 @@ struct GamesView: View {
                     description: Text("Check back soon — new games are posted regularly.")
                 )
             } else {
-                List {
-                    ForEach(DaySection.group(viewModel.matches)) { section in
-                        Section(section.title) {
-                            ForEach(section.matches) { match in
-                                NavigationLink {
-                                    MatchDetailView(matchId: match.id, viewModel: viewModel)
-                                } label: {
-                                    MatchRow(match: match, currentUserId: viewModel.currentUserId)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
+                        ForEach(DaySection.group(viewModel.matches)) { section in
+                            Section {
+                                ForEach(section.matches) { match in
+                                    NavigationLink {
+                                        MatchDetailView(matchId: match.id, viewModel: viewModel)
+                                    } label: {
+                                        MatchCard(
+                                            match: match,
+                                            currentUserId: viewModel.currentUserId,
+                                            names: viewModel.names
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
                                 }
+                            } header: {
+                                DayHeader(title: section.title)
                             }
                         }
                     }
+                    .padding(.horizontal)
+                    .padding(.bottom, 12)
                 }
+                .background(Color(.systemGroupedBackground))
             }
         }
+    }
+}
+
+// MARK: - Pinned day header
+
+private struct DayHeader: View {
+    let title: String
+    var body: some View {
+        Text(title)
+            .font(.title3.bold())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 8)
+            .background(Color(.systemGroupedBackground))
     }
 }
 
@@ -140,83 +165,3 @@ private struct DaySection: Identifiable {
     }
 }
 
-// MARK: - Row
-
-private struct MatchRow: View {
-    let match: Match
-    let currentUserId: UUID?
-
-    private var joined: Bool { match.isJoined(by: currentUserId) }
-    private var isHost: Bool { match.isHosted(by: currentUserId) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(match.slot?.facility?.name ?? "Pickup game")
-                    .font(.headline)
-                Spacer()
-                if let start = match.slot?.startTime {
-                    Text(start.formatted(date: .omitted, time: .shortened))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            HStack {
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                HStack(spacing: 4) {
-                    Image(systemName: "person.2.fill")
-                    Text("\(match.joinedCount)/\(match.playerCap)")
-                }
-                .font(.subheadline).fontWeight(.semibold)
-                .foregroundStyle(match.isFull ? .red : .primary)
-            }
-
-            HStack {
-                if let city = match.slot?.facility?.city {
-                    Text(city).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                trailingControl
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private var subtitle: String {
-        let size = match.slot?.fieldSize ?? ""
-        return "Indoor · \(size) · \(skillLabel) · \(genderLabel)"
-    }
-
-    @ViewBuilder
-    private var trailingControl: some View {
-        if isHost {
-            Text("Hosting").font(.caption.bold()).foregroundStyle(.secondary)
-        } else if joined {
-            Label("Joined", systemImage: "checkmark")
-                .font(.caption.bold()).foregroundStyle(.green)
-        } else if match.isFull {
-            Text("FULL").font(.caption.bold()).foregroundStyle(.red)
-        }
-    }
-
-    private var skillLabel: String {
-        switch match.skillLevel {
-        case "beginner": "Beginner"
-        case "intermediate": "Intermediate"
-        case "advanced": "Advanced"
-        default: "All levels"
-        }
-    }
-
-    private var genderLabel: String {
-        switch match.genderMix {
-        case "mens": "Men's"
-        case "womens": "Women's"
-        default: "Coed"
-        }
-    }
-}

@@ -76,6 +76,7 @@ struct AuthView: View {
             .navigationTitle("Game Finded")
             .navigationBarTitleDisplayMode(.inline)
             .disabled(auth.isProcessing)
+            .tint(Brand.primary)
         }
     }
 

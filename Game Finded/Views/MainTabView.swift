@@ -24,6 +24,7 @@ struct MainTabView: View {
             ProfileView()
                 .tabItem { Label("Profile", systemImage: "person.crop.circle") }
         }
+        .tint(Brand.primary)
         .task {
             await gamesViewModel.load()
             gamesViewModel.startRealtime()

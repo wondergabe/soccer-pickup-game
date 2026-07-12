@@ -38,11 +38,16 @@ struct MyGamesView: View {
                         description: Text("Games you host or join will show up here. Head to the Games tab to find one.")
                     )
                 } else {
-                    List {
-                        section("Hosting", matches: hosting)
-                        section("Playing", matches: playing)
-                        section("Waitlist", matches: waitlisted)
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
+                            section("Hosting", matches: hosting)
+                            section("Playing", matches: playing)
+                            section("Waitlist", matches: waitlisted)
+                        }
+                        .padding(.horizontal)
+                        .padding(.bottom, 12)
                     }
+                    .background(Color(.systemGroupedBackground))
                 }
             }
             .navigationTitle("My Games")
@@ -53,14 +58,25 @@ struct MyGamesView: View {
     @ViewBuilder
     private func section(_ title: String, matches: [Match]) -> some View {
         if !matches.isEmpty {
-            Section(title) {
+            Section {
                 ForEach(sortedByStart(matches)) { match in
                     NavigationLink {
                         MatchDetailView(matchId: match.id, viewModel: viewModel)
                     } label: {
-                        MyGameRow(match: match, currentUserId: viewModel.currentUserId)
+                        MatchCard(
+                            match: match,
+                            currentUserId: viewModel.currentUserId,
+                            names: viewModel.names
+                        )
                     }
+                    .buttonStyle(.plain)
                 }
+            } header: {
+                Text(title)
+                    .font(.title3.bold())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 8)
+                    .background(Color(.systemGroupedBackground))
             }
         }
     }
@@ -69,40 +85,5 @@ struct MyGamesView: View {
         matches.sorted {
             ($0.slot?.startTime ?? .distantFuture) < ($1.slot?.startTime ?? .distantFuture)
         }
-    }
-}
-
-// MARK: - Row
-
-private struct MyGameRow: View {
-    let match: Match
-    let currentUserId: UUID?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(match.slot?.facility?.name ?? "Pickup game")
-                    .font(.headline)
-                Spacer()
-                if let start = match.slot?.startTime {
-                    Text(start.formatted(date: .abbreviated, time: .shortened))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            HStack {
-                if let size = match.slot?.fieldSize {
-                    Text("Indoor · \(size)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text("\(match.joinedCount)/\(match.playerCap)")
-                    .font(.subheadline).fontWeight(.semibold)
-                    .foregroundStyle(match.isFull ? .red : .primary)
-            }
-        }
-        .padding(.vertical, 4)
     }
 }

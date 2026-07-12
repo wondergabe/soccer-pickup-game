@@ -85,4 +85,23 @@ struct Match: Codable, Identifiable, Hashable {
         guard let index = ordered.firstIndex(where: { $0.playerId == userId }) else { return nil }
         return index + 1
     }
+
+    // MARK: - Display labels
+
+    var skillLabel: String {
+        switch skillLevel {
+        case "beginner": "Beginner"
+        case "intermediate": "Intermediate"
+        case "advanced": "Advanced"
+        default: "All levels"
+        }
+    }
+
+    var genderLabel: String {
+        switch genderMix {
+        case "mens": "Men's"
+        case "womens": "Women's"
+        default: "Co-ed"
+        }
+    }
 }

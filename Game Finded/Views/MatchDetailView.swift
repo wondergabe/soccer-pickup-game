@@ -17,11 +17,9 @@ struct MatchDetailView: View {
     let matchId: UUID
     let viewModel: GamesViewModel
 
-    @State private var names: [UUID: String] = [:]
     @State private var showJoinSheet = false
     @State private var showDirectionsOptions = false
     @Environment(\.openURL) private var openURL
-    private let profileService = ProfileService()
 
     private var match: Match? { viewModel.matches.first { $0.id == matchId } }
 
@@ -49,7 +47,6 @@ struct MatchDetailView: View {
                     .padding()
                 }
                 .safeAreaInset(edge: .bottom) { joinBar(match) }
-                .task(id: match.reservations.count) { await loadNames(match) }
                 .sheet(isPresented: $showJoinSheet) {
                     JoinGameSheet(match: match, isWaitlist: match.isFull) { position, note in
                         await viewModel.join(match, position: position, note: note)
@@ -198,9 +195,7 @@ struct MatchDetailView: View {
 
     private func hostCard(_ match: Match) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "person.crop.circle.fill")
-                .font(.system(size: 40))
-                .foregroundStyle(.tint)
+            InitialsAvatar(name: name(for: match.hostId), size: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Your host").font(.caption).foregroundStyle(.secondary)
                 Text(name(for: match.hostId)).font(.headline)
@@ -247,7 +242,7 @@ struct MatchDetailView: View {
 
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
-                Image(systemName: "person.crop.circle.fill").foregroundStyle(.tint)
+                InitialsAvatar(name: name(for: id), size: 32)
                 Text(name(for: id))
                 if id == match.hostId {
                     Text("Host").font(.caption2.bold())
@@ -359,17 +354,9 @@ struct MatchDetailView: View {
 
     // MARK: - Names
 
-    private func loadNames(_ match: Match) async {
-        var ids = Set(match.reservations.map(\.playerId))
-        ids.insert(match.hostId)
-        if let fetched = try? await profileService.fetchDisplayNames(ids: Array(ids)) {
-            names.merge(fetched) { _, new in new }
-        }
-    }
-
     private func name(for id: UUID) -> String {
-        if id == viewModel.currentUserId { return names[id] ?? "You" }
-        return names[id] ?? "Player"
+        if let name = viewModel.names[id] { return name }
+        return id == viewModel.currentUserId ? "You" : "Player"
     }
 
     // MARK: - Helpers

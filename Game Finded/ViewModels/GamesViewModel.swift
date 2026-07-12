@@ -26,6 +26,8 @@ final class GamesViewModel {
     private(set) var openSlots: [Slot] = []       // only used by hosts, to create games
     private(set) var currentUserId: UUID?
     private(set) var isHost = false
+    /// Display names for everyone on any roster, so cards/detail can show avatars.
+    private(set) var names: [UUID: String] = [:]
 
     /// One-off error from a host/join/leave action, shown as an alert.
     var actionError: String?
@@ -46,9 +48,22 @@ final class GamesViewModel {
             self.matches = try await matchesTask
             self.openSlots = try await slotsTask
             self.isHost = (try? await hostTask) ?? false
+            await loadNames()
             state = .loaded
         } catch {
             state = .error(error.localizedDescription)
+        }
+    }
+
+    /// Fetches display names for every player/host across all loaded matches.
+    private func loadNames() async {
+        var ids = Set<UUID>()
+        for match in matches {
+            ids.insert(match.hostId)
+            for entry in match.reservations { ids.insert(entry.playerId) }
+        }
+        if let fetched = try? await profileService.fetchDisplayNames(ids: Array(ids)) {
+            names.merge(fetched) { _, new in new }
         }
     }
 
