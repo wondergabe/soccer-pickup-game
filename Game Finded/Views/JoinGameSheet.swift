@@ -17,7 +17,7 @@ struct JoinGameSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    @State private var position = "any"
+    @State private var position = "cm"
     @State private var note = ""
     @State private var agreed = false
     @State private var isSubmitting = false
@@ -34,13 +34,18 @@ struct JoinGameSheet: View {
                     }
                 }
 
-                Section("Your position") {
+                Section {
                     Picker("Position", selection: $position) {
-                        Text("No preference").tag("any")
-                        Text("Goalkeeper").tag("goalkeeper")
-                        Text("Outfield").tag("outfield")
+                        Text("ST").tag("st")
+                        Text("CM").tag("cm")
+                        Text("CB").tag("cb")
+                        Text("GK").tag("gk")
                     }
                     .pickerStyle(.segmented)
+                } header: {
+                    Text("Your position")
+                } footer: {
+                    Text("ST striker · CM midfield · CB defense · GK keeper")
                 }
 
                 Section("Note to host (optional)") {

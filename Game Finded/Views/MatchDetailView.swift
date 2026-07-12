@@ -256,10 +256,13 @@ struct MatchDetailView: View {
                     Text("You").font(.caption2).foregroundStyle(.secondary)
                 }
                 Spacer()
-                if entry.position == "goalkeeper" {
-                    Label("GK", systemImage: "hand.raised.fill")
+                if let position = entry.position, position != "any", !position.isEmpty {
+                    let isKeeper = position == "gk"
+                    Text(position.uppercased())
                         .font(.caption2.bold())
-                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background((isKeeper ? Color.orange : Color.accentColor).opacity(0.15), in: Capsule())
+                        .foregroundStyle(isKeeper ? .orange : Color.accentColor)
                 }
             }
             .font(.subheadline)
