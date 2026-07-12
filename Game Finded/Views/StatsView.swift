@@ -11,14 +11,21 @@ import SwiftUI
 
 struct StatsView: View {
     @State private var viewModel = StatsViewModel()
+    @State private var health = HealthManager()
 
     var body: some View {
         NavigationStack {
             content
                 .navigationTitle("Stats")
                 .background(Color(.systemGroupedBackground))
-                .refreshable { await viewModel.load() }
-                .task { await viewModel.load() }
+                .refreshable {
+                    await viewModel.load()
+                    await health.refresh()
+                }
+                .task {
+                    await viewModel.load()
+                    await health.refresh()
+                }
                 .onAppear { Task { await viewModel.load() } }
         }
     }
@@ -43,7 +50,7 @@ struct StatsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     tiles
                     if viewModel.decidedGames > 0 { recordCard }
-                    healthTeaser
+                    healthSection
                     recentGames
                 }
                 .padding()
@@ -110,21 +117,67 @@ struct StatsView: View {
         }
     }
 
-    // MARK: - Health teaser (wired up in the HealthKit phase)
+    // MARK: - Health (Apple Watch / Oura via HealthKit)
 
-    private var healthTeaser: some View {
+    @ViewBuilder
+    private var healthSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Apple Watch & Oura").font(.headline)
+
+            switch health.status {
+            case .unavailable:
+                Text("Health data isn't available on this device.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .card()
+
+            case .notConnected:
+                connectCard
+
+            case .connected:
+                healthGrid
+            }
+        }
+    }
+
+    private var connectCard: some View {
         HStack(spacing: 12) {
-            Image(systemName: "heart.fill")
-                .font(.title2)
-                .foregroundStyle(.pink)
+            Image(systemName: "heart.fill").font(.title2).foregroundStyle(.pink)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Apple Watch & Oura").font(.subheadline.bold())
-                Text("Connect Apple Health to see heart rate, calories, and sessions.")
+                Text("Connect Apple Health").font(.subheadline.bold())
+                Text("See sessions, calories, distance, and resting heart rate.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
+            Button("Connect") { Task { await health.connect() } }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
         }
         .card()
+    }
+
+    private var healthGrid: some View {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+            HealthMetricCard(value: "\(health.summary?.soccerSessions ?? 0)", unit: "this week",
+                             label: "Sessions", systemImage: "figure.soccer", tint: Brand.primary)
+            HealthMetricCard(value: "\(health.summary?.activeCalories ?? 0)", unit: "kcal",
+                             label: "Active energy", systemImage: "flame.fill", tint: .orange)
+            HealthMetricCard(value: distanceText, unit: "km",
+                             label: "Distance", systemImage: "figure.run", tint: .blue)
+            HealthMetricCard(value: restingText, unit: "bpm",
+                             label: "Resting HR", systemImage: "heart.fill", tint: .pink)
+            HealthMetricCard(value: "\(health.summary?.stepsToday ?? 0)", unit: "today",
+                             label: "Steps", systemImage: "shoeprints.fill", tint: .teal)
+        }
+    }
+
+    private var distanceText: String {
+        String(format: "%.1f", health.summary?.distanceKm ?? 0)
+    }
+
+    private var restingText: String {
+        if let hr = health.summary?.restingHR { return "\(Int(hr.rounded()))" }
+        return "—"
     }
 
     // MARK: - Recent games
@@ -165,6 +218,31 @@ private struct StatTile: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Brand.cornerRadius))
+    }
+}
+
+private struct HealthMetricCard: View {
+    let value: String
+    let unit: String
+    let label: String
+    let systemImage: String
+    let tint: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: systemImage).foregroundStyle(tint)
+                Spacer()
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value).font(.title2.bold()).contentTransition(.numericText())
+                Text(unit).font(.caption).foregroundStyle(.secondary)
+            }
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Brand.cornerRadius))
     }
 }
