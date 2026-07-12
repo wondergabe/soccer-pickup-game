@@ -19,6 +19,7 @@ struct MatchDetailView: View {
 
     @State private var names: [UUID: String] = [:]
     @State private var showJoinSheet = false
+    @Environment(\.openURL) private var openURL
     private let profileService = ProfileService()
 
     private var match: Match? { viewModel.matches.first { $0.id == matchId } }
@@ -303,9 +304,9 @@ struct MatchDetailView: View {
                 }
                 if let coordinate = coordinate(for: facility) {
                     Button {
-                        openInMaps(facility, coordinate: coordinate)
+                        openInGoogleMaps(facility, coordinate: coordinate)
                     } label: {
-                        Label("Open in Maps", systemImage: "arrow.triangle.turn.up.right.diamond")
+                        Label("Directions in Google Maps", systemImage: "arrow.triangle.turn.up.right.diamond")
                     }
                     .font(.subheadline)
                 }
@@ -372,10 +373,18 @@ struct MatchDetailView: View {
         return CLLocationCoordinate2D(latitude: lat, longitude: lon)
     }
 
-    private func openInMaps(_ facility: Facility, coordinate: CLLocationCoordinate2D) {
-        let item = MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
-        item.name = facility.name
-        item.openInMaps()
+    /// Opens Google Maps directions to the facility. This universal link launches
+    /// the Google Maps app if it's installed, otherwise Google Maps in the browser.
+    private func openInGoogleMaps(_ facility: Facility, coordinate: CLLocationCoordinate2D) {
+        let destination = "\(coordinate.latitude),\(coordinate.longitude)"
+        var components = URLComponents(string: "https://www.google.com/maps/dir/")
+        components?.queryItems = [
+            URLQueryItem(name: "api", value: "1"),
+            URLQueryItem(name: "destination", value: destination)
+        ]
+        if let url = components?.url {
+            openURL(url)
+        }
     }
 
     private func durationText(_ slot: Slot) -> String {
