@@ -1,0 +1,76 @@
+//
+//  MatchService.swift
+//  Game Finded
+//
+//  Postgrest calls for hosting games and RSVPing. Hosting goes through a database
+//  function (`host_match`) so claiming the slot, creating the match, and adding the
+//  host to the roster all happen atomically. The roster cap is enforced server-side.
+//
+
+import Foundation
+import Supabase
+
+struct MatchService {
+    private let client = SupabaseManager.shared.client
+
+    // MARK: - Read
+
+    /// Joinable games (open or full, not cancelled) with slot, facility, and roster.
+    func fetchOpenMatches() async throws -> [Match] {
+        try await client
+            .from("matches")
+            .select("*, slot:slots(*, facility:facilities(*)), reservations(player_id)")
+            .in("status", values: ["open", "full"])
+            .order("created_at", ascending: true)
+            .execute()
+            .value
+    }
+
+    // MARK: - Write
+
+    /// Claims an open slot and creates a match with the host as player 1.
+    func hostMatch(slotId: UUID, skillLevel: String, genderMix: String, playerCap: Int) async throws {
+        try await client
+            .rpc("host_match", params: HostParams(
+                p_slot_id: slotId,
+                p_skill_level: skillLevel,
+                p_gender_mix: genderMix,
+                p_player_cap: playerCap
+            ))
+            .execute()
+    }
+
+    /// RSVP the current user. The DB trigger rejects this if the game is full.
+    func join(matchId: UUID) async throws {
+        let userId = try await client.auth.session.user.id
+        try await client
+            .from("reservations")
+            .insert(NewReservation(match_id: matchId, player_id: userId))
+            .execute()
+    }
+
+    /// Cancel the current user's RSVP.
+    func leave(matchId: UUID) async throws {
+        let userId = try await client.auth.session.user.id
+        try await client
+            .from("reservations")
+            .delete()
+            .eq("match_id", value: matchId)
+            .eq("player_id", value: userId)
+            .execute()
+    }
+
+    // MARK: - Encodable payloads
+
+    private struct HostParams: Encodable {
+        let p_slot_id: UUID
+        let p_skill_level: String
+        let p_gender_mix: String
+        let p_player_cap: Int
+    }
+
+    private struct NewReservation: Encodable {
+        let match_id: UUID
+        let player_id: UUID
+    }
+}
