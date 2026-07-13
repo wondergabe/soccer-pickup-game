@@ -28,6 +28,9 @@ final class GamesViewModel {
     private(set) var isHost = false
     /// Name + avatar for everyone on any roster, so cards/detail can show them.
     private(set) var players: [UUID: PlayerProfile] = [:]
+    /// Post-game bookkeeping: which finished games the user has acted on.
+    private(set) var loggedMatchIds: Set<UUID> = []
+    private(set) var ratedMatchIds: Set<UUID> = []
 
     /// One-off error from a host/join/leave action, shown as an alert.
     var actionError: String?
@@ -35,6 +38,7 @@ final class GamesViewModel {
     private let slotService = SlotService()
     private let matchService = MatchService()
     private let profileService = ProfileService()
+    private let statsService = StatsService()
 
     private var realtimeStarted = false
 
@@ -49,6 +53,8 @@ final class GamesViewModel {
             self.openSlots = try await slotsTask
             self.isHost = (try? await hostTask) ?? false
             await loadNames()
+            loggedMatchIds = (try? await statsService.fetchLoggedMatchIds()) ?? loggedMatchIds
+            ratedMatchIds = (try? await profileService.fetchRatedMatchIds()) ?? ratedMatchIds
             state = .loaded
         } catch {
             state = .error(error.localizedDescription)

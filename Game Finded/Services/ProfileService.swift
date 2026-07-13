@@ -87,6 +87,19 @@ struct ProfileService {
 
     // MARK: - Host ratings
 
+    /// Match ids the current user has already rated the host for.
+    func fetchRatedMatchIds() async throws -> Set<UUID> {
+        let userId = try await client.auth.session.user.id
+        struct Row: Decodable { let match_id: UUID }
+        let rows: [Row] = try await client
+            .from("host_ratings")
+            .select("match_id")
+            .eq("rater_id", value: userId)
+            .execute()
+            .value
+        return Set(rows.map(\.match_id))
+    }
+
     func rateHost(matchId: UUID, hostId: UUID, stars: Int) async throws {
         let raterId = try await client.auth.session.user.id
         try await client

@@ -29,6 +29,15 @@ struct MyGamesView: View {
             .sorted { ($0.slot?.startTime ?? .distantPast) > ($1.slot?.startTime ?? .distantPast) }
     }
 
+    /// A finished game the user still needs to log stats and/or rate the host for.
+    private func needsInput(_ match: Match) -> Bool {
+        let uid = viewModel.currentUserId
+        guard match.isHosted(by: uid) || match.isConfirmed(by: uid) else { return false }
+        let notLogged = !viewModel.loggedMatchIds.contains(match.id)
+        let notRated = !match.isHosted(by: uid) && !viewModel.ratedMatchIds.contains(match.id)
+        return notLogged || notRated
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -68,7 +77,17 @@ struct MyGamesView: View {
                             currentUserId: viewModel.currentUserId,
                             players: viewModel.players
                         )
-                        .opacity(title == "Past" ? 0.7 : 1)
+                        .opacity(title == "Past" ? 0.75 : 1)
+                        .overlay(alignment: .topTrailing) {
+                            if title == "Past" && needsInput(match) {
+                                Text("Needs input")
+                                    .font(.caption2.bold())
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                    .background(.orange, in: Capsule())
+                                    .foregroundStyle(.white)
+                                    .padding(10)
+                            }
+                        }
                     }
                     .buttonStyle(PressableCardStyle())
                 }

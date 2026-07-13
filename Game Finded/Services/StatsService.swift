@@ -23,6 +23,19 @@ struct StatsService {
             .value
     }
 
+    /// Match ids the current user has already logged stats for.
+    func fetchLoggedMatchIds() async throws -> Set<UUID> {
+        let userId = try await client.auth.session.user.id
+        struct Row: Decodable { let match_id: UUID }
+        let rows: [Row] = try await client
+            .from("game_stats")
+            .select("match_id")
+            .eq("player_id", value: userId)
+            .execute()
+            .value
+        return Set(rows.map(\.match_id))
+    }
+
     /// The current user's existing stat line for a game, if any.
     func fetchStat(matchId: UUID) async throws -> GameStat? {
         let userId = try await client.auth.session.user.id

@@ -52,17 +52,11 @@ struct MatchDetailView: View {
                         if let details = match.description, !details.isEmpty {
                             detailsSection(details)
                         }
+                        if isPast(match), match.isConfirmed(by: viewModel.currentUserId) {
+                            postGameCard(match)
+                        }
                         hostCard(match)
                         playersSection(match)
-                        if match.isConfirmed(by: viewModel.currentUserId) {
-                            Button {
-                                showStatsSheet = true
-                            } label: {
-                                Label("Log your stats", systemImage: "chart.bar.fill")
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.bordered)
-                        }
                         locationSection(match)
                         Color.clear.frame(height: 8)
                     }
@@ -76,13 +70,16 @@ struct MatchDetailView: View {
                     }
                 }
                 .sheet(isPresented: $showStatsSheet) {
-                    StatsLogSheet(matchId: match.id)
+                    StatsLogSheet(matchId: match.id) {
+                        Task { await viewModel.load() }
+                    }
                 }
                 .sheet(isPresented: $showRateHost) {
                     RateHostSheet(hostName: name(for: match.hostId)) { stars in
                         do {
                             try await profileService.rateHost(matchId: match.id, hostId: match.hostId, stars: stars)
                             hostProfile = try? await profileService.fetchProfile(id: match.hostId)
+                            await viewModel.load()
                             return true
                         } catch {
                             return false
@@ -486,6 +483,42 @@ struct MatchDetailView: View {
 
     private func canRateHost(_ match: Match) -> Bool {
         match.isConfirmed(by: viewModel.currentUserId) && !match.isHosted(by: viewModel.currentUserId)
+    }
+
+    private func isPast(_ match: Match) -> Bool {
+        (match.slot?.endTime ?? .distantFuture) <= Date()
+    }
+
+    @ViewBuilder
+    private func postGameCard(_ match: Match) -> some View {
+        let logged = viewModel.loggedMatchIds.contains(match.id)
+        let rated = viewModel.ratedMatchIds.contains(match.id)
+        let isHost = match.isHosted(by: viewModel.currentUserId)
+
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Game finished — how'd it go?", systemImage: "flag.checkered")
+                .font(.subheadline.bold())
+            HStack {
+                Button {
+                    showStatsSheet = true
+                } label: {
+                    Label(logged ? "Edit stats" : "Log stats", systemImage: "chart.bar.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+
+                if !isHost && !rated {
+                    Button {
+                        showRateHost = true
+                    } label: {
+                        Label("Rate host", systemImage: "star")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+        .card()
     }
 
     // MARK: - Helpers
