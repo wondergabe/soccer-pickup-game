@@ -108,6 +108,22 @@ struct MatchService {
         let p_player_cap: Int
         let p_min_players: Int
         let p_description: String?
+
+        enum CodingKeys: String, CodingKey {
+            case p_slot_id, p_skill_level, p_gender_mix, p_player_cap, p_min_players, p_description
+        }
+
+        // Always send p_description (as null when empty) so the RPC's argument
+        // list matches the 6-arg host_match function even with no details.
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(p_slot_id, forKey: .p_slot_id)
+            try c.encode(p_skill_level, forKey: .p_skill_level)
+            try c.encode(p_gender_mix, forKey: .p_gender_mix)
+            try c.encode(p_player_cap, forKey: .p_player_cap)
+            try c.encode(p_min_players, forKey: .p_min_players)
+            try c.encode(p_description, forKey: .p_description)
+        }
     }
 
     private struct NewReservation: Encodable {
