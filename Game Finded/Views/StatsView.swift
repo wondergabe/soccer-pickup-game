@@ -22,11 +22,12 @@ struct StatsView: View {
                     await viewModel.load()
                     await health.refresh()
                 }
-                .task {
-                    await viewModel.load()
-                    await health.refresh()
+                .onAppear {
+                    Task {
+                        await viewModel.load()
+                        await health.refresh()
+                    }
                 }
-                .onAppear { Task { await viewModel.load() } }
         }
     }
 

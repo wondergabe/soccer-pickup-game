@@ -125,14 +125,17 @@ final class GamesViewModel {
         }
     }
 
-    func cancelMatch(_ match: Match) async {
+    @discardableResult
+    func cancelMatch(_ match: Match) async -> Bool {
         do {
             try await matchService.cancelMatch(matchId: match.id)
             Haptics.success()
             await load()
+            return true
         } catch {
             Haptics.warning()
             actionError = Self.friendly(error)
+            return false
         }
     }
 

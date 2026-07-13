@@ -80,8 +80,8 @@ struct ProfileEditView: View {
             .navigationBarTitleDisplayMode(.inline)
             .sensoryFeedback(.selection, trigger: position)
             .toolbar {
-                if !welcome {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(welcome ? "Skip" : "Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(welcome ? "Get Started" : "Save") { Task { await save() } }

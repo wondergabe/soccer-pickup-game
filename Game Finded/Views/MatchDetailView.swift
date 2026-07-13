@@ -122,8 +122,9 @@ struct MatchDetailView: View {
         .confirmationDialog("Cancel this game?", isPresented: $showCancelConfirm, titleVisibility: .visible) {
             Button("Cancel game", role: .destructive) {
                 Task {
-                    if let match { await viewModel.cancelMatch(match) }
-                    dismiss()
+                    if let match, await viewModel.cancelMatch(match) {
+                        dismiss()
+                    }
                 }
             }
             Button("Keep game", role: .cancel) {}
