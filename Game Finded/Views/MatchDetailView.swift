@@ -24,6 +24,7 @@ struct MatchDetailView: View {
     @State private var showRateHost = false
     @State private var showEditGame = false
     @State private var showCancelConfirm = false
+    @State private var showLeaveConfirm = false
     @State private var hostProfile: Profile?
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
@@ -79,8 +80,13 @@ struct MatchDetailView: View {
                 }
                 .sheet(isPresented: $showRateHost) {
                     RateHostSheet(hostName: name(for: match.hostId)) { stars in
-                        try? await profileService.rateHost(matchId: match.id, hostId: match.hostId, stars: stars)
-                        hostProfile = try? await profileService.fetchProfile(id: match.hostId)
+                        do {
+                            try await profileService.rateHost(matchId: match.id, hostId: match.hostId, stars: stars)
+                            hostProfile = try? await profileService.fetchProfile(id: match.hostId)
+                            return true
+                        } catch {
+                            return false
+                        }
                     }
                 }
                 .task {
@@ -109,6 +115,12 @@ struct MatchDetailView: View {
                     }
                 }
             }
+        }
+        .confirmationDialog("Leave this game?", isPresented: $showLeaveConfirm, titleVisibility: .visible) {
+            Button("Leave game", role: .destructive) {
+                Task { if let match { await viewModel.leave(match) } }
+            }
+            Button("Stay", role: .cancel) {}
         }
         .confirmationDialog("Cancel this game?", isPresented: $showCancelConfirm, titleVisibility: .visible) {
             Button("Cancel game", role: .destructive) {
@@ -436,7 +448,7 @@ struct MatchDetailView: View {
             Divider()
             Button {
                 if joined {
-                    Task { await viewModel.leave(match) }
+                    showLeaveConfirm = true
                 } else {
                     showJoinSheet = true
                 }

@@ -21,6 +21,7 @@ struct ProfileEditView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var isUploading = false
     @State private var isSaving = false
+    @State private var errorMessage: String?
 
     private let service = ProfileService()
 
@@ -79,6 +80,14 @@ struct ProfileEditView: View {
             .onChange(of: photoItem) { _, newItem in
                 Task { await upload(newItem) }
             }
+            .alert("Something went wrong", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
         }
     }
 
@@ -86,15 +95,18 @@ struct ProfileEditView: View {
         guard let item else { return }
         isUploading = true
         defer { isUploading = false }
-        guard
-            let data = try? await item.loadTransferable(type: Data.self),
-            let url = try? await service.uploadAvatar(data)
-        else {
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self) else {
+                errorMessage = "Couldn't read that photo. Try another."
+                Haptics.warning()
+                return
+            }
+            avatarURL = try await service.uploadAvatar(data)
+            Haptics.success()
+        } catch {
+            errorMessage = "Couldn't upload your photo. Please try again."
             Haptics.warning()
-            return
         }
-        avatarURL = url
-        Haptics.success()
     }
 
     private func save() async {
@@ -110,6 +122,7 @@ struct ProfileEditView: View {
             onSaved(profile)
             dismiss()
         } catch {
+            errorMessage = "Couldn't save your profile. Please try again."
             Haptics.warning()
         }
     }

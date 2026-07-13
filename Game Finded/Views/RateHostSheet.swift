@@ -9,11 +9,13 @@ import SwiftUI
 
 struct RateHostSheet: View {
     let hostName: String
-    let onSubmit: (_ stars: Int) async -> Void
+    /// Returns true on success; false surfaces an error in the sheet.
+    let onSubmit: (_ stars: Int) async -> Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var stars = 5
     @State private var isSaving = false
+    @State private var errorMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -45,14 +47,27 @@ struct RateHostSheet: View {
                     Button("Submit") {
                         Task {
                             isSaving = true
-                            await onSubmit(stars)
-                            Haptics.success()
+                            let ok = await onSubmit(stars)
                             isSaving = false
-                            dismiss()
+                            if ok {
+                                Haptics.success()
+                                dismiss()
+                            } else {
+                                errorMessage = "Couldn't submit your rating. Please try again."
+                                Haptics.warning()
+                            }
                         }
                     }
                     .disabled(isSaving)
                 }
+            }
+            .alert("Something went wrong", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
             }
         }
     }

@@ -20,6 +20,7 @@ struct StatsLogSheet: View {
     @State private var rating = 0        // 0 = not rated
     @State private var cleanSheet = false
     @State private var isSaving = false
+    @State private var errorMessage: String?
 
     private let service = StatsService()
 
@@ -64,6 +65,14 @@ struct StatsLogSheet: View {
                 }
             }
             .task { await loadExisting() }
+            .alert("Couldn't save", isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
         }
     }
 
@@ -93,6 +102,7 @@ struct StatsLogSheet: View {
             onSaved()
             dismiss()
         } catch {
+            errorMessage = "We couldn't save your stats. Please try again."
             Haptics.warning()
         }
     }
