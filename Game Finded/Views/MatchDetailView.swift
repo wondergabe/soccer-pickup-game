@@ -25,6 +25,7 @@ struct MatchDetailView: View {
     @State private var showEditGame = false
     @State private var showCancelConfirm = false
     @State private var showLeaveConfirm = false
+    @State private var showCalendarError = false
     @State private var hostProfile: Profile?
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
@@ -54,6 +55,17 @@ struct MatchDetailView: View {
                         }
                         if isPast(match), match.isConfirmed(by: viewModel.currentUserId) {
                             postGameCard(match)
+                        }
+                        if !isPast(match), match.isJoined(by: viewModel.currentUserId) {
+                            Button {
+                                Task {
+                                    if await viewModel.addToCalendar(match) == false { showCalendarError = true }
+                                }
+                            } label: {
+                                Label("Add to Calendar", systemImage: "calendar.badge.plus")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
                         }
                         hostCard(match)
                         playersSection(match)
@@ -112,6 +124,11 @@ struct MatchDetailView: View {
                     }
                 }
             }
+        }
+        .alert("Couldn't add to Calendar", isPresented: $showCalendarError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Enable Calendar access for Game Finded in Settings, then try again.")
         }
         .confirmationDialog("Leave this game?", isPresented: $showLeaveConfirm, titleVisibility: .visible) {
             Button("Leave game", role: .destructive) {

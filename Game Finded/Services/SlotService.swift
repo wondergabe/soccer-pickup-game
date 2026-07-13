@@ -9,7 +9,7 @@
 import Foundation
 import Supabase
 
-struct SlotService {
+struct SlotService: SlotServicing {
     private let client = SupabaseManager.shared.client
 
     /// Fetches open slots starting from now onward, soonest first, with each

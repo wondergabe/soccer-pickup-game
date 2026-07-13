@@ -8,7 +8,7 @@
 import Foundation
 import Supabase
 
-struct StatsService {
+struct StatsService: StatsServicing {
     private let client = SupabaseManager.shared.client
 
     /// All of the current user's logged stat lines, newest first, with game info.

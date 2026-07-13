@@ -10,7 +10,7 @@
 import Foundation
 import Supabase
 
-struct MatchService {
+struct MatchService: MatchServicing {
     private let client = SupabaseManager.shared.client
 
     // MARK: - Read

@@ -54,6 +54,102 @@ enum Fixtures {
     static func blackout(fieldId: UUID = UUID()) -> FieldBlackout {
         FieldBlackout(id: UUID(), fieldId: fieldId, startsAt: Date(), endsAt: Date().addingTimeInterval(3600), reason: "Holiday")
     }
+
+    static func match(id: UUID = UUID(), startInHours: Double = 24, confirmedUser: UUID? = nil) -> Match {
+        let start = Date().addingTimeInterval(startInHours * 3600)
+        let slot = Slot(id: UUID(), facilityId: UUID(), startTime: start, endTime: start.addingTimeInterval(5400),
+                        fieldSize: "6v6", basePrice: 180, status: "open", facility: facility())
+        var roster: [RosterEntry] = []
+        if let user = confirmedUser {
+            roster = [RosterEntry(playerId: user, status: "confirmed", createdAt: Date(), position: "cm", note: nil)]
+        }
+        return Match(id: id, slotId: slot.id, hostId: UUID(), skillLevel: "all", genderMix: "coed",
+                     playerCap: 12, minPlayers: 0, description: nil, status: "open", slot: slot, reservations: roster)
+    }
+}
+
+// MARK: - MockMatchService
+
+@MainActor
+final class MockMatchService: MatchServicing {
+    var openMatchesResult: Result<[Match], Error> = .success([])
+    var mutationError: Error?
+
+    private(set) var hostCallCount = 0
+    private(set) var joinCallCount = 0
+    private(set) var leaveCallCount = 0
+    private(set) var cancelCallCount = 0
+    private(set) var updateCallCount = 0
+
+    func fetchOpenMatches() async throws -> [Match] { try openMatchesResult.get() }
+    func hostMatch(slotId: UUID, skillLevel: String, genderMix: String, playerCap: Int, minPlayers: Int, description: String?) async throws {
+        if let mutationError { throw mutationError }; hostCallCount += 1
+    }
+    func join(matchId: UUID, position: String, note: String?) async throws {
+        if let mutationError { throw mutationError }; joinCallCount += 1
+    }
+    func leave(matchId: UUID) async throws {
+        if let mutationError { throw mutationError }; leaveCallCount += 1
+    }
+    func cancelMatch(matchId: UUID) async throws {
+        if let mutationError { throw mutationError }; cancelCallCount += 1
+    }
+    func updateMatch(matchId: UUID, skillLevel: String, genderMix: String, playerCap: Int, minPlayers: Int, description: String?) async throws {
+        if let mutationError { throw mutationError }; updateCallCount += 1
+    }
+}
+
+// MARK: - MockSlotService
+
+@MainActor
+final class MockSlotService: SlotServicing {
+    var slotsResult: Result<[Slot], Error> = .success([])
+    func fetchOpenSlots() async throws -> [Slot] { try slotsResult.get() }
+}
+
+// MARK: - MockStatsService
+
+@MainActor
+final class MockStatsService: StatsServicing {
+    var loggedResult: Result<Set<UUID>, Error> = .success([])
+    func fetchMyStats() async throws -> [GameStat] { [] }
+    func fetchLoggedMatchIds() async throws -> Set<UUID> { try loggedResult.get() }
+    func fetchStat(matchId: UUID) async throws -> GameStat? { nil }
+    func save(matchId: UUID, goals: Int, assists: Int, result: String?, selfRating: Int?, cleanSheet: Bool) async throws {}
+}
+
+// MARK: - MockSession
+
+@MainActor
+final class MockSession: SessionProviding {
+    var userID: UUID? = UUID()
+    func currentUserID() async -> UUID? { userID }
+}
+
+// MARK: - MockNotificationService
+
+@MainActor
+final class MockNotificationService: NotificationScheduling {
+    private(set) var scheduled: [(id: String, date: Date)] = []
+    private(set) var cancelledIds: [String] = []
+
+    func requestAuthorization() async -> Bool { true }
+    func scheduleGameReminder(id: String, title: String, body: String, at date: Date) async {
+        scheduled.append((id, date))
+    }
+    func cancelGameReminder(id: String) { cancelledIds.append(id) }
+}
+
+// MARK: - MockCalendarService
+
+@MainActor
+final class MockCalendarService: CalendarWriting {
+    var addResult = true
+    private(set) var addCallCount = 0
+    func addEvent(title: String, location: String?, start: Date, end: Date, notes: String?) async -> Bool {
+        addCallCount += 1
+        return addResult
+    }
 }
 
 // MARK: - MockProfileService

@@ -35,16 +35,37 @@ final class GamesViewModel {
     /// One-off error from a host/join/leave action, shown as an alert.
     var actionError: String?
 
-    private let slotService = SlotService()
-    private let matchService = MatchService()
-    private let profileService = ProfileService()
-    private let statsService = StatsService()
+    private let matchService: MatchServicing
+    private let slotService: SlotServicing
+    private let profileService: ProfileServicing
+    private let statsService: StatsServicing
+    private let session: SessionProviding
+    private let notifications: NotificationScheduling
+    private let calendar: CalendarWriting
 
     private var realtimeStarted = false
 
+    init(
+        matchService: MatchServicing = MatchService(),
+        slotService: SlotServicing = SlotService(),
+        profileService: ProfileServicing = ProfileService(),
+        statsService: StatsServicing = StatsService(),
+        session: SessionProviding = SupabaseSessionProvider(),
+        notifications: NotificationScheduling = NotificationService(),
+        calendar: CalendarWriting = CalendarService()
+    ) {
+        self.matchService = matchService
+        self.slotService = slotService
+        self.profileService = profileService
+        self.statsService = statsService
+        self.session = session
+        self.notifications = notifications
+        self.calendar = calendar
+    }
+
     func load() async {
         do {
-            currentUserId = try? await SupabaseManager.shared.client.auth.session.user.id
+            currentUserId = await session.currentUserID()
             async let matchesTask = matchService.fetchOpenMatches()
             async let slotsTask = slotService.fetchOpenSlots()
             async let hostTask = profileService.fetchIsHost()
@@ -118,6 +139,7 @@ final class GamesViewModel {
         do {
             try await matchService.join(matchId: match.id, position: position, note: note)
             HapticEngine.shared.playJoin()
+            await scheduleReminder(for: match)
             await load()
         } catch {
             Haptics.warning()
@@ -129,6 +151,7 @@ final class GamesViewModel {
     func cancelMatch(_ match: Match) async -> Bool {
         do {
             try await matchService.cancelMatch(matchId: match.id)
+            notifications.cancelGameReminder(id: match.id.uuidString)
             Haptics.success()
             await load()
             return true
@@ -160,12 +183,42 @@ final class GamesViewModel {
     func leave(_ match: Match) async {
         do {
             try await matchService.leave(matchId: match.id)
+            notifications.cancelGameReminder(id: match.id.uuidString)
             Haptics.tap()
             await load()
         } catch {
             Haptics.warning()
             actionError = Self.friendly(error)
         }
+    }
+
+    /// Schedules a local reminder two hours before kickoff (skipped if sooner).
+    private func scheduleReminder(for match: Match) async {
+        guard let slot = match.slot else { return }
+        let remindAt = slot.startTime.addingTimeInterval(-2 * 3600)
+        guard remindAt > Date() else { return }
+        let place = slot.facility?.name ?? "your game"
+        let time = slot.startTime.formatted(date: .omitted, time: .shortened)
+        await notifications.scheduleGameReminder(
+            id: match.id.uuidString,
+            title: "Game in 2 hours",
+            body: "\(slot.fieldSize) at \(place) — kicks off \(time).",
+            at: remindAt
+        )
+    }
+
+    /// Adds the game to the user's Apple Calendar. Returns false if unavailable/denied.
+    func addToCalendar(_ match: Match) async -> Bool {
+        guard let slot = match.slot else { return false }
+        let ok = await calendar.addEvent(
+            title: "\(slot.fieldSize) soccer at \(slot.facility?.name ?? "the facility")",
+            location: slot.facility?.address,
+            start: slot.startTime,
+            end: slot.endTime,
+            notes: match.description
+        )
+        ok ? Haptics.success() : Haptics.warning()
+        return ok
     }
 
     private static func friendly(_ error: Error) -> String {
