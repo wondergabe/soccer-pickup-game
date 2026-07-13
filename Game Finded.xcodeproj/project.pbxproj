@@ -10,14 +10,30 @@
 		F8A9BE4D300395E7007AF891 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = F8A9BE4C300395E7007AF891 /* Supabase */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		F8A9BEE63004C678007AF891 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F8A9BE2330038C3D007AF891 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F8A9BE2A30038C3D007AF891;
+			remoteInfo = "Game Finded";
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		F8A9BE2B30038C3D007AF891 /* Game Finded.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Game Finded.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		F8A9BEE23004C678007AF891 /* Game FindedTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Game FindedTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		F8A9BE2D30038C3D007AF891 /* Game Finded */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = "Game Finded";
+			sourceTree = "<group>";
+		};
+		F8A9BEE33004C678007AF891 /* Game FindedTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Game FindedTests";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -31,6 +47,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F8A9BEDF3004C678007AF891 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -38,6 +61,7 @@
 			isa = PBXGroup;
 			children = (
 				F8A9BE2D30038C3D007AF891 /* Game Finded */,
+				F8A9BEE33004C678007AF891 /* Game FindedTests */,
 				F8A9BE4B300395E7007AF891 /* Frameworks */,
 				F8A9BE2C30038C3D007AF891 /* Products */,
 			);
@@ -47,6 +71,7 @@
 			isa = PBXGroup;
 			children = (
 				F8A9BE2B30038C3D007AF891 /* Game Finded.app */,
+				F8A9BEE23004C678007AF891 /* Game FindedTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -84,6 +109,29 @@
 			productReference = F8A9BE2B30038C3D007AF891 /* Game Finded.app */;
 			productType = "com.apple.product-type.application";
 		};
+		F8A9BEE13004C678007AF891 /* Game FindedTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F8A9BEE83004C678007AF891 /* Build configuration list for PBXNativeTarget "Game FindedTests" */;
+			buildPhases = (
+				F8A9BEDE3004C678007AF891 /* Sources */,
+				F8A9BEDF3004C678007AF891 /* Frameworks */,
+				F8A9BEE03004C678007AF891 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F8A9BEE73004C678007AF891 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				F8A9BEE33004C678007AF891 /* Game FindedTests */,
+			);
+			name = "Game FindedTests";
+			packageProductDependencies = (
+			);
+			productName = "Game FindedTests";
+			productReference = F8A9BEE23004C678007AF891 /* Game FindedTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -96,6 +144,10 @@
 				TargetAttributes = {
 					F8A9BE2A30038C3D007AF891 = {
 						CreatedOnToolsVersion = 26.6;
+					};
+					F8A9BEE13004C678007AF891 = {
+						CreatedOnToolsVersion = 26.6;
+						TestTargetID = F8A9BE2A30038C3D007AF891;
 					};
 				};
 			};
@@ -117,12 +169,20 @@
 			projectRoot = "";
 			targets = (
 				F8A9BE2A30038C3D007AF891 /* Game Finded */,
+				F8A9BEE13004C678007AF891 /* Game FindedTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		F8A9BE2930038C3D007AF891 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F8A9BEE03004C678007AF891 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -139,7 +199,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F8A9BEDE3004C678007AF891 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F8A9BEE73004C678007AF891 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F8A9BE2A30038C3D007AF891 /* Game Finded */;
+			targetProxy = F8A9BEE63004C678007AF891 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		F8A9BE3430038C3E007AF891 /* Debug */ = {
@@ -333,6 +408,48 @@
 			};
 			name = Release;
 		};
+		F8A9BEE93004C678007AF891 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = QGPQ468D32;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "Soccer.Game-FindedTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Game Finded.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Game Finded";
+			};
+			name = Debug;
+		};
+		F8A9BEEA3004C678007AF891 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = QGPQ468D32;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "Soccer.Game-FindedTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Game Finded.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Game Finded";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -350,6 +467,15 @@
 			buildConfigurations = (
 				F8A9BE3730038C3E007AF891 /* Debug */,
 				F8A9BE3830038C3E007AF891 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F8A9BEE83004C678007AF891 /* Build configuration list for PBXNativeTarget "Game FindedTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F8A9BEE93004C678007AF891 /* Debug */,
+				F8A9BEEA3004C678007AF891 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

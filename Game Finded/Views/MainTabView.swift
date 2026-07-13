@@ -63,14 +63,9 @@ struct MainTabView: View {
 
 private struct ProfileView: View {
     @Environment(AuthViewModel.self) private var auth
-
-    @State private var profile: Profile?
+    @State private var viewModel = ProfileViewModel()
     @State private var showEdit = false
-    @State private var managesFacility = false
-    @State private var hostApplication: HostApplication?
     @State private var showApply = false
-    private let service = ProfileService()
-    private let facilityService = FacilityService()
 
     var body: some View {
         NavigationStack {
@@ -78,16 +73,17 @@ private struct ProfileView: View {
                 Section {
                     HStack(spacing: 16) {
                         InitialsAvatar(
-                            name: profile?.displayName ?? "?",
-                            imageURL: profile?.avatarURL,
+                            name: viewModel.profile?.displayName ?? "?",
+                            imageURL: viewModel.profile?.avatarURL,
                             size: 64
                         )
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(profile?.displayName ?? "Your profile").font(.headline)
-                            if let position = positionLabel {
+                            Text(viewModel.profile?.displayName ?? "Your profile").font(.headline)
+                            if let position = viewModel.preferredPositionLabel {
                                 Text(position).font(.subheadline).foregroundStyle(.secondary)
                             }
-                            if let profile, profile.isHost, profile.hostRatingCount > 0, let rating = profile.hostRating {
+                            if let profile = viewModel.profile, profile.isHost,
+                               profile.hostRatingCount > 0, let rating = profile.hostRating {
                                 Label(String(format: "%.1f host rating (%d)", rating, profile.hostRatingCount),
                                       systemImage: "star.fill")
                                     .font(.caption).foregroundStyle(.yellow)
@@ -97,28 +93,33 @@ private struct ProfileView: View {
                     .padding(.vertical, 4)
                 }
 
-                Section {
-                    Button("Edit Profile") { showEdit = true }
-                        .disabled(profile == nil)
+                if case .error(let message) = viewModel.state {
+                    Section {
+                        Text(message).font(.footnote).foregroundStyle(.red)
+                    }
                 }
 
-                if profile != nil && profile?.isHost != true {
+                Section {
+                    Button("Edit Profile") { showEdit = true }
+                        .disabled(viewModel.profile == nil)
+                }
+
+                if viewModel.profile != nil && !viewModel.isHost {
                     Section("Hosting") {
-                        if hostApplication?.status == "pending" {
+                        if viewModel.hasPendingApplication {
                             Label("Host application pending review", systemImage: "clock")
                                 .foregroundStyle(.secondary)
                         } else {
                             Button {
                                 showApply = true
                             } label: {
-                                Label(hostApplication?.status == "rejected" ? "Re-apply to host" : "Apply to be a host",
-                                      systemImage: "megaphone")
+                                Label(viewModel.applyButtonTitle, systemImage: "megaphone")
                             }
                         }
                     }
                 }
 
-                if managesFacility {
+                if viewModel.managesFacility {
                     Section("Facility") {
                         NavigationLink {
                             FacilityHomeView()
@@ -128,7 +129,7 @@ private struct ProfileView: View {
                     }
                 }
 
-                if profile?.isAdmin == true {
+                if viewModel.isAdmin {
                     Section("Admin") {
                         NavigationLink {
                             AdminView()
@@ -147,35 +148,20 @@ private struct ProfileView: View {
                 }
             }
             .navigationTitle("Profile")
-            .task {
-                profile = try? await service.fetchMyProfile()
-                managesFacility = !(((try? await facilityService.fetchManagedFacilities()) ?? []).isEmpty)
-                if profile?.isHost != true {
-                    hostApplication = try? await service.fetchMyHostApplication()
-                }
-            }
+            .refreshable { await viewModel.load() }
+            .task { await viewModel.load() }
             .sheet(isPresented: $showEdit) {
-                if let profile {
+                if let profile = viewModel.profile {
                     ProfileEditView(profile: profile) { updated in
-                        self.profile = updated
+                        viewModel.profileWasUpdated(updated)
                     }
                 }
             }
             .sheet(isPresented: $showApply) {
                 ApplyHostSheet {
-                    Task { hostApplication = try? await service.fetchMyHostApplication() }
+                    Task { await viewModel.reloadApplication() }
                 }
             }
-        }
-    }
-
-    private var positionLabel: String? {
-        switch profile?.preferredPosition {
-        case "st": "Striker"
-        case "cm": "Midfielder"
-        case "cb": "Defender"
-        case "gk": "Goalkeeper"
-        default: nil
         }
     }
 }

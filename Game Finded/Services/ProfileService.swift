@@ -9,7 +9,7 @@
 import Foundation
 import Supabase
 
-struct ProfileService {
+struct ProfileService: ProfileServicing {
     private let client = SupabaseManager.shared.client
 
     // MARK: - Current user

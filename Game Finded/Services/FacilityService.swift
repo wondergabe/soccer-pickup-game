@@ -9,7 +9,7 @@
 import Foundation
 import Supabase
 
-struct FacilityService {
+struct FacilityService: FacilityServicing {
     private let client = SupabaseManager.shared.client
 
     // MARK: - Facilities I manage
