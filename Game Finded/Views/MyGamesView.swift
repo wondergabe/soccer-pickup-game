@@ -12,26 +12,27 @@ import SwiftUI
 struct MyGamesView: View {
     let viewModel: GamesViewModel
 
-    private var hosting: [Match] {
-        viewModel.matches.filter { $0.isHosted(by: viewModel.currentUserId) }
-    }
-    private var playing: [Match] {
+    /// Games the user is hosting, confirmed in, or waitlisted for.
+    private var mine: [Match] {
         viewModel.matches.filter {
-            !$0.isHosted(by: viewModel.currentUserId) && $0.isConfirmed(by: viewModel.currentUserId)
+            $0.isHosted(by: viewModel.currentUserId) || $0.isJoined(by: viewModel.currentUserId)
         }
     }
-    private var waitlisted: [Match] {
-        viewModel.matches.filter { $0.isWaitlisted(by: viewModel.currentUserId) }
+
+    private var upcoming: [Match] {
+        mine.filter { ($0.slot?.endTime ?? .distantFuture) > Date() }
+            .sorted { ($0.slot?.startTime ?? .distantFuture) < ($1.slot?.startTime ?? .distantFuture) }
     }
 
-    private var isEmpty: Bool {
-        hosting.isEmpty && playing.isEmpty && waitlisted.isEmpty
+    private var past: [Match] {
+        mine.filter { ($0.slot?.endTime ?? .distantFuture) <= Date() }
+            .sorted { ($0.slot?.startTime ?? .distantPast) > ($1.slot?.startTime ?? .distantPast) }
     }
 
     var body: some View {
         NavigationStack {
             Group {
-                if isEmpty {
+                if mine.isEmpty {
                     ContentUnavailableView(
                         "Nothing Booked Yet",
                         systemImage: "calendar",
@@ -40,9 +41,8 @@ struct MyGamesView: View {
                 } else {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
-                            section("Hosting", matches: hosting)
-                            section("Playing", matches: playing)
-                            section("Waitlist", matches: waitlisted)
+                            section("Upcoming", matches: upcoming)
+                            section("Past", matches: past)
                         }
                         .padding(.horizontal)
                         .padding(.bottom, 12)
@@ -59,7 +59,7 @@ struct MyGamesView: View {
     private func section(_ title: String, matches: [Match]) -> some View {
         if !matches.isEmpty {
             Section {
-                ForEach(sortedByStart(matches)) { match in
+                ForEach(matches) { match in
                     NavigationLink {
                         MatchDetailView(matchId: match.id, viewModel: viewModel)
                     } label: {
@@ -68,6 +68,7 @@ struct MyGamesView: View {
                             currentUserId: viewModel.currentUserId,
                             players: viewModel.players
                         )
+                        .opacity(title == "Past" ? 0.7 : 1)
                     }
                     .buttonStyle(PressableCardStyle())
                 }
@@ -78,12 +79,6 @@ struct MyGamesView: View {
                     .padding(.vertical, 8)
                     .background(Color(.systemGroupedBackground))
             }
-        }
-    }
-
-    private func sortedByStart(_ matches: [Match]) -> [Match] {
-        matches.sorted {
-            ($0.slot?.startTime ?? .distantFuture) < ($1.slot?.startTime ?? .distantFuture)
         }
     }
 }

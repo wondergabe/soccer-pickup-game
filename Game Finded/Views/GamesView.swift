@@ -19,8 +19,11 @@ struct GamesView: View {
     @State private var spotsOnly = false
 
     private var filteredMatches: [Match] {
-        viewModel.matches.filter { match in
-            (skillFilter == nil || match.skillLevel == skillFilter)
+        let now = Date()
+        return viewModel.matches.filter { match in
+            // Only games that haven't kicked off yet are joinable.
+            (match.slot?.startTime ?? .distantPast) > now
+                && (skillFilter == nil || match.skillLevel == skillFilter)
                 && (genderFilter == nil || match.genderMix == genderFilter)
                 && (!spotsOnly || !match.isFull)
         }
