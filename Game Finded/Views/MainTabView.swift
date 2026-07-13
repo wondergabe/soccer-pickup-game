@@ -15,7 +15,6 @@ struct MainTabView: View {
     @State private var gamesViewModel = GamesViewModel()
     @State private var selection = 0
     @State private var setupProfile: Profile?
-    @State private var showSetup = false
     private let profileService = ProfileService()
 
     var body: some View {
@@ -43,10 +42,9 @@ struct MainTabView: View {
             gamesViewModel.startRealtime()
         }
         .task { await maybePromptSetup() }
-        .sheet(isPresented: $showSetup) {
-            if let setupProfile {
-                ProfileEditView(profile: setupProfile, welcome: true) { _ in }
-            }
+        // Driven by the item so the sheet always has its content (no blank sheet).
+        .sheet(item: $setupProfile) { profile in
+            ProfileEditView(profile: profile, welcome: true) { _ in }
         }
     }
 
@@ -58,7 +56,6 @@ struct MainTabView: View {
         guard let profile = try? await profileService.fetchMyProfile() else { return }
         UserDefaults.standard.set(true, forKey: key)
         setupProfile = profile
-        showSetup = true
     }
 }
 
