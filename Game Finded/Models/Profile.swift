@@ -17,6 +17,7 @@ struct Profile: Codable, Identifiable, Hashable {
     let isHost: Bool
     let hostRating: Double?
     let hostRatingCount: Int
+    var isAdmin: Bool?          // optional so a pre-migration profile still decodes
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -27,6 +28,7 @@ struct Profile: Codable, Identifiable, Hashable {
         case isHost = "is_host"
         case hostRating = "host_rating"
         case hostRatingCount = "host_rating_count"
+        case isAdmin = "is_admin"
     }
 }
 

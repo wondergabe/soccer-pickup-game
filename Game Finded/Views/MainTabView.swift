@@ -110,6 +110,16 @@ private struct ProfileView: View {
                     }
                 }
 
+                if profile?.isAdmin == true {
+                    Section("Admin") {
+                        NavigationLink {
+                            AdminView()
+                        } label: {
+                            Label("Admin Tools", systemImage: "lock.shield")
+                        }
+                    }
+                }
+
                 Section {
                     Button(role: .destructive) {
                         Task { await auth.signOut() }
