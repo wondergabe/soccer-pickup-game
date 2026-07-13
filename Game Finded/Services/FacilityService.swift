@@ -68,8 +68,54 @@ struct FacilityService: FacilityServicing {
             .execute()
     }
 
+    func updateRule(id: UUID, weekday: Int, startMinute: Int, endMinute: Int, slotMinutes: Int, price: Double?, active: Bool) async throws {
+        try await client
+            .from("availability_rules")
+            .update(RuleUpdate(weekday: weekday, start_minute: startMinute, end_minute: endMinute,
+                               slot_minutes: slotMinutes, price: price, active: active))
+            .eq("id", value: id)
+            .execute()
+    }
+
     func deleteRule(id: UUID) async throws {
         try await client.from("availability_rules").delete().eq("id", value: id).execute()
+    }
+
+    // MARK: - Blackouts
+
+    func fetchBlackouts(fieldId: UUID) async throws -> [FieldBlackout] {
+        try await client
+            .from("field_blackouts")
+            .select()
+            .eq("field_id", value: fieldId)
+            .order("starts_at", ascending: true)
+            .execute()
+            .value
+    }
+
+    func createBlackout(fieldId: UUID, start: Date, end: Date, reason: String?) async throws {
+        let iso = ISO8601DateFormatter()
+        try await client
+            .from("field_blackouts")
+            .insert(NewBlackout(field_id: fieldId, starts_at: iso.string(from: start),
+                                ends_at: iso.string(from: end), reason: reason))
+            .execute()
+    }
+
+    func deleteBlackout(id: UUID) async throws {
+        try await client.from("field_blackouts").delete().eq("id", value: id).execute()
+    }
+
+    func fetchFieldSlots(fieldId: UUID) async throws -> [Slot] {
+        let nowISO = ISO8601DateFormatter().string(from: Date())
+        return try await client
+            .from("slots")
+            .select("*, facility:facilities(*)")
+            .eq("field_id", value: fieldId)
+            .gte("start_time", value: nowISO)
+            .order("start_time", ascending: true)
+            .execute()
+            .value
     }
 
     // MARK: - One-off slots + generation
@@ -116,6 +162,12 @@ struct FacilityService: FacilityServicing {
     }
     private struct NewRule: Encodable {
         let field_id: UUID; let weekday: Int; let start_minute: Int; let end_minute: Int; let slot_minutes: Int; let price: Double?
+    }
+    private struct RuleUpdate: Encodable {
+        let weekday: Int; let start_minute: Int; let end_minute: Int; let slot_minutes: Int; let price: Double?; let active: Bool
+    }
+    private struct NewBlackout: Encodable {
+        let field_id: UUID; let starts_at: String; let ends_at: String; let reason: String?
     }
     private struct NewSlot: Encodable {
         let facility_id: UUID; let field_id: UUID; let start_time: String; let end_time: String

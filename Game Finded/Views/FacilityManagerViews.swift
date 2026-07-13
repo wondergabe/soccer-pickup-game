@@ -2,8 +2,9 @@
 //  FacilityManagerViews.swift
 //  Game Finded
 //
-//  In-app Facility mode for facility managers: manage fields, publish recurring
-//  availability, add one-off slots, and generate bookable slots.
+//  In-app Facility mode for managers: fields, recurring availability, blackouts,
+//  one-off slots, generation, and per-field bookings. Views are thin; all I/O is
+//  in the injected view models. Sheets live in FacilityManagerSheets.swift.
 //
 
 import SwiftUI
@@ -11,50 +12,48 @@ import SwiftUI
 // MARK: - Home (facilities you manage)
 
 struct FacilityHomeView: View {
-    @State private var facilities: [Facility] = []
-    @State private var isLoading = true
-    private let service = FacilityService()
+    @State private var viewModel = FacilityHomeViewModel()
 
     var body: some View {
         List {
-            if facilities.isEmpty && !isLoading {
-                ContentUnavailableView(
-                    "No Facilities",
-                    systemImage: "building.2",
-                    description: Text("You don't manage any facilities yet.")
-                )
-            }
-            ForEach(facilities) { facility in
-                NavigationLink {
-                    FacilityManageView(facility: facility)
-                } label: {
-                    Label(facility.name, systemImage: "building.2.fill")
+            switch viewModel.state {
+            case .loading:
+                ProgressView()
+            case .error(let message):
+                Text(message).foregroundStyle(.red)
+            case .loaded:
+                if viewModel.facilities.isEmpty {
+                    ContentUnavailableView("No Facilities", systemImage: "building.2",
+                                           description: Text("You don't manage any facilities yet."))
+                }
+                ForEach(viewModel.facilities) { facility in
+                    NavigationLink {
+                        FacilityManageView(facility: facility)
+                    } label: {
+                        Label(facility.name, systemImage: "building.2.fill")
+                    }
                 }
             }
         }
         .navigationTitle("Manage Facility")
-        .task {
-            facilities = (try? await service.fetchManagedFacilities()) ?? []
-            isLoading = false
-        }
+        .task { await viewModel.load() }
     }
 }
 
 // MARK: - One facility: fields + generation
 
 struct FacilityManageView: View {
-    let facility: Facility
-
-    @State private var fields: [Field] = []
-    @State private var upcomingCount = 0
+    @State private var viewModel: FacilityManageViewModel
     @State private var showAddField = false
-    @State private var statusNote: String?
-    private let service = FacilityService()
+
+    init(facility: Facility) {
+        _viewModel = State(initialValue: FacilityManageViewModel(facility: facility))
+    }
 
     var body: some View {
         List {
             Section("Fields") {
-                ForEach(fields) { field in
+                ForEach(viewModel.fields) { field in
                     NavigationLink {
                         FieldManageView(field: field)
                     } label: {
@@ -65,266 +64,155 @@ struct FacilityManageView: View {
                         }
                     }
                 }
-                Button {
-                    showAddField = true
-                } label: {
-                    Label("Add field", systemImage: "plus")
-                }
+                Button { showAddField = true } label: { Label("Add field", systemImage: "plus") }
             }
 
             Section("Availability") {
-                LabeledContent("Upcoming published slots", value: "\(upcomingCount)")
+                LabeledContent("Upcoming published slots", value: "\(viewModel.upcomingSlotCount)")
                 Button {
-                    Task {
-                        let created = (try? await service.generateSlots(daysAhead: 14)) ?? 0
-                        statusNote = "Generated \(created) new slot\(created == 1 ? "" : "s")."
-                        Haptics.success()
-                        await load()
-                    }
+                    Task { await viewModel.generateSlots() }
                 } label: {
                     Label("Generate slots from rules", systemImage: "wand.and.stars")
                 }
-                if let statusNote {
-                    Text(statusNote).font(.caption).foregroundStyle(.secondary)
+                if let note = viewModel.statusNote {
+                    Text(note).font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
-        .navigationTitle(facility.name)
+        .navigationTitle(viewModel.facility.name)
+        .task { await viewModel.load() }
         .sheet(isPresented: $showAddField) {
-            AddFieldSheet(facilityId: facility.id) { await load() }
+            AddFieldSheet { name, size, surface, price in
+                await viewModel.addField(name: name, size: size, surface: surface, price: price)
+            }
         }
-        .task { await load() }
+        .alert("Heads up", isPresented: actionErrorBinding) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(viewModel.actionError ?? "")
+        }
     }
 
-    private func load() async {
-        fields = (try? await service.fetchFields(facilityId: facility.id)) ?? []
-        upcomingCount = ((try? await service.fetchUpcomingSlots(facilityId: facility.id)) ?? []).count
+    private var actionErrorBinding: Binding<Bool> {
+        Binding(get: { viewModel.actionError != nil }, set: { if !$0 { viewModel.actionError = nil } })
     }
 }
 
-// MARK: - One field: rules + one-off slots
+// MARK: - One field: rules + blackouts + slots + bookings
 
 struct FieldManageView: View {
-    let field: Field
-
-    @State private var rules: [AvailabilityRule] = []
+    @State private var viewModel: FieldManageViewModel
     @State private var showAddRule = false
+    @State private var editingRule: AvailabilityRule?
+    @State private var showAddBlackout = false
     @State private var showAddSlot = false
-    private let service = FacilityService()
+
+    init(field: Field) {
+        _viewModel = State(initialValue: FieldManageViewModel(field: field))
+    }
 
     var body: some View {
         List {
-            Section("Recurring availability") {
-                ForEach(rules) { rule in
+            rulesSection
+            blackoutsSection
+            oneOffSection
+            bookingsSection
+        }
+        .navigationTitle(viewModel.field.name)
+        .task { await viewModel.load() }
+        .sheet(isPresented: $showAddRule) {
+            RuleSheet(defaultPrice: viewModel.field.defaultPrice) { weekday, start, end, block, price in
+                await viewModel.addRule(weekday: weekday, startMinute: start, endMinute: end, slotMinutes: block, price: price)
+            }
+        }
+        .sheet(item: $editingRule) { rule in
+            RuleSheet(rule: rule, defaultPrice: viewModel.field.defaultPrice) { weekday, start, end, block, price in
+                await viewModel.updateRule(id: rule.id, weekday: weekday, startMinute: start, endMinute: end,
+                                           slotMinutes: block, price: price, active: rule.active)
+            }
+        }
+        .sheet(isPresented: $showAddBlackout) {
+            AddBlackoutSheet { start, end, reason in
+                await viewModel.addBlackout(start: start, end: end, reason: reason)
+            }
+        }
+        .sheet(isPresented: $showAddSlot) {
+            AddSlotSheet(field: viewModel.field) { start, duration in
+                await viewModel.addSlot(start: start, durationMinutes: duration)
+            }
+        }
+        .alert("Heads up", isPresented: actionErrorBinding) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(viewModel.actionError ?? "")
+        }
+    }
+
+    private var rulesSection: some View {
+        Section("Recurring availability") {
+            ForEach(viewModel.rules) { rule in
+                Button {
+                    editingRule = rule
+                } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(rule.weekdayName) · \(rule.timeRange)").font(.subheadline.weight(.medium))
-                        Text("\(rule.slotMinutes)-min blocks · \((rule.price ?? field.defaultPrice).formatted(.currency(code: "USD")))")
+                        Text("\(rule.slotMinutes)-min blocks · \((rule.price ?? viewModel.field.defaultPrice).formatted(.currency(code: "USD")))"
+                             + (rule.active ? "" : " · paused"))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                .onDelete { indexSet in
-                    Task { await deleteRules(indexSet) }
-                }
-                Button {
-                    showAddRule = true
-                } label: {
-                    Label("Add availability", systemImage: "plus")
+                .tint(.primary)
+            }
+            .onDelete { indexSet in
+                Task { for i in indexSet { await viewModel.deleteRule(viewModel.rules[i]) } }
+            }
+            Button { showAddRule = true } label: { Label("Add availability", systemImage: "plus") }
+        }
+    }
+
+    private var blackoutsSection: some View {
+        Section("Blackouts (closures)") {
+            ForEach(viewModel.blackouts) { blackout in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(blackout.rangeText).font(.subheadline)
+                    if let reason = blackout.reason, !reason.isEmpty {
+                        Text(reason).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
-
-            Section("One-off slot") {
-                Button {
-                    showAddSlot = true
-                } label: {
-                    Label("Add a single slot", systemImage: "calendar.badge.plus")
-                }
+            .onDelete { indexSet in
+                Task { for i in indexSet { await viewModel.deleteBlackout(viewModel.blackouts[i]) } }
             }
+            Button { showAddBlackout = true } label: { Label("Add blackout", systemImage: "moon.zzz") }
         }
-        .navigationTitle(field.name)
-        .sheet(isPresented: $showAddRule) {
-            AddRuleSheet(fieldId: field.id, defaultPrice: field.defaultPrice) { await load() }
-        }
-        .sheet(isPresented: $showAddSlot) {
-            AddSlotSheet(field: field) { await load() }
-        }
-        .task { await load() }
     }
 
-    private func load() async {
-        rules = (try? await service.fetchRules(fieldId: field.id)) ?? []
-    }
-
-    private func deleteRules(_ indexSet: IndexSet) async {
-        for index in indexSet {
-            try? await service.deleteRule(id: rules[index].id)
+    private var oneOffSection: some View {
+        Section("One-off slot") {
+            Button { showAddSlot = true } label: { Label("Add a single slot", systemImage: "calendar.badge.plus") }
         }
-        await load()
     }
-}
 
-// MARK: - Add field
-
-private struct AddFieldSheet: View {
-    let facilityId: UUID
-    let onSaved: () async -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var size = "6v6"
-    @State private var surface = ""
-    @State private var price = 180.0
-    @State private var isSaving = false
-    private let service = FacilityService()
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField("Field name (e.g. Turf Pod 2)", text: $name)
-                Picker("Size", selection: $size) {
-                    ForEach(["5v5", "6v6", "7v7", "8v8"], id: \.self) { Text($0).tag($0) }
-                }
-                TextField("Surface (optional)", text: $surface)
+    @ViewBuilder
+    private var bookingsSection: some View {
+        Section("Upcoming bookings") {
+            if viewModel.slots.isEmpty {
+                Text("No upcoming slots on this field.").font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(viewModel.slots) { slot in
                 HStack {
-                    Text("Default price")
+                    Text(slot.startTime.formatted(date: .abbreviated, time: .shortened))
+                        .font(.subheadline)
                     Spacer()
-                    TextField("Price", value: $price, format: .currency(code: "USD"))
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                }
-            }
-            .navigationTitle("Add Field")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        Task {
-                            isSaving = true
-                            try? await service.createField(
-                                facilityId: facilityId, name: name.trimmingCharacters(in: .whitespaces),
-                                size: size, surface: surface.isEmpty ? nil : surface, defaultPrice: price)
-                            Haptics.success()
-                            await onSaved()
-                            dismiss()
-                        }
-                    }
-                    .disabled(isSaving || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-        }
-    }
-}
-
-// MARK: - Add availability rule
-
-private struct AddRuleSheet: View {
-    let fieldId: UUID
-    let defaultPrice: Double
-    let onSaved: () async -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var weekday = 2                                  // Tuesday
-    @State private var start = Self.time(18, 0)
-    @State private var end = Self.time(21, 0)
-    @State private var blockMinutes = 90
-    @State private var price = 0.0
-    @State private var isSaving = false
-    private let service = FacilityService()
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Picker("Day", selection: $weekday) {
-                    ForEach(0..<7, id: \.self) { i in
-                        Text(Calendar.current.weekdaySymbols[i]).tag(i)
-                    }
-                }
-                DatePicker("Opens", selection: $start, displayedComponents: .hourAndMinute)
-                DatePicker("Closes", selection: $end, displayedComponents: .hourAndMinute)
-                Stepper("Block length: \(blockMinutes) min", value: $blockMinutes, in: 30...180, step: 15)
-                HStack {
-                    Text("Price per slot")
-                    Spacer()
-                    TextField("Default", value: $price, format: .currency(code: "USD"))
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                }
-            }
-            .navigationTitle("Add Availability")
-            .navigationBarTitleDisplayMode(.inline)
-            .sensoryFeedback(.selection, trigger: weekday)
-            .sensoryFeedback(.selection, trigger: blockMinutes)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        Task {
-                            isSaving = true
-                            try? await service.createRule(
-                                fieldId: fieldId, weekday: weekday,
-                                startMinute: Self.minutes(start), endMinute: Self.minutes(end),
-                                slotMinutes: blockMinutes, price: price > 0 ? price : nil)
-                            Haptics.success()
-                            await onSaved()
-                            dismiss()
-                        }
-                    }
-                    .disabled(isSaving || Self.minutes(end) <= Self.minutes(start))
+                    Text(slot.status == "open" ? "Open" : "Booked")
+                        .font(.caption.bold())
+                        .foregroundStyle(slot.status == "open" ? .secondary : Brand.primary)
                 }
             }
         }
     }
 
-    private static func time(_ h: Int, _ m: Int) -> Date {
-        Calendar.current.date(bySettingHour: h, minute: m, second: 0, of: Date()) ?? Date()
-    }
-    private static func minutes(_ date: Date) -> Int {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
-        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
-    }
-}
-
-// MARK: - Add one-off slot
-
-private struct AddSlotSheet: View {
-    let field: Field
-    let onSaved: () async -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var start = Date().addingTimeInterval(3600)
-    @State private var durationMinutes = 90
-    @State private var isSaving = false
-    private let service = FacilityService()
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                DatePicker("Starts", selection: $start, in: Date()...)
-                Stepper("Duration: \(durationMinutes) min", value: $durationMinutes, in: 30...180, step: 15)
-                LabeledContent("Field", value: "\(field.name) · \(field.size)")
-                LabeledContent("Price", value: field.defaultPrice.formatted(.currency(code: "USD")))
-            }
-            .navigationTitle("Add Slot")
-            .navigationBarTitleDisplayMode(.inline)
-            .sensoryFeedback(.selection, trigger: durationMinutes)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        Task {
-                            isSaving = true
-                            let end = start.addingTimeInterval(Double(durationMinutes) * 60)
-                            try? await service.createSlot(
-                                facilityId: field.facilityId, fieldId: field.id,
-                                size: field.size, price: field.defaultPrice, start: start, end: end)
-                            Haptics.success()
-                            await onSaved()
-                            dismiss()
-                        }
-                    }
-                    .disabled(isSaving)
-                }
-            }
-        }
+    private var actionErrorBinding: Binding<Bool> {
+        Binding(get: { viewModel.actionError != nil }, set: { if !$0 { viewModel.actionError = nil } })
     }
 }
