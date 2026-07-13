@@ -31,6 +31,26 @@ struct AdminService {
             .execute()
     }
 
+    // MARK: - Host applications (admin side)
+
+    func fetchPendingApplications() async throws -> [HostApplication] {
+        try await client
+            .from("host_applications")
+            .select()
+            .eq("status", value: "pending")
+            .order("created_at", ascending: true)
+            .execute()
+            .value
+    }
+
+    func reviewApplication(id: UUID, approve: Bool) async throws {
+        try await client
+            .rpc("admin_review_host_application", params: ReviewParams(p_application_id: id, p_approve: approve))
+            .execute()
+    }
+
+    private struct ReviewParams: Encodable { let p_application_id: UUID; let p_approve: Bool }
+
     func fetchAllFacilities() async throws -> [Facility] {
         try await client
             .from("facilities")

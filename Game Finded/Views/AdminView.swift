@@ -23,13 +23,47 @@ struct AdminView: View {
     @State private var managerEmail = ""
     @State private var selectedFacility: UUID?
 
+    // Host applications
+    @State private var applications: [HostApplication] = []
+    @State private var applicants: [UUID: PlayerProfile] = [:]
+
     @State private var message: String?
     @State private var isError = false
 
     private let service = AdminService()
+    private let profileService = ProfileService()
 
     var body: some View {
         Form {
+            Section("Host applications") {
+                if applications.isEmpty {
+                    Text("No pending applications.").font(.footnote).foregroundStyle(.secondary)
+                }
+                ForEach(applications) { app in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 10) {
+                            InitialsAvatar(name: applicants[app.userId]?.displayName ?? "Player",
+                                           imageURL: applicants[app.userId]?.avatarURL, size: 32)
+                            Text(applicants[app.userId]?.displayName ?? "Player").font(.subheadline.weight(.semibold))
+                        }
+                        if let msg = app.message, !msg.isEmpty {
+                            Text("“\(msg)”").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        HStack {
+                            Button("Approve") {
+                                run { try await service.reviewApplication(id: app.id, approve: true); await loadApplications(); return "Approved — they're now a host." }
+                            }
+                            .buttonStyle(.borderedProminent).controlSize(.small)
+                            Button("Reject", role: .destructive) {
+                                run { try await service.reviewApplication(id: app.id, approve: false); await loadApplications(); return "Application rejected." }
+                            }
+                            .buttonStyle(.bordered).controlSize(.small)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+
             Section("Grant host access") {
                 TextField("Player email", text: $hostEmail)
                     .textContentType(.emailAddress)
@@ -90,11 +124,20 @@ struct AdminView: View {
             }
         }
         .navigationTitle("Admin")
-        .task { await loadFacilities() }
+        .task {
+            await loadFacilities()
+            await loadApplications()
+        }
     }
 
     private func loadFacilities() async {
         facilities = (try? await service.fetchAllFacilities()) ?? []
+    }
+
+    private func loadApplications() async {
+        applications = (try? await service.fetchPendingApplications()) ?? []
+        let ids = applications.map(\.userId)
+        applicants = (try? await profileService.fetchPlayers(ids: ids)) ?? [:]
     }
 
     /// Runs an admin action, showing its result (or error) as a message.

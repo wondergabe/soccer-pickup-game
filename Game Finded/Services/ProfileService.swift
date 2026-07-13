@@ -75,6 +75,35 @@ struct ProfileService {
         return Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
     }
 
+    // MARK: - Host applications (player side)
+
+    /// The current user's most recent host application, if any.
+    func fetchMyHostApplication() async throws -> HostApplication? {
+        let userId = try await client.auth.session.user.id
+        let rows: [HostApplication] = try await client
+            .from("host_applications")
+            .select()
+            .eq("user_id", value: userId)
+            .order("created_at", ascending: false)
+            .limit(1)
+            .execute()
+            .value
+        return rows.first
+    }
+
+    func applyToHost(message: String) async throws {
+        let userId = try await client.auth.session.user.id
+        try await client
+            .from("host_applications")
+            .insert(NewApplication(user_id: userId, message: message))
+            .execute()
+    }
+
+    private struct NewApplication: Encodable {
+        let user_id: UUID
+        let message: String?
+    }
+
     func fetchProfile(id: UUID) async throws -> Profile {
         try await client
             .from("profiles")

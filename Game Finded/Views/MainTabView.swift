@@ -67,6 +67,8 @@ private struct ProfileView: View {
     @State private var profile: Profile?
     @State private var showEdit = false
     @State private var managesFacility = false
+    @State private var hostApplication: HostApplication?
+    @State private var showApply = false
     private let service = ProfileService()
     private let facilityService = FacilityService()
 
@@ -98,6 +100,22 @@ private struct ProfileView: View {
                 Section {
                     Button("Edit Profile") { showEdit = true }
                         .disabled(profile == nil)
+                }
+
+                if profile != nil && profile?.isHost != true {
+                    Section("Hosting") {
+                        if hostApplication?.status == "pending" {
+                            Label("Host application pending review", systemImage: "clock")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Button {
+                                showApply = true
+                            } label: {
+                                Label(hostApplication?.status == "rejected" ? "Re-apply to host" : "Apply to be a host",
+                                      systemImage: "megaphone")
+                            }
+                        }
+                    }
                 }
 
                 if managesFacility {
@@ -132,12 +150,20 @@ private struct ProfileView: View {
             .task {
                 profile = try? await service.fetchMyProfile()
                 managesFacility = !(((try? await facilityService.fetchManagedFacilities()) ?? []).isEmpty)
+                if profile?.isHost != true {
+                    hostApplication = try? await service.fetchMyHostApplication()
+                }
             }
             .sheet(isPresented: $showEdit) {
                 if let profile {
                     ProfileEditView(profile: profile) { updated in
                         self.profile = updated
                     }
+                }
+            }
+            .sheet(isPresented: $showApply) {
+                ApplyHostSheet {
+                    Task { hostApplication = try? await service.fetchMyHostApplication() }
                 }
             }
         }
