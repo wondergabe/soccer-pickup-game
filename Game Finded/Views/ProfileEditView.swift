@@ -11,6 +11,7 @@ import PhotosUI
 
 struct ProfileEditView: View {
     @State var profile: Profile
+    var welcome = false
     var onSaved: (Profile) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -25,8 +26,9 @@ struct ProfileEditView: View {
 
     private let service = ProfileService()
 
-    init(profile: Profile, onSaved: @escaping (Profile) -> Void) {
+    init(profile: Profile, welcome: Bool = false, onSaved: @escaping (Profile) -> Void) {
         _profile = State(initialValue: profile)
+        self.welcome = welcome
         self.onSaved = onSaved
         _name = State(initialValue: profile.displayName ?? "")
         _position = State(initialValue: profile.preferredPosition)
@@ -36,6 +38,13 @@ struct ProfileEditView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if welcome {
+                    Section {
+                        Text("Welcome! Set up your player profile so teammates recognize you on rosters.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Section {
                     HStack {
                         Spacer()
@@ -67,13 +76,15 @@ struct ProfileEditView: View {
                     .pickerStyle(.segmented)
                 }
             }
-            .navigationTitle("Edit Profile")
+            .navigationTitle(welcome ? "Set Up Profile" : "Edit Profile")
             .navigationBarTitleDisplayMode(.inline)
             .sensoryFeedback(.selection, trigger: position)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                if !welcome {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { Task { await save() } }
+                    Button(welcome ? "Get Started" : "Save") { Task { await save() } }
                         .disabled(isSaving || name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }

@@ -7,12 +7,16 @@
 //
 
 import SwiftUI
+import Supabase
 
 struct MainTabView: View {
     // One shared games view-model across tabs, so Games and My Games stay in
     // sync (same data, same Realtime subscription, same detail screen).
     @State private var gamesViewModel = GamesViewModel()
     @State private var selection = 0
+    @State private var setupProfile: Profile?
+    @State private var showSetup = false
+    private let profileService = ProfileService()
 
     var body: some View {
         TabView(selection: $selection) {
@@ -38,6 +42,23 @@ struct MainTabView: View {
             await gamesViewModel.load()
             gamesViewModel.startRealtime()
         }
+        .task { await maybePromptSetup() }
+        .sheet(isPresented: $showSetup) {
+            if let setupProfile {
+                ProfileEditView(profile: setupProfile, welcome: true) { _ in }
+            }
+        }
+    }
+
+    /// Shows the profile setup once per user, right after their first sign-in.
+    private func maybePromptSetup() async {
+        guard let uid = try? await SupabaseManager.shared.client.auth.session.user.id else { return }
+        let key = "profileSetupShown-\(uid.uuidString)"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        guard let profile = try? await profileService.fetchMyProfile() else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        setupProfile = profile
+        showSetup = true
     }
 }
 
