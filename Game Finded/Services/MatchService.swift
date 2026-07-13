@@ -59,6 +59,35 @@ struct MatchService {
             .execute()
     }
 
+    /// Host-only: cancel a game (frees the slot to be hosted again).
+    func cancelMatch(matchId: UUID) async throws {
+        try await client
+            .rpc("cancel_match", params: CancelParams(p_match_id: matchId))
+            .execute()
+    }
+
+    /// Host-only: update a game's settings.
+    func updateMatch(
+        matchId: UUID,
+        skillLevel: String,
+        genderMix: String,
+        playerCap: Int,
+        minPlayers: Int,
+        description: String?
+    ) async throws {
+        try await client
+            .from("matches")
+            .update(MatchUpdate(
+                skill_level: skillLevel,
+                gender_mix: genderMix,
+                player_cap: playerCap,
+                min_players: minPlayers,
+                description: description
+            ))
+            .eq("id", value: matchId)
+            .execute()
+    }
+
     /// Cancel the current user's RSVP.
     func leave(matchId: UUID) async throws {
         let userId = try await client.auth.session.user.id
@@ -86,5 +115,17 @@ struct MatchService {
         let player_id: UUID
         let position: String
         let note: String?
+    }
+
+    private struct CancelParams: Encodable {
+        let p_match_id: UUID
+    }
+
+    private struct MatchUpdate: Encodable {
+        let skill_level: String
+        let gender_mix: String
+        let player_cap: Int
+        let min_players: Int
+        let description: String?
     }
 }

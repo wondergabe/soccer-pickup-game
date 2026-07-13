@@ -119,6 +119,35 @@ final class GamesViewModel {
         }
     }
 
+    func cancelMatch(_ match: Match) async {
+        do {
+            try await matchService.cancelMatch(matchId: match.id)
+            Haptics.success()
+            await load()
+        } catch {
+            Haptics.warning()
+            actionError = Self.friendly(error)
+        }
+    }
+
+    func updateMatch(_ match: Match, skillLevel: String, genderMix: String, playerCap: Int, minPlayers: Int, description: String?) async {
+        do {
+            try await matchService.updateMatch(
+                matchId: match.id,
+                skillLevel: skillLevel,
+                genderMix: genderMix,
+                playerCap: playerCap,
+                minPlayers: minPlayers,
+                description: description
+            )
+            Haptics.success()
+            await load()
+        } catch {
+            Haptics.warning()
+            actionError = Self.friendly(error)
+        }
+    }
+
     func leave(_ match: Match) async {
         do {
             try await matchService.leave(matchId: match.id)

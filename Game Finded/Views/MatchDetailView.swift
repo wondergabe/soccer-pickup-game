@@ -22,9 +22,16 @@ struct MatchDetailView: View {
     @State private var showConfetti = false
     @State private var showStatsSheet = false
     @State private var showRateHost = false
+    @State private var showEditGame = false
+    @State private var showCancelConfirm = false
     @State private var hostProfile: Profile?
     @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
     private let profileService = ProfileService()
+
+    private var isHostViewing: Bool {
+        match?.isHosted(by: viewModel.currentUserId) ?? false
+    }
 
     private var match: Match? { viewModel.matches.first { $0.id == matchId } }
 
@@ -89,6 +96,39 @@ struct MatchDetailView: View {
         }
         .navigationTitle("Game Details")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isHostViewing {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button { showEditGame = true } label: { Label("Edit game", systemImage: "pencil") }
+                        Button(role: .destructive) { showCancelConfirm = true } label: {
+                            Label("Cancel game", systemImage: "xmark.circle")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                }
+            }
+        }
+        .confirmationDialog("Cancel this game?", isPresented: $showCancelConfirm, titleVisibility: .visible) {
+            Button("Cancel game", role: .destructive) {
+                Task {
+                    if let match { await viewModel.cancelMatch(match) }
+                    dismiss()
+                }
+            }
+            Button("Keep game", role: .cancel) {}
+        } message: {
+            Text("This frees the field slot and removes the game for everyone.")
+        }
+        .sheet(isPresented: $showEditGame) {
+            if let match {
+                EditGameSheet(match: match) { skill, gender, cap, minPlayers, description in
+                    await viewModel.updateMatch(match, skillLevel: skill, genderMix: gender,
+                                                playerCap: cap, minPlayers: minPlayers, description: description)
+                }
+            }
+        }
         .onChange(of: match?.meetsMinimum ?? false) { wasMet, isMet in
             // Celebrate the moment the game locks in (only when a minimum is set).
             if isMet && !wasMet && (match?.minPlayers ?? 0) > 0 {
