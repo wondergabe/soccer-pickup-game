@@ -66,7 +66,9 @@ private struct ProfileView: View {
 
     @State private var profile: Profile?
     @State private var showEdit = false
+    @State private var managesFacility = false
     private let service = ProfileService()
+    private let facilityService = FacilityService()
 
     var body: some View {
         NavigationStack {
@@ -98,6 +100,16 @@ private struct ProfileView: View {
                         .disabled(profile == nil)
                 }
 
+                if managesFacility {
+                    Section("Facility") {
+                        NavigationLink {
+                            FacilityHomeView()
+                        } label: {
+                            Label("Manage Facility", systemImage: "building.2.fill")
+                        }
+                    }
+                }
+
                 Section {
                     Button(role: .destructive) {
                         Task { await auth.signOut() }
@@ -107,7 +119,10 @@ private struct ProfileView: View {
                 }
             }
             .navigationTitle("Profile")
-            .task { profile = try? await service.fetchMyProfile() }
+            .task {
+                profile = try? await service.fetchMyProfile()
+                managesFacility = !(((try? await facilityService.fetchManagedFacilities()) ?? []).isEmpty)
+            }
             .sheet(isPresented: $showEdit) {
                 if let profile {
                     ProfileEditView(profile: profile) { updated in
