@@ -91,7 +91,7 @@ final class GamesViewModel {
         calendar: CalendarWriting = CalendarService(),
         location: LocationProviding = LocationService(),
         payments: PaymentServicing? = nil,
-        reviewPrompt: ReviewPromptServicing = ReviewPromptService()
+        reviewPrompt: ReviewPromptServicing? = nil
     ) {
         self.matchService = matchService
         self.slotService = slotService
@@ -101,10 +101,10 @@ final class GamesViewModel {
         self.notifications = notifications
         self.calendar = calendar
         self.location = location
-        // Constructed here (not as a default arg) so the @MainActor PaymentService
-        // initializer is called from this main-actor-isolated init.
+        // Constructed here (not as default args) so these main-actor-isolated
+        // initializers are called from this main-actor-isolated init.
         self.payments = payments ?? PaymentService()
-        self.reviewPrompt = reviewPrompt
+        self.reviewPrompt = reviewPrompt ?? ReviewPromptService()
         restoreFilters()
     }
 
