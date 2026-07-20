@@ -125,7 +125,7 @@ struct ProfileService: ProfileServicing {
         guard !ids.isEmpty else { return [:] }
         let rows: [PlayerProfile] = try await client
             .from("profiles")
-            .select("id, display_name, avatar_url, skill_level, games_played")
+            .select("id, display_name, avatar_url, skill_level, games_played, host_rating, host_rating_count, hosted_games_count")
             .in("id", values: ids.map(\.uuidString))
             .execute()
             .value
@@ -148,17 +148,34 @@ struct ProfileService: ProfileServicing {
         return rows.first
     }
 
-    func applyToHost(message: String) async throws {
+    func applyToHost(_ draft: HostApplicationDraft) async throws {
         let userId = try await client.auth.session.user.id
         try await client
             .from("host_applications")
-            .insert(NewApplication(user_id: userId, message: message))
+            .insert(NewApplication(
+                user_id: userId,
+                message: draft.trimmedPitch,
+                phone: draft.trimmedPhone,
+                city: draft.trimmedCity.isEmpty ? nil : draft.trimmedCity,
+                postal_code: draft.trimmedPostalCode.isEmpty ? nil : draft.trimmedPostalCode,
+                intended_frequency: draft.frequency?.rawValue,
+                is_adult: draft.isAdult,
+                agreed_conduct: draft.agreedConduct,
+                agreed_liability: draft.agreedLiability
+            ))
             .execute()
     }
 
     private struct NewApplication: Encodable {
         let user_id: UUID
         let message: String?
+        let phone: String?
+        let city: String?
+        let postal_code: String?
+        let intended_frequency: String?
+        let is_adult: Bool
+        let agreed_conduct: Bool
+        let agreed_liability: Bool
     }
 
     func fetchProfile(id: UUID) async throws -> Profile {

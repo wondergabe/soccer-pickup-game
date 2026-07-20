@@ -41,6 +41,10 @@ struct AuthView: View {
                             .autocorrectionDisabled()
 
                         passwordField
+
+                        if !isSignUp {
+                            forgotPasswordButton
+                        }
                     }
                     .textFieldStyle(.roundedBorder)
 
@@ -107,6 +111,20 @@ struct AuthView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(isPasswordVisible ? "Hide password" : "Show password")
         }
+    }
+
+    /// Trailing "Forgot password?" link shown only in Sign In mode. It reuses the
+    /// email already typed above and hands it to the view model, which sends the
+    /// reset email and reports back through the shared info/error message rows.
+    private var forgotPasswordButton: some View {
+        Button {
+            Haptics.tap()
+            Task { await auth.resetPassword(email: email) }
+        } label: {
+            Text("Forgot password?")
+                .font(.footnote)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private var header: some View {

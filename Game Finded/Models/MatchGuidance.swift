@@ -10,11 +10,83 @@
 
 import Foundation
 
+// MARK: - Field surface
+
+/// The playing surface a game is on, distilled from the field's free-text `surface`
+/// string (operators type it in the portal — "turf", "Turf", "Artificial Grass", …)
+/// into the few categories that actually change what footwear you bring. Unknown or
+/// missing surfaces fall back to `.turf`, since the current fleet is all indoor turf.
+/// Pure + keyword-driven so new phrasings slot in without touching the views.
+/// `nonisolated` so this pure value type is usable (and comparable) from any context.
+nonisolated enum FieldSurface: Equatable {
+    case turf           // indoor / artificial turf (incl. artificial grass) — turf shoes or flats
+    case naturalGrass   // real grass — molded firm-ground studs
+    case court          // hard indoor court / futsal — flat non-marking soles
+
+    /// Categorize a raw surface string. Order matters: "turf"/"artificial" are checked
+    /// before a bare "grass" so "Artificial Grass" reads as turf, not natural grass.
+    init(raw: String?) {
+        let s = (raw ?? "").lowercased()
+        if s.contains("turf") || s.contains("artificial") || s.contains("astro")
+            || s.contains("3g") || s.contains("4g") || s.contains("5g") {
+            self = .turf
+        } else if s.contains("futsal") || s.contains("court") || s.contains("hardwood")
+            || s.contains("wood") || s.contains("gym") || s.contains("hard") {
+            self = .court
+        } else if s.contains("grass") || s.contains("natural") {
+            self = .naturalGrass
+        } else {
+            self = .turf   // safe default — assume indoor turf when we don't know
+        }
+    }
+
+    /// Convenience for a match (reads the embedded field surface).
+    init(match: Match) { self.init(raw: match.slot?.surface) }
+
+    /// The footwear checklist item tailored to this surface — the "cleat type" cue.
+    var footwear: WhatToBring.Item {
+        switch self {
+        case .turf:
+            WhatToBring.Item(systemImage: "shoe.2",
+                             title: "Turf shoes or flats",
+                             subtitle: "Turf (TF) or flat soles grip best — no metal studs.")
+        case .naturalGrass:
+            WhatToBring.Item(systemImage: "shoe.2",
+                             title: "Firm-ground cleats",
+                             subtitle: "Molded studs (FG) dig into grass — skip turf shoes.")
+        case .court:
+            WhatToBring.Item(systemImage: "shoe.2",
+                             title: "Flat court shoes",
+                             subtitle: "Non-marking flat soles only — no studs or turf shoes.")
+        }
+    }
+
+    /// Extra surface-specific heads-ups beyond footwear — the little things that
+    /// separate a first-timer from a regular on *this* kind of pitch. One strong tip
+    /// per surface keeps the checklist useful without bloating it.
+    var extras: [WhatToBring.Item] {
+        switch self {
+        case .turf:
+            [WhatToBring.Item(systemImage: "bandage.fill",
+                              title: "Long socks or leggings",
+                              subtitle: "Turf burn is real — cover your shins and knees.")]
+        case .naturalGrass:
+            [WhatToBring.Item(systemImage: "cloud.sun.fill",
+                              title: "Dress for the weather",
+                              subtitle: "It's outdoors — check the forecast; bring sunscreen or a layer.")]
+        case .court:
+            [WhatToBring.Item(systemImage: "soccerball",
+                              title: "Expect a futsal ball",
+                              subtitle: "Smaller and low-bounce — keep your touches tight to the floor.")]
+        }
+    }
+}
+
 // MARK: - What to bring
 
-/// A gear checklist auto-generated from what we know about the game. Today every
-/// game is indoor turf soccer, so the defaults reflect that; the shape leaves room
-/// to refine per `Field.surface` / amenities once that data flows through.
+/// A gear checklist auto-generated from what we know about the game. Footwear is
+/// tailored to the field's surface (see `FieldSurface`); the rest are the universals
+/// every indoor pickup game expects.
 enum WhatToBring {
     struct Item: Identifiable, Hashable {
         let systemImage: String
@@ -24,13 +96,15 @@ enum WhatToBring {
     }
 
     static func items(for match: Match) -> [Item] {
-        [
+        let surface = FieldSurface(match: match)
+        return [
             Item(systemImage: "shield.lefthalf.filled",
                  title: "Shin guards",
                  subtitle: "Expected for everyone's safety"),
-            Item(systemImage: "shoe.2",
-                 title: "Turf or flat-soled shoes",
-                 subtitle: "No metal studs on indoor turf"),
+            surface.footwear
+        ]
+        + surface.extras
+        + [
             Item(systemImage: "drop.fill",
                  title: "Water bottle",
                  subtitle: "No fountains on site"),

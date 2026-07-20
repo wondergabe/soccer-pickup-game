@@ -47,15 +47,21 @@ enum Fixtures {
                     defaultPosition: defaultPosition, defaultNote: defaultNote)
     }
 
-    /// A roster player with the light social-proof signals (skill + tenure).
+    /// A roster player with the light social-proof signals (skill + tenure), plus
+    /// optional host-trust fields for building the host of a game.
     static func player(
         id: UUID = UUID(),
         name: String? = "Sam",
         skill: String? = nil,
-        gamesPlayed: Int? = nil
+        gamesPlayed: Int? = nil,
+        hostRating: Double? = nil,
+        hostRatingCount: Int? = nil,
+        hostedGamesCount: Int? = nil
     ) -> PlayerProfile {
         PlayerProfile(id: id, displayName: name, avatarURL: nil,
-                      skillLevel: skill, gamesPlayed: gamesPlayed)
+                      skillLevel: skill, gamesPlayed: gamesPlayed,
+                      hostRating: hostRating, hostRatingCount: hostRatingCount,
+                      hostedGamesCount: hostedGamesCount)
     }
 
     static func paymentRecord(amountCents: Int = 1500, status: String = "succeeded",
@@ -106,6 +112,20 @@ enum Fixtures {
         HostApplication(id: UUID(), userId: UUID(), message: "Let me host", status: status, createdAt: Date())
     }
 
+    /// A fully-valid draft — the requirements matrix flips one field at a time off this.
+    static func hostDraft() -> HostApplicationDraft {
+        HostApplicationDraft(
+            pitch: "I've organized weekly 6v6 games for two years.",
+            phone: "555-123-4567",
+            city: "Castle Rock",
+            postalCode: "80104",
+            frequency: .weekly,
+            isAdult: true,
+            agreedConduct: true,
+            agreedLiability: true
+        )
+    }
+
     static func facility(name: String = "Castle Rock Indoor",
                          latitude: Double? = nil,
                          longitude: Double? = nil,
@@ -143,11 +163,13 @@ enum Fixtures {
                       latitude: Double? = nil, longitude: Double? = nil,
                       basePrice: Double = 0, skillLevel: String = "all",
                       facilityId: UUID = UUID(), fieldSize: String = "6v6",
+                      surface: String? = nil,
                       status: String = "open") -> Match {
         let start = Date().addingTimeInterval(startInHours * 3600)
         let slot = Slot(id: UUID(), facilityId: facilityId, startTime: start, endTime: start.addingTimeInterval(5400),
                         fieldSize: fieldSize, basePrice: basePrice, status: "open",
-                        facility: facility(latitude: latitude, longitude: longitude))
+                        facility: facility(latitude: latitude, longitude: longitude),
+                        field: surface.map { SlotField(surface: $0) })
         var roster: [RosterEntry] = []
         for _ in 0..<confirmedCount {
             roster.append(RosterEntry(playerId: UUID(), status: "confirmed",
@@ -360,7 +382,7 @@ final class MockProfileService: ProfileServicing {
 
     private(set) var fetchMyProfileCallCount = 0
     private(set) var fetchMyHostApplicationCallCount = 0
-    private(set) var applyToHostMessages: [String] = []
+    private(set) var applyToHostDrafts: [HostApplicationDraft] = []
     private(set) var updatedProfiles: [(displayName: String, preferredPosition: String?)] = []
     private(set) var updatedPrefs: [PlayerPrefs] = []
     private(set) var setOnboardingCompletedCallCount = 0
@@ -376,7 +398,10 @@ final class MockProfileService: ProfileServicing {
         fetchMyHostApplicationCallCount += 1
         return try hostApplicationResult.get()
     }
-    func applyToHost(message: String) async throws { applyToHostMessages.append(message) }
+    func applyToHost(_ draft: HostApplicationDraft) async throws {
+        if let mutationError { throw mutationError }
+        applyToHostDrafts.append(draft)
+    }
 
     func updatePrefs(_ prefs: PlayerPrefs) async throws {
         if let mutationError { throw mutationError }
@@ -413,5 +438,85 @@ final class MockProfileService: ProfileServicing {
     func fetchRatedMatchIds() async throws -> Set<UUID> { [] }
 }
 
-// Facility management + admin mocks were removed: those write flows now live in the
-// getkickr.com backend portal. The app only reads facility/slot/match data.
+// Facility management + admin *write* mocks were removed: those flows now live in
+// the getkickr.com backend portal. What remains is the read-only operator surface.
+
+// MARK: - MockFacilityAdminService
+
+@MainActor
+final class MockFacilityAdminService: FacilityAdminServicing {
+    var managedResult: Result<[Facility], Error> = .success([])
+    var dashboardResult: Result<FacilityDashboard, Error> = .failure(TestError.notStubbed)
+    var earningsResult: Result<FacilityEarnings, Error> = .failure(TestError.notStubbed)
+    var utilizationResult: Result<[FacilityUtilizationBucket], Error> = .success([])
+
+    private(set) var managedCallCount = 0
+    private(set) var dashboardCallCount = 0
+    private(set) var earningsCallCount = 0
+    private(set) var utilizationCallCount = 0
+    private(set) var requestedPeriods: [EarningsPeriod] = []
+    private(set) var lastUtilizationWeeks: Int?
+
+    func managedFacilities() async throws -> [Facility] {
+        managedCallCount += 1
+        return try managedResult.get()
+    }
+    func dashboard(facilityId: UUID) async throws -> FacilityDashboard {
+        dashboardCallCount += 1
+        return try dashboardResult.get()
+    }
+    func earnings(facilityId: UUID, period: EarningsPeriod) async throws -> FacilityEarnings {
+        earningsCallCount += 1
+        requestedPeriods.append(period)
+        return try earningsResult.get()
+    }
+    func utilization(facilityId: UUID, weeks: Int) async throws -> [FacilityUtilizationBucket] {
+        utilizationCallCount += 1
+        lastUtilizationWeeks = weeks
+        return try utilizationResult.get()
+    }
+}
+
+// MARK: - Facility reporting fixtures
+
+extension Fixtures {
+    static func facilityDashboard(
+        upcomingOpenSlots: Int = 8,
+        claimedMatchesUpcoming: Int = 5,
+        confirmedPlayers7d: Int = 42,
+        fillRate7d: Double = 0.8125
+    ) -> FacilityDashboard {
+        FacilityDashboard(upcomingOpenSlots: upcomingOpenSlots,
+                          claimedMatchesUpcoming: claimedMatchesUpcoming,
+                          confirmedPlayers7d: confirmedPlayers7d,
+                          fillRate7d: fillRate7d)
+    }
+
+    static func facilityEarnings(
+        grossCents: Int = 120_000,
+        refundedCents: Int = 5_000,
+        gamesRun: Int = 9,
+        playersServed: Int = 61,
+        recoveredOffpeakCents: Int = 30_000,
+        unsoldCents: Int = 18_000
+    ) -> FacilityEarnings {
+        FacilityEarnings(periodStart: Date(timeIntervalSince1970: 1_700_000_000),
+                         grossCents: grossCents, refundedCents: refundedCents,
+                         gamesRun: gamesRun, playersServed: playersServed,
+                         recoveredOffpeakCents: recoveredOffpeakCents, unsoldCents: unsoldCents)
+    }
+
+    static func utilizationBucket(
+        fieldId: UUID = UUID(), fieldName: String = "Pod 1",
+        dow: Int = 2, hourStart: Int = 20,
+        slotCount: Int = 4, claimedCount: Int = 0,
+        filledCount: Int = 0, selloutCount: Int = 0,
+        grossCents: Int = 0, unsoldCents: Int = 72_000
+    ) -> FacilityUtilizationBucket {
+        FacilityUtilizationBucket(fieldId: fieldId, fieldName: fieldName, dow: dow,
+                                  hourStart: hourStart, slotCount: slotCount,
+                                  claimedCount: claimedCount, filledCount: filledCount,
+                                  selloutCount: selloutCount, grossCents: grossCents,
+                                  unsoldCents: unsoldCents)
+    }
+}

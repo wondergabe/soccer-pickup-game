@@ -15,12 +15,33 @@ struct MatchService: MatchServicing {
 
     // MARK: - Read
 
-    /// Joinable games (open or full, not cancelled) with slot, facility, and roster.
+    /// How far back / ahead the feed loads games, relative to now. This makes the
+    /// horizon **explicit** rather than an accident of how far ahead slots happen to
+    /// be generated. The lower bound intentionally reaches into the recent past so
+    /// just-ended games stay in memory for the post-game "how'd it go?" prompt and the
+    /// "same time next week?" rebook suggestion; the upper bound sits comfortably
+    /// beyond the 14-day slot-generation lookahead so nothing joinable is ever cut.
+    private static let pastWindow: TimeInterval = 7 * 24 * 3600      // 7 days
+    private static let futureHorizon: TimeInterval = 21 * 24 * 3600  // 21 days
+
+    /// Joinable games (open or full, not cancelled) with slot, facility, and roster,
+    /// bounded to `[now − pastWindow, now + futureHorizon]` by the slot's start time.
+    ///
+    /// The window is enforced **server-side** on the embedded `slots.start_time` via
+    /// an inner join (`slot:slots!inner`), so past cruft and far-future games never
+    /// travel over the wire. The `slot.` filter prefix is the select alias, which
+    /// PostgREST resolves back to the `slots` table.
     func fetchOpenMatches() async throws -> [Match] {
-        try await client
+        let now = Date()
+        let iso = ISO8601DateFormatter()
+        let from = iso.string(from: now.addingTimeInterval(-Self.pastWindow))
+        let to = iso.string(from: now.addingTimeInterval(Self.futureHorizon))
+        return try await client
             .from("matches")
-            .select("*, slot:slots(*, facility:facilities(*)), reservations(player_id, status, created_at, position, note)")
+            .select("*, slot:slots!inner(*, field:fields(surface), facility:facilities(*)), reservations(player_id, status, created_at, position, note)")
             .in("status", values: ["open", "full"])
+            .gte("slot.start_time", value: from)
+            .lte("slot.start_time", value: to)
             .order("created_at", ascending: true)
             .execute()
             .value

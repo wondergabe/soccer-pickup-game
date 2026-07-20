@@ -116,6 +116,22 @@ private struct ProfileView: View {
                         .buttonStyle(.plain)
                     }
 
+                    // Facility — read-only operator dashboard for managers.
+                    if viewModel.managesFacilities {
+                        VStack(alignment: .leading, spacing: 10) {
+                            sectionLabel("FACILITY")
+                            SettingsCard {
+                                NavigationLink {
+                                    FacilityAdminView(facilities: viewModel.managedFacilities)
+                                } label: {
+                                    SettingsRowLabel(title: viewModel.facilityRowTitle,
+                                                     systemImage: "building.2.fill")
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
                     // Hosting
                     if viewModel.profile != nil && !viewModel.isHost {
                         VStack(alignment: .leading, spacing: 10) {
@@ -162,8 +178,8 @@ private struct ProfileView: View {
                 }
             }
             .sheet(isPresented: $showApply) {
-                ApplyHostSheet {
-                    Task { await viewModel.reloadApplication() }
+                ApplyHostSheet { draft in
+                    await viewModel.submitHostApplication(draft)
                 }
             }
         }

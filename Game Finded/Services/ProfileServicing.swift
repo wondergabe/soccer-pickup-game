@@ -38,6 +38,7 @@ protocol ProfileServicing {
     func fetchRatedMatchIds() async throws -> Set<UUID>
     /// The current user's most recent host application, if any.
     func fetchMyHostApplication() async throws -> HostApplication?
-    /// Submits a host application with the given pitch.
-    func applyToHost(message: String) async throws
+    /// Submits a host application from a completed draft (pitch, contact, location,
+    /// intended frequency, and the required eligibility + legal agreements).
+    func applyToHost(_ draft: HostApplicationDraft) async throws
 }

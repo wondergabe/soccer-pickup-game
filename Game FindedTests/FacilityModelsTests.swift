@@ -63,4 +63,67 @@ struct FacilityModelsTests {
         let facility = try decoder.decode(Facility.self, from: Data(json.utf8))
         #expect(facility.status == .draft)
     }
+
+    // MARK: - Reporting RPC row shapes
+
+    @Test func facilityDashboard_decodesRPCRow() throws {
+        // Exactly what facility_dashboard(...) returns: snake_case, numeric fill rate.
+        let json = """
+        {
+            "upcoming_open_slots": 8,
+            "claimed_matches_upcoming": 5,
+            "confirmed_players_7d": 42,
+            "fill_rate_7d": 0.8125
+        }
+        """
+        let dash = try decoder.decode(FacilityDashboard.self, from: Data(json.utf8))
+        #expect(dash.upcomingOpenSlots == 8)
+        #expect(dash.claimedMatchesUpcoming == 5)
+        #expect(dash.confirmedPlayers7d == 42)
+        #expect(dash.fillRatePercent == 81)   // 0.8125 → 81%
+    }
+
+    @Test func facilityEarnings_decodesRPCRow() throws {
+        // facility_earnings_summary(...) — bigint cents + a timestamptz period_start.
+        let dateDecoder = JSONDecoder()
+        dateDecoder.dateDecodingStrategy = .iso8601
+        let json = """
+        {
+            "period_start": "2026-06-20T00:00:00Z",
+            "gross_cents": 120000,
+            "refunded_cents": 5000,
+            "games_run": 9,
+            "players_served": 61,
+            "recovered_offpeak_cents": 30000,
+            "unsold_cents": 18000
+        }
+        """
+        let earnings = try dateDecoder.decode(FacilityEarnings.self, from: Data(json.utf8))
+        #expect(earnings.grossCents == 120000)
+        #expect(earnings.unsoldCents == 18000)
+        #expect(earnings.playersServed == 61)
+    }
+
+    @Test func utilizationBucket_decodesRPCRow() throws {
+        // facility_utilization(...) — a dead hour: slots offered, none claimed.
+        let json = """
+        {
+            "field_id": "0BE0B8C1-6C2E-4E7F-9C1A-1C2B3D4E5F60",
+            "field_name": "Pod 1",
+            "dow": 2,
+            "hour_start": 20,
+            "slot_count": 4,
+            "claimed_count": 0,
+            "filled_count": 0,
+            "sellout_count": 0,
+            "gross_cents": 0,
+            "unsold_cents": 72000
+        }
+        """
+        let bucket = try decoder.decode(FacilityUtilizationBucket.self, from: Data(json.utf8))
+        #expect(bucket.fieldName == "Pod 1")
+        #expect(bucket.hourStart == 20)
+        #expect(bucket.isDeadHour == true)
+        #expect(bucket.unsoldCents == 72000)
+    }
 }

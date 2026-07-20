@@ -127,7 +127,7 @@ All behind protocols for DI.
 ## Views
 
 - **Auth / onboarding:** `AuthView` (email/password toggle + Sign in with Apple), `OnboardingFlowView` (premium first-run: BrandLockup welcome, name + photo upload, position chip grid, permission primers, confetti finish; animated progress header, spring transitions, haptics; prefills name from Apple Sign-in; no skill question anywhere).
-- **Discovery:** `GamesView` (day-grouped feed, skill/gender/spots/distance filters, host `+`), `DiscoveryView` (MapKit soccer-ball pins color-coded green/orange/red by availability; tap → `MatchDetailView` on the shared `GamesViewModel`), `MatchCard` (shared card), `MatchDetailView` (hero, min-to-run confidence bar, host bio, roster, where/when/what-to-bring, directions, sticky join/leave, post-game stat + rate sheets).
+- **Discovery:** `GamesView` (day-grouped feed, skill/gender/spots/distance filters, host `+`), `DiscoveryView` (MapKit soccer-ball pins color-coded green/orange/red by availability; nearby games collapse into count-badge clusters that zoom-to-fit on tap; tapping a pin raises a floating `MatchCard` preview with quick-join over a still-interactive map, tapping through to `MatchDetailView`; shared `GameFilterBar` chips + `.searchable` narrow what's plotted — all on the shared `GamesViewModel`), `MatchCard` (shared card), `MatchDetailView` (hero, min-to-run confidence bar, host bio, roster, where/when/what-to-bring, directions, sticky join/leave, post-game stat + rate sheets).
 - **Hosting:** `HostSlotPickerSheet`, `HostGameSheet`, `EditGameSheet`.
 - **Joining:** `JoinGameSheet` (position, note, confirm; Apple Pay fee split for paid games).
 - **Host application:** `ApplyHostSheet`.

@@ -285,17 +285,18 @@ final class GamesViewModel {
 
     /// Adds/removes a favorite facility and keeps the local set in sync so the feed
     /// re-ranks immediately. Optimism is safe here — a failure just re-surfaces.
+    /// The confirming tap is fired at the tap site (the card's heart) so it lands
+    /// instantly rather than after this network round-trip; only the failure buzz
+    /// is owned here.
     func toggleFavorite(facilityId: UUID) async {
         let wasFavorite = favoriteFacilityIds.contains(facilityId)
         do {
             if wasFavorite {
                 try await profileService.removeFavorite(facilityId: facilityId)
                 favoriteFacilityIds.remove(facilityId)
-                Haptics.tap()
             } else {
                 try await profileService.addFavorite(facilityId: facilityId)
                 favoriteFacilityIds.insert(facilityId)
-                Haptics.success()
             }
         } catch {
             Haptics.warning()

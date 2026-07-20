@@ -217,6 +217,21 @@ struct FilterChip: View {
     }
 }
 
+// MARK: - Match urgency tint
+
+extension MatchUrgency {
+    /// The feed/map accent for this urgency: warm for "act now", brand green for the
+    /// encouraging middle, muted grey when there's room (or the game is simply full).
+    /// One mapping so the card, the map pins, and the pick-a-time list never drift.
+    var tint: Color {
+        switch level {
+        case .critical: Brand.games              // warm orange — last spot / almost gone
+        case .notice:   self == .full ? .secondary : Brand.primary
+        case .calm:     .secondary
+        }
+    }
+}
+
 // MARK: - Pulsing accent glow
 
 /// A slow, breathing glow used to draw the eye to a primary call-to-action

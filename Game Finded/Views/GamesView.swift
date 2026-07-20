@@ -158,63 +158,7 @@ struct GamesView: View {
     // MARK: - Filter bar
 
     private var filterBar: some View {
-        @Bindable var viewModel = viewModel
-
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Menu {
-                    Picker("Vibe", selection: $viewModel.vibeFilter) {
-                        Text("Any vibe").tag(Vibe?.none)
-                        ForEach(Vibe.allCases) { vibe in
-                            Text(vibe.title).tag(Vibe?(vibe))
-                        }
-                    }
-                } label: {
-                    FilterChip(title: viewModel.vibeFilter?.title ?? "Vibe", active: viewModel.vibeFilter != nil)
-                }
-
-                Menu {
-                    Picker("Gender", selection: $viewModel.genderFilter) {
-                        Text("Any").tag(String?.none)
-                        Text("Co-ed").tag(String?("coed"))
-                        Text("Men's").tag(String?("mens"))
-                        Text("Women's").tag(String?("womens"))
-                    }
-                } label: {
-                    FilterChip(title: viewModel.genderFilter == nil ? "Type" : genderTitle, active: viewModel.genderFilter != nil)
-                }
-
-                Button {
-                    withAnimation { viewModel.spotsOnly.toggle() }
-                } label: {
-                    FilterChip(title: "Spots available", active: viewModel.spotsOnly, showsChevron: false)
-                }
-                .buttonStyle(.plain)
-
-                // Distance filter appears only once we have a location to measure from.
-                if viewModel.userLocation != nil {
-                    Menu {
-                        Picker("Distance", selection: $viewModel.radiusFilter) {
-                            Text("Any distance").tag(Double?.none)
-                            Text("Within 2 mi").tag(Double?(2))
-                            Text("Within 5 mi").tag(Double?(5))
-                            Text("Within 10 mi").tag(Double?(10))
-                            Text("Within 25 mi").tag(Double?(25))
-                        }
-                    } label: {
-                        FilterChip(title: radiusTitle, active: viewModel.radiusFilter != nil)
-                    }
-                }
-            }
-            .padding(.horizontal, hPad)
-            .padding(.vertical, 10)
-        }
-        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-    }
-
-    private var radiusTitle: String {
-        guard let radius = viewModel.radiusFilter else { return "Distance" }
-        return "Within \(Int(radius)) mi"
+        GameFilterBar(viewModel: viewModel, horizontalPadding: hPad)
     }
 
     // MARK: - Feed
@@ -352,8 +296,6 @@ struct GamesView: View {
     }
 
     // MARK: - Labels
-
-    private var genderTitle: String { genderLabel(viewModel.genderFilter ?? "") }
 
     private func genderLabel(_ raw: String) -> String {
         switch raw {

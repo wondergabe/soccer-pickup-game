@@ -82,13 +82,21 @@ struct PlayerPrefs: Codable, Hashable {
 }
 
 /// Just what we need to render another player on a roster: name, avatar, plus
-/// the light social-proof tenure signal shown on the detail page.
+/// the light social-proof tenure signal shown on the detail page. When this
+/// player is a game's host, the trust fields below are populated too so the feed
+/// card can show "who's hosting" without a second fetch.
 struct PlayerProfile: Codable, Hashable {
     let id: UUID
     let displayName: String?
     let avatarURL: String?
     let skillLevel: String?     // decoded from profiles; not surfaced on the roster
     let gamesPlayed: Int?       // tenure badge ("120 games played" / "New — say hi")
+    /// Host trust signals — non-nil only for players who host. Feed cards read these
+    /// through `HostReputation` for the pre-tap confidence badge. Reliability +
+    /// experience only, never a skill signal.
+    var hostRating: Double? = nil
+    var hostRatingCount: Int? = nil
+    var hostedGamesCount: Int? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -96,5 +104,8 @@ struct PlayerProfile: Codable, Hashable {
         case avatarURL = "avatar_url"
         case skillLevel = "skill_level"
         case gamesPlayed = "games_played"
+        case hostRating = "host_rating"
+        case hostRatingCount = "host_rating_count"
+        case hostedGamesCount = "hosted_games_count"
     }
 }

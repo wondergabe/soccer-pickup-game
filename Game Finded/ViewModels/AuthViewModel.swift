@@ -128,6 +128,29 @@ final class AuthViewModel {
         }
     }
 
+    /// Sends a password-reset email. Only the email is needed — no password — so
+    /// this validates the address on its own rather than going through `validate`.
+    /// Supabase always returns success here (it won't confirm whether an address is
+    /// registered, to avoid leaking who has an account), so we show the same
+    /// reassuring note regardless and let the email itself be the source of truth.
+    func resetPassword(email: String) async {
+        errorMessage = nil
+        infoMessage = nil
+        let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Self.isValidEmail(trimmed) else {
+            errorMessage = "Enter your email above first, then tap Forgot password."
+            return
+        }
+        isProcessing = true
+        defer { isProcessing = false }
+        do {
+            try await client.auth.resetPasswordForEmail(trimmed)
+            infoMessage = "If an account exists for \(trimmed), we've sent a link to reset your password. Check your inbox."
+        } catch {
+            errorMessage = Self.friendlyMessage(for: error)
+        }
+    }
+
     // MARK: - Sign in with Apple
 
     /// Called just before Apple's sheet appears: request name + email and attach
