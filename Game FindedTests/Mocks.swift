@@ -370,6 +370,19 @@ final class MockLocationService: LocationProviding {
     }
 }
 
+// MARK: - MockReviewPromptService
+
+@MainActor
+final class MockReviewPromptService: ReviewPromptServicing {
+    var hasRequestedReview = false
+    private(set) var requestReviewCallCount = 0
+
+    func requestReview() {
+        requestReviewCallCount += 1
+        hasRequestedReview = true   // matches the real service: one ask, ever
+    }
+}
+
 // MARK: - MockProfileService
 
 @MainActor

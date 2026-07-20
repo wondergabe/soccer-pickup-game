@@ -77,6 +77,7 @@ final class GamesViewModel {
     private let calendar: CalendarWriting
     private let location: LocationProviding
     private let payments: PaymentServicing
+    private let reviewPrompt: ReviewPromptServicing
 
     private var realtimeStarted = false
 
@@ -89,7 +90,8 @@ final class GamesViewModel {
         notifications: NotificationScheduling = NotificationService(),
         calendar: CalendarWriting = CalendarService(),
         location: LocationProviding = LocationService(),
-        payments: PaymentServicing? = nil
+        payments: PaymentServicing? = nil,
+        reviewPrompt: ReviewPromptServicing = ReviewPromptService()
     ) {
         self.matchService = matchService
         self.slotService = slotService
@@ -102,6 +104,7 @@ final class GamesViewModel {
         // Constructed here (not as a default arg) so the @MainActor PaymentService
         // initializer is called from this main-actor-isolated init.
         self.payments = payments ?? PaymentService()
+        self.reviewPrompt = reviewPrompt
         restoreFilters()
     }
 
@@ -123,6 +126,7 @@ final class GamesViewModel {
                 isHost = profile.isHost
                 prefs = profile.prefs ?? PlayerPrefs()
                 playerPosition = profile.preferredPosition
+                maybeRequestReview(gamesPlayed: profile.gamesPlayed ?? 0)
             }
             favoriteFacilityIds = (try? await favoritesTask) ?? favoriteFacilityIds
             paymentsEnabled = await payments.paymentsEnabled()
@@ -666,6 +670,19 @@ final class GamesViewModel {
         )
         ok ? Haptics.success() : Haptics.warning()
         return ok
+    }
+
+    // MARK: - App Store rating ask
+
+    /// Asks for a rating once the player's second game has completed — a real
+    /// fan by then — and never again after the first ask. Fires on the reload
+    /// that observes the tenure count, so a fresh install never sees it.
+    private func maybeRequestReview(gamesPlayed: Int) {
+        guard ReviewPromptPolicy.shouldRequest(
+            gamesPlayed: gamesPlayed,
+            hasAlreadyRequested: reviewPrompt.hasRequestedReview
+        ) else { return }
+        reviewPrompt.requestReview()
     }
 
     private static func friendly(_ error: Error) -> String {

@@ -381,6 +381,7 @@
 				DEVELOPMENT_TEAM = QGPQ468D32;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = kickr;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
 				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Game Finded reads your Apple Health data to show your soccer stats.";
@@ -419,6 +420,7 @@
 				DEVELOPMENT_TEAM = QGPQ468D32;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = kickr;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
 				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Game Finded reads your Apple Health data to show your soccer stats.";
