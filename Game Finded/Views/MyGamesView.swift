@@ -56,7 +56,7 @@ struct MyGamesView: View {
                         .padding(.horizontal)
                         .padding(.bottom, 12)
                     }
-                    .background(Color(.systemGroupedBackground))
+                    .background(Brand.background)
                 }
             }
             .navigationTitle("My Games")
@@ -96,7 +96,7 @@ struct MyGamesView: View {
                     .font(.title3.bold())
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 8)
-                    .background(Color(.systemGroupedBackground))
+                    .background(Brand.background)
             }
         }
     }

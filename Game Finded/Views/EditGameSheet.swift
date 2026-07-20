@@ -14,7 +14,7 @@ struct EditGameSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    @State private var skill: String
+    @State private var vibe: Vibe
     @State private var gender: String
     @State private var cap: Int
     @State private var minPlayers: Int
@@ -24,7 +24,7 @@ struct EditGameSheet: View {
     init(match: Match, onSave: @escaping (String, String, Int, Int, String?) async -> Void) {
         self.match = match
         self.onSave = onSave
-        _skill = State(initialValue: match.skillLevel)
+        _vibe = State(initialValue: match.vibe)
         _gender = State(initialValue: match.genderMix)
         _cap = State(initialValue: match.playerCap)
         _minPlayers = State(initialValue: match.minPlayers)
@@ -35,11 +35,8 @@ struct EditGameSheet: View {
         NavigationStack {
             Form {
                 Section("Match settings") {
-                    Picker("Skill level", selection: $skill) {
-                        Text("All levels").tag("all")
-                        Text("Beginner").tag("beginner")
-                        Text("Intermediate").tag("intermediate")
-                        Text("Advanced").tag("advanced")
+                    Picker("Vibe", selection: $vibe) {
+                        ForEach(Vibe.allCases) { Text($0.title).tag($0) }
                     }
                     Picker("Gender mix", selection: $gender) {
                         Text("Coed").tag("coed")
@@ -64,7 +61,7 @@ struct EditGameSheet: View {
             }
             .navigationTitle("Edit Game")
             .navigationBarTitleDisplayMode(.inline)
-            .sensoryFeedback(.selection, trigger: skill)
+            .sensoryFeedback(.selection, trigger: vibe)
             .sensoryFeedback(.selection, trigger: gender)
             .sensoryFeedback(.selection, trigger: cap)
             .sensoryFeedback(.selection, trigger: minPlayers)
@@ -75,7 +72,7 @@ struct EditGameSheet: View {
                         Task {
                             isSaving = true
                             let trimmed = details.trimmingCharacters(in: .whitespacesAndNewlines)
-                            await onSave(skill, gender, cap, minPlayers, trimmed.isEmpty ? nil : trimmed)
+                            await onSave(vibe.storedSkillLevel, gender, cap, minPlayers, trimmed.isEmpty ? nil : trimmed)
                             isSaving = false
                             dismiss()
                         }

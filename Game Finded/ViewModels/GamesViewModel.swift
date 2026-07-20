@@ -10,6 +10,7 @@
 import Foundation
 import Observation
 import Supabase
+import CoreLocation
 
 @MainActor
 @Observable
@@ -32,8 +33,40 @@ final class GamesViewModel {
     private(set) var loggedMatchIds: Set<UUID> = []
     private(set) var ratedMatchIds: Set<UUID> = []
 
+    /// The player's last-known location for near-me sorting; nil until granted.
+    private(set) var userLocation: CLLocationCoordinate2D?
+
+    /// Facilities the player has favorited; boosts them in the ranking + drives the heart.
+    private(set) var favoriteFacilityIds: Set<UUID> = []
+    /// The player's saved matchmaking preferences, fed into the ranker.
+    private(set) var prefs: PlayerPrefs = PlayerPrefs()
+    /// The player's preferred position, so keeper-needed games can nudge keepers up.
+    private(set) var playerPosition: String?
+
+    /// Remote kill-switch: when false, paid joins/claims are blocked and the UI shows
+    /// "Payments temporarily unavailable." Free/waitlist joins are unaffected.
+    private(set) var paymentsEnabled = true
+
     /// One-off error from a host/join/leave action, shown as an alert.
     var actionError: String?
+
+    /// A staged leave awaiting the player's confirmation: the server-computed refund
+    /// + tier for the dialog. Set by `leave(_:)`/`beginLeave(_:)` for paid games,
+    /// consumed by `confirmLeave()`.
+    private(set) var pendingLeave: PendingLeave?
+
+    struct PendingLeave: Equatable {
+        let matchId: UUID
+        let amount: Decimal
+        let tier: RefundTier
+    }
+
+    // MARK: - Feed filters (persisted across launches)
+
+    var vibeFilter: Vibe? { didSet { persistFilters() } }
+    var genderFilter: String? { didSet { persistFilters() } }
+    var spotsOnly = false { didSet { persistFilters() } }
+    var radiusFilter: Double? { didSet { persistFilters() } }   // miles; nil = any distance
 
     private let matchService: MatchServicing
     private let slotService: SlotServicing
@@ -42,6 +75,8 @@ final class GamesViewModel {
     private let session: SessionProviding
     private let notifications: NotificationScheduling
     private let calendar: CalendarWriting
+    private let location: LocationProviding
+    private let payments: PaymentServicing
 
     private var realtimeStarted = false
 
@@ -52,7 +87,9 @@ final class GamesViewModel {
         statsService: StatsServicing = StatsService(),
         session: SessionProviding = SupabaseSessionProvider(),
         notifications: NotificationScheduling = NotificationService(),
-        calendar: CalendarWriting = CalendarService()
+        calendar: CalendarWriting = CalendarService(),
+        location: LocationProviding = LocationService(),
+        payments: PaymentServicing? = nil
     ) {
         self.matchService = matchService
         self.slotService = slotService
@@ -61,18 +98,34 @@ final class GamesViewModel {
         self.session = session
         self.notifications = notifications
         self.calendar = calendar
+        self.location = location
+        // Constructed here (not as a default arg) so the @MainActor PaymentService
+        // initializer is called from this main-actor-isolated init.
+        self.payments = payments ?? PaymentService()
+        restoreFilters()
     }
 
     func load() async {
         do {
             currentUserId = await session.currentUserID()
+            // Snapshot the roster we had before this refresh, to diff for promotions.
+            let previousMatches = self.matches
             async let matchesTask = matchService.fetchOpenMatches()
             async let slotsTask = slotService.fetchOpenSlots()
-            async let hostTask = profileService.fetchIsHost()
+            async let profileTask = profileService.fetchMyProfile()
+            async let favoritesTask = profileService.favoriteFacilityIds()
 
             self.matches = try await matchesTask
             self.openSlots = try await slotsTask
-            self.isHost = (try? await hostTask) ?? false
+            await processPromotions(previous: previousMatches, current: self.matches)
+            // One profile read powers host-gating, ranking prefs, and keeper nudges.
+            if let profile = try? await profileTask {
+                isHost = profile.isHost
+                prefs = profile.prefs ?? PlayerPrefs()
+                playerPosition = profile.preferredPosition
+            }
+            favoriteFacilityIds = (try? await favoritesTask) ?? favoriteFacilityIds
+            paymentsEnabled = await payments.paymentsEnabled()
             await loadNames()
             loggedMatchIds = (try? await statsService.fetchLoggedMatchIds()) ?? loggedMatchIds
             ratedMatchIds = (try? await profileService.fetchRatedMatchIds()) ?? ratedMatchIds
@@ -82,11 +135,208 @@ final class GamesViewModel {
         }
     }
 
+    /// Ensures a deep-linked match is available in `matches`; reloads the feed if it
+    /// isn't already in memory. (No fetch-by-id endpoint yet, so a game outside the
+    /// open feed will still fall through to the detail screen's "unavailable" state.)
+    func ensureLoaded(matchId: UUID) async {
+        guard !matches.contains(where: { $0.id == matchId }) else { return }
+        await load()
+    }
+
+    // MARK: - Near-me discovery
+
+    /// Requests a one-shot location fix (when-in-use) for distance sorting. Only
+    /// asks once; a denial/unavailable leaves `userLocation` nil so the feed still
+    /// works — everything below treats "no location" as a graceful no-op.
+    func requestLocation() async {
+        guard userLocation == nil else { return }
+        userLocation = await location.requestCurrentLocation()
+    }
+
+    /// The facility coordinate a match is played at, or nil if it has none.
+    static func coordinate(for match: Match) -> CLLocationCoordinate2D? {
+        guard let lat = match.slot?.facility?.latitude,
+              let lon = match.slot?.facility?.longitude else { return nil }
+        return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+
+    /// Straight-line miles from the user to a match's facility, or nil when either
+    /// the user location or the facility coordinate is unknown.
+    func distanceMiles(to match: Match) -> Double? {
+        guard let userLocation, let coord = Self.coordinate(for: match) else { return nil }
+        let from = CLLocation(latitude: userLocation.latitude, longitude: userLocation.longitude)
+        let to = CLLocation(latitude: coord.latitude, longitude: coord.longitude)
+        return from.distance(from: to) / 1609.344   // meters → miles
+    }
+
+    /// Nearest-first ordering. Games with no known distance (missing coordinate or
+    /// no user location) sink to the bottom, keeping their original relative order.
+    func sortedByDistance(_ matches: [Match]) -> [Match] {
+        matches.enumerated().sorted { lhs, rhs in
+            switch (distanceMiles(to: lhs.element), distanceMiles(to: rhs.element)) {
+            case let (l?, r?): return l < r
+            case (_?, nil):    return true               // known distance first
+            case (nil, _?):    return false
+            case (nil, nil):   return lhs.offset < rhs.offset   // stable for the rest
+            }
+        }.map(\.element)
+    }
+
+    /// Keeps only games within `miles` (inclusive). A nil radius means no filter;
+    /// with a radius set, games whose distance is unknown are dropped.
+    func matches(_ matches: [Match], within miles: Double?) -> [Match] {
+        guard let miles else { return matches }
+        return matches.filter { match in
+            guard let distance = distanceMiles(to: match) else { return false }
+            return distance <= miles
+        }
+    }
+
+    // MARK: - Ranking & up-next
+
+    /// The player's next confirmed game, surfaced as an "Up Next" hero.
+    var upNextMatch: Match? {
+        MatchRanker.upNext(from: matches, userId: currentUserId)
+    }
+
+    /// "Same time next week?" rebook target for a game the player just finished —
+    /// the soonest matching future game, or nil (the CTA hides).
+    func rebookSuggestion(for match: Match) -> Match? {
+        RebookSuggestion.nextWeek(after: match, in: matches)
+    }
+
+    /// Post-game prompt shown above the feed: the most recently ended game the user
+    /// was confirmed in but hasn't logged yet, and hasn't dismissed. At most one, and
+    /// Up Next takes precedence — nothing here while a live game is coming up.
+    var postGamePrompt: Match? {
+        guard upNextMatch == nil else { return nil }
+        let now = Date()
+        return matches
+            .filter {
+                ($0.slot?.endTime ?? .distantFuture) <= now
+                    && $0.isConfirmed(by: currentUserId)
+                    && !loggedMatchIds.contains($0.id)
+                    && !dismissedPostGame.contains($0.id)
+            }
+            .sorted { ($0.slot?.endTime ?? .distantPast) > ($1.slot?.endTime ?? .distantPast) }
+            .first
+    }
+
+    /// Session-only dismissals of the post-game prompt.
+    private(set) var dismissedPostGame: Set<UUID> = []
+    func dismissPostGame(_ matchId: UUID) { dismissedPostGame.insert(matchId) }
+
+    /// Rates a host for a finished game (used by the home post-game follow-up).
+    @discardableResult
+    func rateHost(_ match: Match, stars: Int) async -> Bool {
+        guard let hostId = match.hostId else { return false }  // hostless games have no host to rate
+        do {
+            try await profileService.rateHost(matchId: match.id, hostId: hostId, stars: stars)
+            await load()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Orders a list of matches by relevance (distance, accessibility, urgency,
+    /// favorites, prefs, timing, keeper need). Stable for equal scores.
+    func ranked(_ list: [Match]) -> [Match] {
+        let scored = list.map { match in
+            (match, MatchRanker.score(
+                match: match,
+                playerPosition: playerPosition,
+                playerLocation: userLocation,
+                favoriteFacilityIds: favoriteFacilityIds,
+                prefs: prefs
+            ))
+        }
+        return scored.enumerated()
+            .sorted { $0.element.1 != $1.element.1 ? $0.element.1 > $1.element.1 : $0.offset < $1.offset }
+            .map { $0.element.0 }
+    }
+
+    // MARK: - Filtering
+
+    /// Upcoming matches passing the current vibe/gender/spots/distance filters.
+    func visibleMatches() -> [Match] {
+        let now = Date()
+        let base = matches.filter { match in
+            (match.slot?.startTime ?? .distantPast) > now
+                && (vibeFilter == nil || match.vibe == vibeFilter)
+                && (genderFilter == nil || match.genderMix == genderFilter)
+                && (!spotsOnly || !match.isFull)
+        }
+        return matches(base, within: radiusFilter)
+    }
+
+    var hasActiveFilters: Bool {
+        vibeFilter != nil || genderFilter != nil || spotsOnly || radiusFilter != nil
+    }
+
+    func clearFilters() {
+        vibeFilter = nil
+        genderFilter = nil
+        spotsOnly = false
+        radiusFilter = nil
+    }
+
+    // MARK: - Favorites
+
+    /// Adds/removes a favorite facility and keeps the local set in sync so the feed
+    /// re-ranks immediately. Optimism is safe here — a failure just re-surfaces.
+    func toggleFavorite(facilityId: UUID) async {
+        let wasFavorite = favoriteFacilityIds.contains(facilityId)
+        do {
+            if wasFavorite {
+                try await profileService.removeFavorite(facilityId: facilityId)
+                favoriteFacilityIds.remove(facilityId)
+                Haptics.tap()
+            } else {
+                try await profileService.addFavorite(facilityId: facilityId)
+                favoriteFacilityIds.insert(facilityId)
+                Haptics.success()
+            }
+        } catch {
+            Haptics.warning()
+            actionError = Self.friendly(error)
+        }
+    }
+
+    // MARK: - Filter persistence
+
+    private enum FilterKey {
+        static let vibe = "feed.filter.vibe"
+        static let gender = "feed.filter.gender"
+        static let spots = "feed.filter.spotsOnly"
+        static let radius = "feed.filter.radius"
+    }
+
+    private func persistFilters() {
+        let defaults = UserDefaults.standard
+        defaults.set(vibeFilter?.rawValue, forKey: FilterKey.vibe)
+        defaults.set(genderFilter, forKey: FilterKey.gender)
+        defaults.set(spotsOnly, forKey: FilterKey.spots)
+        if let radiusFilter {
+            defaults.set(radiusFilter, forKey: FilterKey.radius)
+        } else {
+            defaults.removeObject(forKey: FilterKey.radius)
+        }
+    }
+
+    private func restoreFilters() {
+        let defaults = UserDefaults.standard
+        vibeFilter = defaults.string(forKey: FilterKey.vibe).flatMap(Vibe.init(rawValue:))
+        genderFilter = defaults.string(forKey: FilterKey.gender)
+        spotsOnly = defaults.bool(forKey: FilterKey.spots)
+        radiusFilter = defaults.object(forKey: FilterKey.radius) as? Double
+    }
+
     /// Fetches name + avatar for every player/host across all loaded matches.
     private func loadNames() async {
         var ids = Set<UUID>()
         for match in matches {
-            ids.insert(match.hostId)
+            if let hostId = match.hostId { ids.insert(hostId) }
             for entry in match.reservations { ids.insert(entry.playerId) }
         }
         if let fetched = try? await profileService.fetchPlayers(ids: Array(ids)) {
@@ -136,15 +386,84 @@ final class GamesViewModel {
     }
 
     func join(_ match: Match, position: String, note: String?) async {
+        // Joining a FULL game means joining the waitlist — always free; payment is
+        // collected later, only if a spot opens and the player claims it.
+        let joiningWaitlist = match.isFull
+
+        // Kill-switch: block paid joins (waitlist/free are unaffected).
+        if !joiningWaitlist, match.isPaid, !paymentsEnabled {
+            Haptics.warning()
+            actionError = "Payments are temporarily unavailable. Please try again soon."
+            return
+        }
+
         do {
-            try await matchService.join(matchId: match.id, position: position, note: note)
-            HapticEngine.shared.playJoin()
-            await scheduleReminder(for: match)
+            if joiningWaitlist {
+                try await matchService.join(matchId: match.id, position: position, note: note)
+            } else if match.isPaid {
+                // Paid game: Apple Pay is the very next thing the player sees.
+                try await payments.payAndJoin(matchId: match.id, position: position, note: note)
+            } else {
+                try await matchService.join(matchId: match.id, position: position, note: note)
+            }
+            if joiningWaitlist {
+                Haptics.success()
+            } else {
+                HapticEngine.shared.playJoin()
+                await scheduleReminder(for: match)
+            }
             await load()
+        } catch PaymentError.cancelled {
+            // User backed out of Apple Pay — not an error, just a gentle tap.
+            Haptics.tap()
         } catch {
             Haptics.warning()
             actionError = Self.friendly(error)
         }
+    }
+
+    // MARK: - Quick join (instant one-tap)
+
+    /// A game is quick-joinable when there's room AND we know the player's default
+    /// position, so we can skip the join sheet and go straight to Apple Pay. Hosts
+    /// and already-joined players are excluded.
+    func quickJoinEligible(_ match: Match) -> Bool {
+        guard !(prefs.defaultPosition ?? "").isEmpty else { return false }
+        // Paid games aren't quick-joinable while the kill-switch is off.
+        if match.isPaid, !paymentsEnabled { return false }
+        return match.spotsLeft > 0
+            && !match.isJoined(by: currentUserId)
+            && !match.isHosted(by: currentUserId)
+    }
+
+    /// Skips JoinGameSheet entirely: joins with the remembered position/note so the
+    /// very next thing the player sees is the Apple Pay sheet (via `join` → payAndJoin).
+    func quickJoin(_ match: Match) async {
+        guard let position = prefs.defaultPosition, !position.isEmpty else { return }
+        await join(match, position: position, note: prefs.defaultNote)
+    }
+
+    /// Persists the player's default position (and optional note) so future joins are
+    /// one-tap. Drives the JoinGameSheet "remember my position" toggle.
+    func rememberDefaultPosition(_ position: String, note: String?) async {
+        var updated = prefs
+        updated.defaultPosition = position
+        if let note, !note.isEmpty { updated.defaultNote = note }
+        prefs = updated
+        do {
+            try await profileService.updatePrefs(updated)
+        } catch {
+            // Non-fatal — the remembered value still applies for this session.
+            actionError = Self.friendly(error)
+        }
+    }
+
+    // MARK: - "Changed my mind" undo
+
+    /// Whether to show the quiet full-refund undo: the player is confirmed and still
+    /// inside the 10-minute grace window (and the game is >2h out).
+    func canUndoJoin(_ match: Match, now: Date = Date()) -> Bool {
+        match.isConfirmed(by: currentUserId) && match.isInGraceWindow(for: currentUserId, now: now)
     }
 
     @discardableResult
@@ -180,7 +499,56 @@ final class GamesViewModel {
         }
     }
 
+    /// Entry point for leaving. A paid reservation must go through the refund
+    /// preview + confirmation (`beginLeave` → `confirmLeave`) and never a plain
+    /// `leave`; the host's free entry can leave immediately.
     func leave(_ match: Match) async {
+        if hasPayment(for: match) {
+            await beginLeave(match)
+        } else {
+            await performFreeLeave(match)
+        }
+    }
+
+    /// Step 1 of a paid leave: fetch the server-computed refund + tier and stage a
+    /// confirmation. Nothing is removed until `confirmLeave()`.
+    func beginLeave(_ match: Match) async {
+        do {
+            let preview = try await payments.previewRefund(matchId: match.id)
+            pendingLeave = PendingLeave(matchId: match.id, amount: preview.amount, tier: preview.tier)
+        } catch {
+            Haptics.warning()
+            actionError = Self.friendly(error)
+        }
+    }
+
+    /// Step 2: execute the staged paid leave — refund + remove + promote, server-side.
+    /// Returns the refunded amount (nil if nothing was staged or the user backed out).
+    @discardableResult
+    func confirmLeave() async -> Decimal? {
+        guard let pending = pendingLeave else { return nil }
+        pendingLeave = nil
+        do {
+            let refund = try await payments.leavePaidMatch(matchId: pending.matchId)
+            notifications.cancelGameReminder(id: pending.matchId.uuidString)
+            Haptics.success()
+            await load()
+            return refund
+        } catch PaymentError.cancelled {
+            Haptics.tap()
+            return nil
+        } catch {
+            Haptics.warning()
+            actionError = Self.friendly(error)
+            return nil
+        }
+    }
+
+    /// Dismisses a staged leave without acting.
+    func cancelLeave() { pendingLeave = nil }
+
+    /// The free path: only the host's own (unpaid) roster entry uses this.
+    private func performFreeLeave(_ match: Match) async {
         do {
             try await matchService.leave(matchId: match.id)
             notifications.cancelGameReminder(id: match.id.uuidString)
@@ -190,6 +558,83 @@ final class GamesViewModel {
             Haptics.warning()
             actionError = Self.friendly(error)
         }
+    }
+
+    /// A reservation involves money when the game is paid and the viewer isn't the
+    /// host — the host's roster entry is always free.
+    private func hasPayment(for match: Match) -> Bool {
+        match.isPaid && !match.isHosted(by: currentUserId)
+    }
+
+    // MARK: - Pending-payment claim (promoted off the waitlist)
+
+    /// The pay-by deadline if the current user holds a promoted, unpaid spot.
+    func claimDeadline(for match: Match) -> Date? { match.claimDeadline(for: currentUserId) }
+
+    /// When the current user joined — anchors the grace-window undo affordance.
+    func joinedAt(of match: Match) -> Date? { match.joinedAt(of: currentUserId) }
+
+    /// Whether the current user is still inside the full-refund grace window.
+    func isInGraceWindow(_ match: Match, now: Date = Date()) -> Bool {
+        match.isInGraceWindow(for: currentUserId, now: now)
+    }
+
+    /// Pays for a promoted (`pending_payment`) spot via the PaymentSheet path; the
+    /// server flips it to confirmed. The celebration (`playJoin`) isn't fired here —
+    /// it's driven by the confirmed flip detected on reload, so it plays exactly when
+    /// the entry actually becomes confirmed. Cancelling Apple Pay is a benign no-op.
+    func payForClaim(_ match: Match) async {
+        if !paymentsEnabled {
+            Haptics.warning()
+            actionError = "Payments are temporarily unavailable. Please try again soon."
+            return
+        }
+        do {
+            try await payments.payForClaim(matchId: match.id)
+            await load()
+        } catch PaymentError.cancelled {
+            Haptics.tap()
+        } catch {
+            Haptics.warning()
+            actionError = Self.friendly(error)
+        }
+    }
+
+    // MARK: - Realtime promotion diffing
+
+    /// Match ids we've already scheduled a claim notification for, so a promotion
+    /// notifies exactly once even across repeated reloads.
+    private var claimNotified: Set<UUID> = []
+
+    /// Diffs the user's roster status across a reload and reacts to promotions:
+    /// waitlist→pending_payment surfaces the claim nudge (banner is state-driven; a
+    /// one-shot notification + gentle tap here); a flip to confirmed celebrates.
+    private func processPromotions(previous: [Match], current: [Match]) async {
+        for event in RosterPromotion.events(previous: previous, current: current, userId: currentUserId) {
+            switch event {
+            case let .promotedToClaim(matchId, deadline):
+                await notifyClaim(matchId: matchId, deadline: deadline)
+                Haptics.tap()
+            case .promotedToConfirmedDirect, .claimConfirmed:
+                // The spot is truly yours now — celebrate.
+                HapticEngine.shared.playJoin()
+            }
+        }
+    }
+
+    /// Schedules the "a spot opened" claim notification once per promotion.
+    private func notifyClaim(matchId: UUID, deadline: Date?) async {
+        guard !claimNotified.contains(matchId) else { return }
+        claimNotified.insert(matchId)
+        let by = deadline.map { " by \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
+        await notifications.scheduleGameReminder(
+            id: "claim-\(matchId.uuidString)",
+            title: "A spot opened",
+            body: "A spot opened — claim it\(by).",
+            // Fire promptly; the deadline itself lives in the body copy.
+            at: Date().addingTimeInterval(2),
+            matchId: matchId
+        )
     }
 
     /// Schedules a local reminder two hours before kickoff (skipped if sooner).
@@ -203,7 +648,8 @@ final class GamesViewModel {
             id: match.id.uuidString,
             title: "Game in 2 hours",
             body: "\(slot.fieldSize) at \(place) — kicks off \(time).",
-            at: remindAt
+            at: remindAt,
+            matchId: match.id
         )
     }
 

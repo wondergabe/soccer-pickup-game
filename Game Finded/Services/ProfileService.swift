@@ -39,6 +39,63 @@ struct ProfileService: ProfileServicing {
             .execute()
     }
 
+    /// Persists the saved matchmaking preferences into the `prefs` jsonb column.
+    func updatePrefs(_ prefs: PlayerPrefs) async throws {
+        let userId = try await client.auth.session.user.id
+        try await client
+            .from("profiles")
+            .update(PrefsUpdate(prefs: prefs))
+            .eq("id", value: userId)
+            .execute()
+    }
+
+    /// Flips the profile's onboarding flag once the first-run flow finishes.
+    func setOnboardingCompleted() async throws {
+        let userId = try await client.auth.session.user.id
+        try await client
+            .from("profiles")
+            .update(["onboarding_completed": true])
+            .eq("id", value: userId)
+            .execute()
+    }
+
+    // MARK: - Favorite facilities
+
+    /// The facility ids the current user has favorited.
+    func favoriteFacilityIds() async throws -> Set<UUID> {
+        let userId = try await client.auth.session.user.id
+        struct Row: Decodable { let facility_id: UUID }
+        let rows: [Row] = try await client
+            .from("favorite_facilities")
+            .select("facility_id")
+            .eq("user_id", value: userId)
+            .execute()
+            .value
+        return Set(rows.map(\.facility_id))
+    }
+
+    /// Adds a favorite. Upsert on the composite key keeps it idempotent.
+    func addFavorite(facilityId: UUID) async throws {
+        let userId = try await client.auth.session.user.id
+        try await client
+            .from("favorite_facilities")
+            .upsert(
+                FavoritePayload(user_id: userId, facility_id: facilityId),
+                onConflict: "user_id,facility_id"
+            )
+            .execute()
+    }
+
+    func removeFavorite(facilityId: UUID) async throws {
+        let userId = try await client.auth.session.user.id
+        try await client
+            .from("favorite_facilities")
+            .delete()
+            .eq("user_id", value: userId)
+            .eq("facility_id", value: facilityId)
+            .execute()
+    }
+
     // MARK: - Avatar (Supabase Storage)
 
     /// Uploads JPEG avatar data, saves the public URL on the profile, returns it.
@@ -68,7 +125,7 @@ struct ProfileService: ProfileServicing {
         guard !ids.isEmpty else { return [:] }
         let rows: [PlayerProfile] = try await client
             .from("profiles")
-            .select("id, display_name, avatar_url")
+            .select("id, display_name, avatar_url, skill_level, games_played")
             .in("id", values: ids.map(\.uuidString))
             .execute()
             .value
@@ -145,6 +202,15 @@ struct ProfileService: ProfileServicing {
     private struct ProfileUpdate: Encodable {
         let display_name: String
         let preferred_position: String?
+    }
+
+    private struct PrefsUpdate: Encodable {
+        let prefs: PlayerPrefs
+    }
+
+    private struct FavoritePayload: Encodable {
+        let user_id: UUID
+        let facility_id: UUID
     }
 
     private struct HostRatingPayload: Encodable {

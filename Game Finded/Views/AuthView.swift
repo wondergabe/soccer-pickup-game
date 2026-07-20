@@ -16,6 +16,7 @@ struct AuthView: View {
     @State private var displayName = ""
     @State private var email = ""
     @State private var password = ""
+    @State private var isPasswordVisible = false
 
     var body: some View {
         // @Bindable lets the error text below re-render when the view model updates.
@@ -39,8 +40,7 @@ struct AuthView: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
 
-                        SecureField("Password", text: $password)
-                            .textContentType(isSignUp ? .newPassword : .password)
+                        passwordField
                     }
                     .textFieldStyle(.roundedBorder)
 
@@ -62,7 +62,7 @@ struct AuthView: View {
                     toggleModeButton
                     dividerRow
 
-                    SignInWithAppleButton(.signIn) { request in
+                    SignInWithAppleButton(isSignUp ? .signUp : .signIn) { request in
                         auth.handleAppleRequest(request)
                     } onCompletion: { result in
                         Task { await auth.handleAppleCompletion(result) }
@@ -73,7 +73,6 @@ struct AuthView: View {
                 }
                 .padding()
             }
-            .navigationTitle("Game Finded")
             .navigationBarTitleDisplayMode(.inline)
             .disabled(auth.isProcessing)
             .tint(Brand.primary)
@@ -82,11 +81,38 @@ struct AuthView: View {
 
     // MARK: - Pieces
 
+    /// Password entry with an inline eye toggle to reveal/hide the text. The eye
+    /// lives inside the field's trailing edge so it reads as one control.
+    private var passwordField: some View {
+        Group {
+            if isPasswordVisible {
+                TextField("Password", text: $password)
+            } else {
+                SecureField("Password", text: $password)
+            }
+        }
+        .textContentType(isSignUp ? .newPassword : .password)
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .overlay(alignment: .trailing) {
+            Button {
+                Haptics.tap()
+                isPasswordVisible.toggle()
+            } label: {
+                Image(systemName: isPasswordVisible ? "eye.slash.fill" : "eye.fill")
+                    .foregroundStyle(.secondary)
+                    .padding(.trailing, 8)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isPasswordVisible ? "Hide password" : "Show password")
+        }
+    }
+
     private var header: some View {
         VStack(spacing: 8) {
-            Image(systemName: "soccerball")
-                .font(.system(size: 56))
-                .foregroundStyle(.tint)
+            BrandLockup(markSize: 56, showTagline: false)
+                .padding(.bottom, 8)
             Text(isSignUp ? "Create your account" : "Welcome back")
                 .font(.title2.bold())
             Text("Find and host indoor pickup soccer near you.")

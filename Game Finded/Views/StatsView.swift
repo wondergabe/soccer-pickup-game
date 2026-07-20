@@ -12,12 +12,17 @@ import SwiftUI
 struct StatsView: View {
     @State private var viewModel = StatsViewModel()
     @State private var health = HealthManager()
+    // Badge celebration: seed on first load (no confetti for already-earned badges),
+    // then celebrate only badges that newly appear this session.
+    @State private var seenBadgeIDs: Set<String> = []
+    @State private var didSeedBadges = false
+    @State private var showConfetti = false
 
     var body: some View {
         NavigationStack {
             content
                 .navigationTitle("Stats")
-                .background(Color(.systemGroupedBackground))
+                .background(Brand.background)
                 .refreshable {
                     await viewModel.load()
                     await health.refresh()
@@ -26,6 +31,26 @@ struct StatsView: View {
                     Task {
                         await viewModel.load()
                         await health.refresh()
+                    }
+                }
+                .onChange(of: viewModel.badges) { _, badges in
+                    let ids = Set(badges.map(\.id))
+                    guard didSeedBadges else {
+                        seenBadgeIDs = ids
+                        didSeedBadges = true
+                        return
+                    }
+                    let fresh = ids.subtracting(seenBadgeIDs)
+                    seenBadgeIDs = ids
+                    if !fresh.isEmpty {
+                        showConfetti = true
+                        HapticEngine.shared.playCelebration()
+                    }
+                }
+                .overlay {
+                    if showConfetti {
+                        ConfettiView { showConfetti = false }
+                            .ignoresSafeArea()
                     }
                 }
         }
@@ -50,8 +75,14 @@ struct StatsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     sectionHeader("This Week")
+                    recapCard
                     weekTiles
                     healthSection
+
+                    if !viewModel.badges.isEmpty {
+                        sectionHeader("Badges")
+                        badgesRow
+                    }
 
                     sectionHeader("All Time")
                     tiles
@@ -60,7 +91,7 @@ struct StatsView: View {
                     recentGames
                 }
                 .padding()
-                .animation(.snappy, value: viewModel.stats)
+                .brandAnimation(Motion.snappy, value: viewModel.stats)
             }
         }
     }
@@ -75,17 +106,65 @@ struct StatsView: View {
 
     private var weekTiles: some View {
         HStack(spacing: 12) {
-            StatTile(value: "\(viewModel.weekGoals)", label: "Goals", systemImage: "soccerball.inverse", tint: Brand.primary)
-            StatTile(value: "\(viewModel.weekAssists)", label: "Assists", systemImage: "hand.thumbsup.fill", tint: .blue)
-            StatTile(value: "\(viewModel.weekGames)", label: "Games", systemImage: "figure.soccer", tint: .orange)
+            StatTile(value: "\(viewModel.weekGoals)", label: "Goals", tint: Brand.primary)
+            StatTile(value: "\(viewModel.weekAssists)", label: "Assists", tint: Color(red: 0.18, green: 0.49, blue: 0.96))
+            StatTile(value: "\(viewModel.weekGames)", label: "Games", tint: Color(red: 1.0, green: 0.478, blue: 0.239))
         }
+    }
+
+    // MARK: - Weekly recap + badges
+
+    private var recapCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Recap").font(.headline)
+                Spacer()
+                if viewModel.streak > 0 {
+                    Label("\(viewModel.streak) wk streak", systemImage: "flame.fill")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(.orange)
+                        .contentTransition(.numericText())
+                }
+            }
+            HStack(spacing: 0) {
+                recapStat("\(viewModel.weekGames)", "Games")
+                recapStat("\(viewModel.weekGoals)", "Goals")
+                recapStat("\(viewModel.weekAssists)", "Assists")
+                recapStat("\(viewModel.weekWins)-\(viewModel.weekDraws)-\(viewModel.weekLosses)", "W-D-L")
+            }
+        }
+        .card()
+    }
+
+    private func recapStat(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value)
+                .font(.title3.bold())
+                .contentTransition(.numericText())
+                .minimumScaleFactor(0.6).lineLimit(1)
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var badgesRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(viewModel.badges) { badge in
+                    TagChip(text: badge.title,
+                            systemImage: badge.systemImage,
+                            tint: badge.isExtra ? .secondary : Brand.primary)
+                }
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     }
 
     private var tiles: some View {
         HStack(spacing: 12) {
-            StatTile(value: "\(viewModel.totalGoals)", label: "Goals", systemImage: "soccerball.inverse", tint: Brand.primary)
-            StatTile(value: "\(viewModel.totalAssists)", label: "Assists", systemImage: "hand.thumbsup.fill", tint: .blue)
-            StatTile(value: "\(viewModel.gamesLogged)", label: "Games", systemImage: "figure.soccer", tint: .orange)
+            StatTile(value: "\(viewModel.totalGoals)", label: "Goals", tint: Brand.primary)
+            StatTile(value: "\(viewModel.totalAssists)", label: "Assists", tint: Color(red: 0.18, green: 0.49, blue: 0.96))
+            StatTile(value: "\(viewModel.gamesLogged)", label: "Games", tint: Color(red: 1.0, green: 0.478, blue: 0.239))
         }
     }
 
@@ -214,18 +293,20 @@ struct StatsView: View {
         }
     }
 
+    @ViewBuilder
     private var syncPill: some View {
-        Group {
-            if health.isRefreshing {
-                Label("Syncing…", systemImage: "arrow.triangle.2.circlepath")
-                    .foregroundStyle(.secondary)
-            } else if let updated = health.lastUpdated {
-                Label("Synced \(updated.formatted(.relative(presentation: .named)))",
-                      systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(Brand.primary)
+        if health.isRefreshing {
+            Label("Syncing…", systemImage: "arrow.triangle.2.circlepath")
+                .foregroundStyle(.secondary)
+                .font(.caption.bold())
+        } else if health.lastUpdated != nil {
+            HStack(spacing: 6) {
+                PulsingDot()
+                Text("Synced now")
             }
+            .font(.caption.bold())
+            .foregroundStyle(Brand.primary)
         }
-        .font(.caption.bold())
     }
 
     private var distanceText: String { String(format: "%.1f", health.summary?.distanceKm ?? 0) }
@@ -282,18 +363,28 @@ struct StatsView: View {
 private struct StatTile: View {
     let value: String
     let label: String
-    let systemImage: String
     let tint: Color
 
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: systemImage).font(.title3).foregroundStyle(tint)
-            Text(value).font(.title.bold()).contentTransition(.numericText())
-            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(value)
+                .font(.system(size: 42, weight: .heavy))
+                .tracking(-1)
+                .foregroundStyle(tint)
+                .contentTransition(.numericText())
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+            Text(label)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Brand.cornerRadius))
+        .padding(.vertical, 18)
+        .background(
+            RoundedRectangle(cornerRadius: Brand.cornerRadius, style: .continuous)
+                .fill(Brand.card)
+                .softCardShadow()
+        )
     }
 }
 
@@ -331,7 +422,11 @@ private struct HealthMetricCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Brand.cornerRadius))
+        .background(
+            RoundedRectangle(cornerRadius: Brand.cornerRadius, style: .continuous)
+                .fill(Brand.card)
+                .softCardShadow()
+        )
     }
 
     private func indicator(level: Double, color: Color) -> some View {

@@ -18,6 +18,11 @@ struct Profile: Codable, Identifiable, Hashable {
     let hostRating: Double?
     let hostRatingCount: Int
     var isAdmin: Bool?          // optional so a pre-migration profile still decodes
+    var bio: String?            // short host bio, surfaced on the game detail page
+    var gamesPlayed: Int?       // maintained games-played count (tenure)
+    var hostedGamesCount: Int? = nil  // maintained count of ended games this user hosted
+    var onboardingCompleted: Bool?   // optional so a pre-migration profile still decodes
+    var prefs: PlayerPrefs?          // saved matchmaking preferences (jsonb column)
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -29,18 +34,67 @@ struct Profile: Codable, Identifiable, Hashable {
         case hostRating = "host_rating"
         case hostRatingCount = "host_rating_count"
         case isAdmin = "is_admin"
+        case bio
+        case gamesPlayed = "games_played"
+        case hostedGamesCount = "hosted_games_count"
+        case onboardingCompleted = "onboarding_completed"
+        case prefs
     }
 }
 
-/// Just what we need to render another player on a roster.
+/// The player's saved matchmaking preferences, persisted in the `profiles.prefs`
+/// jsonb column. Every field is optional or defaulted so a missing key — or an
+/// empty `{}` object — still decodes cleanly into sensible empties.
+struct PlayerPrefs: Codable, Hashable {
+    var preferredDays: [Int]            // 0 = Sunday … 6 = Saturday
+    var preferredTimesOfDay: [String]   // "morning" | "afternoon" | "evening"
+    var defaultPosition: String?        // "st" | "cm" | "cb" | "gk"
+    var defaultNote: String?
+
+    init(
+        preferredDays: [Int] = [],
+        preferredTimesOfDay: [String] = [],
+        defaultPosition: String? = nil,
+        defaultNote: String? = nil
+    ) {
+        self.preferredDays = preferredDays
+        self.preferredTimesOfDay = preferredTimesOfDay
+        self.defaultPosition = defaultPosition
+        self.defaultNote = defaultNote
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case preferredDays = "preferred_days"
+        case preferredTimesOfDay = "preferred_times_of_day"
+        case defaultPosition = "default_position"
+        case defaultNote = "default_note"
+    }
+
+    // Tolerant decode: any missing key falls back to its empty default, so both a
+    // partially-populated object and an empty `{}` jsonb round-trip without error.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        preferredDays = try container.decodeIfPresent([Int].self, forKey: .preferredDays) ?? []
+        preferredTimesOfDay = try container.decodeIfPresent([String].self, forKey: .preferredTimesOfDay) ?? []
+        defaultPosition = try container.decodeIfPresent(String.self, forKey: .defaultPosition)
+        defaultNote = try container.decodeIfPresent(String.self, forKey: .defaultNote)
+    }
+}
+
+/// Just what we need to render another player on a roster: name, avatar, plus
+/// the light social-proof tenure signal shown on the detail page.
 struct PlayerProfile: Codable, Hashable {
     let id: UUID
     let displayName: String?
     let avatarURL: String?
+    let skillLevel: String?     // decoded from profiles; not surfaced on the roster
+    let gamesPlayed: Int?       // tenure badge ("120 games played" / "New — say hi")
 
     enum CodingKeys: String, CodingKey {
         case id
         case displayName = "display_name"
         case avatarURL = "avatar_url"
+        case skillLevel = "skill_level"
+        case gamesPlayed = "games_played"
     }
 }

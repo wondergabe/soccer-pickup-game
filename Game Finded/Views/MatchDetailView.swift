@@ -12,8 +12,13 @@
 
 import SwiftUI
 import MapKit
+import UIKit
 
 struct MatchDetailView: View {
+    /// Shared page margin, matched to the hero's negative bleed so every section
+    /// lines up on one edge across all iPhone widths.
+    private let hPad: CGFloat = 16
+
     let matchId: UUID
     let viewModel: GamesViewModel
 
@@ -24,8 +29,8 @@ struct MatchDetailView: View {
     @State private var showRateHost = false
     @State private var showEditGame = false
     @State private var showCancelConfirm = false
-    @State private var showLeaveConfirm = false
     @State private var showCalendarError = false
+    @State private var copiedGate = false
     @State private var hostProfile: Profile?
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
@@ -42,14 +47,40 @@ struct MatchDetailView: View {
             if let match {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        header(match)
-                        chips(match)
-                        title(match)
+                        if isGameDay(match) {
+                            // Game-day (within 3h of start until end): a compact live
+                            // countdown, arrival essentials, and the live roster float to
+                            // the top; the identity chips follow.
+                            gameDayHero(match)
+                            gettingThereSection(match)
+                            liveRosterStrip(match)
+                            VStack(alignment: .leading, spacing: 10) {
+                                chips(match)
+                                title(match)
+                            }
+                        } else {
+                            header(match)
+                            // Chips + title are the game's identity — keep them tight
+                            // as a group, set apart from the cards that follow.
+                            VStack(alignment: .leading, spacing: 10) {
+                                chips(match)
+                                title(match)
+                            }
+                        }
                         if let position = match.waitlistPosition(of: viewModel.currentUserId) {
                             waitlistBanner(position: position)
                         }
+                        if match.isPendingPayment(by: viewModel.currentUserId) {
+                            claimBanner(match)
+                        }
                         if match.minPlayers > 0 { confidenceBar(match) }
                         infoGrid(match)
+                        refundPolicySection(match)
+                        // The first-timer anxieties, answered high in the scroll:
+                        // what to bring, and exactly where to go.
+                        whatToBringSection(match)
+                        // On game-day the arrival details are already pinned up top.
+                        if !isGameDay(match) { gettingThereSection(match) }
                         if let details = match.description, !details.isEmpty {
                             detailsSection(details)
                         }
@@ -69,15 +100,18 @@ struct MatchDetailView: View {
                         }
                         hostCard(match)
                         playersSection(match)
-                        locationSection(match)
                         Color.clear.frame(height: 8)
                     }
-                    .padding()
-                    .animation(.spring(response: 0.4, dampingFraction: 0.82), value: match.reservations)
+                    .padding(.horizontal, hPad)
+                    .padding(.bottom)
+                    .brandAnimation(value: match.reservations)
                 }
+                .ignoresSafeArea(edges: .top)
+                .background(Brand.background)
                 .safeAreaInset(edge: .bottom) { joinBar(match) }
                 .sheet(isPresented: $showJoinSheet) {
-                    JoinGameSheet(match: match, isWaitlist: match.isFull) { position, note in
+                    JoinGameSheet(match: match, isWaitlist: match.isFull) { position, note, remember in
+                        if remember { await viewModel.rememberDefaultPosition(position, note: note) }
                         await viewModel.join(match, position: position, note: note)
                     }
                 }
@@ -88,9 +122,10 @@ struct MatchDetailView: View {
                 }
                 .sheet(isPresented: $showRateHost) {
                     RateHostSheet(hostName: name(for: match.hostId)) { stars in
+                        guard let hostId = match.hostId else { return false }  // no host to rate
                         do {
-                            try await profileService.rateHost(matchId: match.id, hostId: match.hostId, stars: stars)
-                            hostProfile = try? await profileService.fetchProfile(id: match.hostId)
+                            try await profileService.rateHost(matchId: match.id, hostId: hostId, stars: stars)
+                            hostProfile = try? await profileService.fetchProfile(id: hostId)
                             await viewModel.load()
                             return true
                         } catch {
@@ -99,7 +134,9 @@ struct MatchDetailView: View {
                     }
                 }
                 .task {
-                    hostProfile = try? await profileService.fetchProfile(id: match.hostId)
+                    if let hostId = match.hostId {
+                        hostProfile = try? await profileService.fetchProfile(id: hostId)
+                    }
                 }
             } else {
                 ContentUnavailableView(
@@ -107,34 +144,34 @@ struct MatchDetailView: View {
                     systemImage: "xmark.circle",
                     description: Text("This game is no longer available.")
                 )
-            }
-        }
-        .navigationTitle("Game Details")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if isHostViewing {
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button { showEditGame = true } label: { Label("Edit game", systemImage: "pencil") }
-                        Button(role: .destructive) { showCancelConfirm = true } label: {
-                            Label("Cancel game", systemImage: "xmark.circle")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
+                .overlay(alignment: .topLeading) {
+                    Button { dismiss() } label: { glassCircle("chevron.left") }
+                        .padding(20)
                 }
             }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationBarBackButtonHidden(true)
+        .overlay(alignment: .top) {
+            if let match { heroControls(match) }
         }
         .alert("Couldn't add to Calendar", isPresented: $showCalendarError) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Enable Calendar access for Game Finded in Settings, then try again.")
+            Text("Enable Calendar access for kickr in Settings, then try again.")
         }
-        .confirmationDialog("Leave this game?", isPresented: $showLeaveConfirm, titleVisibility: .visible) {
-            Button("Leave game", role: .destructive) {
-                Task { if let match { await viewModel.leave(match) } }
-            }
-            Button("Stay", role: .cancel) {}
+        .confirmationDialog(
+            "Leave this game?",
+            isPresented: Binding(
+                get: { viewModel.pendingLeave != nil },
+                set: { if !$0 { viewModel.cancelLeave() } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Leave game", role: .destructive) { Task { await viewModel.confirmLeave() } }
+            Button("Stay", role: .cancel) { viewModel.cancelLeave() }
+        } message: {
+            Text(leaveRefundMessage)
         }
         .confirmationDialog("Cancel this game?", isPresented: $showCancelConfirm, titleVisibility: .visible) {
             Button("Cancel game", role: .destructive) {
@@ -171,6 +208,92 @@ struct MatchDetailView: View {
         }
     }
 
+    // MARK: - Game-day layer (within 3h of start until end)
+
+    /// True from 3 hours before kickoff until the game ends — the window where the
+    /// screen reorients around "get there now" instead of "should I join".
+    private func isGameDay(_ match: Match) -> Bool {
+        guard let slot = match.slot else { return false }
+        let now = Date()
+        return now >= slot.startTime.addingTimeInterval(-3 * 3600) && now <= slot.endTime
+    }
+
+    /// Compact hero: a live countdown to kickoff + a share button.
+    @ViewBuilder
+    private func gameDayHero(_ match: Match) -> some View {
+        if let slot = match.slot {
+            TimelineView(.periodic(from: Date(), by: 1)) { context in
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(context.date >= slot.startTime ? "IN PROGRESS" : "STARTS SOON")
+                            .font(.caption.weight(.bold)).tracking(0.6)
+                            .foregroundStyle(Brand.primary)
+                        Text(match.slot?.facility?.name ?? "Your game")
+                            .font(.system(size: 24, weight: .heavy)).tracking(-0.4)
+                        Text(Self.bigCountdown(to: slot.startTime, now: context.date))
+                            .font(.system(size: 40, weight: .bold)).monospacedDigit()
+                            .contentTransition(.numericText())
+                    }
+                    Spacer(minLength: 0)
+                    shareButton(match)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
+            }
+            // Clear the floating back button / Dynamic Island since there's no bleed hero.
+            .padding(.top, 56)
+            .brandTransition(Motion.cardTransition)
+        }
+    }
+
+    /// The live confirmed roster, pinned high on game-day so you see who's coming.
+    private func liveRosterStrip(_ match: Match) -> some View {
+        HStack(spacing: 12) {
+            AvatarStack(ids: match.confirmed.map(\.playerId), players: viewModel.players)
+            Spacer(minLength: 0)
+            Label("\(match.joinedCount)/\(match.playerCap) in", systemImage: "person.2.fill")
+                .font(.subheadline.bold())
+                .foregroundStyle(.secondary)
+                .contentTransition(.numericText())
+        }
+        .card()
+        .animation(.spring(response: 0.4, dampingFraction: 0.82), value: match.reservations)
+    }
+
+    /// Share sheet: the https Universal Link (previews in Messages and works for
+    /// recipients without the app — the web side handles them) plus a human line.
+    private func shareButton(_ match: Match) -> some View {
+        ShareLink(
+            item: DeepLink.webURL(matchId: match.id),
+            subject: Text("kickr"),
+            message: Text(shareMessage(match))
+        ) {
+            Image(systemName: "square.and.arrow.up")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Brand.primary)
+                .frame(width: 38, height: 38)
+                .background(Brand.primary.opacity(0.14), in: Circle())
+        }
+        .accessibilityLabel("Share game")
+    }
+
+    /// "Join my game Tue 7pm at {facility}".
+    private func shareMessage(_ match: Match) -> String {
+        let place = match.slot?.facility?.name ?? "my game"
+        let when = match.slot?.startTime.formatted(.dateTime.weekday(.abbreviated).hour()) ?? ""
+        return "Join my game \(when) at \(place)"
+    }
+
+    /// "2h 14m" / "45m 12s" / "38s" until kickoff; "Kicked off" once underway.
+    private static func bigCountdown(to start: Date, now: Date) -> String {
+        let seconds = Int(start.timeIntervalSince(now))
+        guard seconds > 0 else { return "Kicked off" }
+        let h = seconds / 3600, m = (seconds % 3600) / 60, s = seconds % 60
+        if h >= 1 { return "\(h)h \(m)m" }
+        if m >= 1 { return "\(m)m \(s)s" }
+        return "\(s)s"
+    }
+
     // MARK: - Header
 
     private func header(_ match: Match) -> some View {
@@ -183,30 +306,95 @@ struct MatchDetailView: View {
                     heroGradient
                 }
             } else {
-                heroGradient
-                Image(systemName: "soccerball")
-                    .font(.system(size: 90))
-                    .foregroundStyle(.white.opacity(0.18))
-                    .padding()
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                heroGradient.overlay(alignment: .topTrailing) {
+                    // Oversized ball watermark, echoing the design's playful chrome.
+                    Image(systemName: "soccerball")
+                        .font(.system(size: 200, weight: .thin))
+                        .foregroundStyle(.white.opacity(0.12))
+                        .offset(x: 50, y: 20)
+                }
             }
 
             // Legibility scrim behind the text.
-            LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .bottom, endPoint: .center)
+            LinearGradient(colors: [.black.opacity(0.4), .clear], startPoint: .bottom, endPoint: .center)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(match.slot?.facility?.name ?? "Pickup Game").font(.title2.bold())
-                if let city = match.slot?.facility?.city { Text(city).font(.subheadline) }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(match.slot?.facility?.name ?? "Pickup Game")
+                    .font(.system(size: 30, weight: .heavy))
+                    .tracking(-0.5)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let city = match.slot?.facility?.city {
+                    Text(city).font(.title3).opacity(0.92)
+                }
             }
             .foregroundStyle(.white)
-            .padding()
+            .padding(22)
         }
-        .frame(height: 180)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .frame(height: 300)
+        .frame(maxWidth: .infinity)
+        .clipped()
+        // Bleed past the scroll content's horizontal padding to reach the edges.
+        .padding(.horizontal, -hPad)
     }
 
+    /// The design's green → teal → deep-teal pitch gradient (#2FBE6E → #0F9E7A → #0B6E63).
     private var heroGradient: some View {
-        LinearGradient(colors: [.green, .teal], startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(
+            colors: [
+                Color(red: 0.184, green: 0.745, blue: 0.431),
+                Color(red: 0.059, green: 0.620, blue: 0.478),
+                Color(red: 0.043, green: 0.431, blue: 0.388)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    /// Floating liquid-glass controls (back, host menu) over the full-bleed hero.
+    /// The GeometryReader reads the REAL top safe-area inset (it must NOT itself
+    /// ignore the safe area, or the inset reads 0 and the buttons jam under the
+    /// Dynamic Island). We sit them a comfortable gap below that inset.
+    @ViewBuilder
+    private func heroControls(_ match: Match) -> some View {
+        GeometryReader { proxy in
+            HStack {
+                Button {
+                    Haptics.tap()
+                    dismiss()
+                } label: {
+                    glassCircle("chevron.left")
+                }
+                .accessibilityLabel("Back")
+                Spacer()
+                if isHostViewing {
+                    Menu {
+                        Button { showEditGame = true } label: { Label("Edit game", systemImage: "pencil") }
+                        Button(role: .destructive) { showCancelConfirm = true } label: {
+                            Label("Cancel game", systemImage: "xmark.circle")
+                        }
+                    } label: {
+                        glassCircle("ellipsis")
+                    }
+                    .accessibilityLabel("Game options")
+                }
+            }
+            .padding(.horizontal, 16)
+            // Clear the status bar / Dynamic Island by the real inset + a gap.
+            .padding(.top, proxy.safeAreaInsets.top + 10)
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+    }
+
+    private func glassCircle(_ systemImage: String) -> some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 16, weight: .bold))
+            .foregroundStyle(.primary)
+            // 44pt = comfortable, reliable tap target.
+            .frame(width: 44, height: 44)
+            .background(.ultraThinMaterial, in: Circle())
+            .overlay(Circle().stroke(.white.opacity(0.6), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+            .contentShape(Circle())
     }
 
     // MARK: - Chips
@@ -214,6 +402,8 @@ struct MatchDetailView: View {
     private func chips(_ match: Match) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                Chip(text: match.isPaid ? match.perHeadFee.formatted(.currency(code: "USD")) : "Free",
+                     tint: Brand.primary)
                 if match.isFull {
                     Chip(text: "Full", tint: .red)
                 } else {
@@ -224,10 +414,12 @@ struct MatchDetailView: View {
                     Chip(text: durationText(slot))
                     Chip(text: "\(slot.fieldSize) · Indoor")
                 }
-                Chip(text: skillLabel(match.skillLevel))
+                Chip(text: match.vibe.chipLabel, tint: Brand.primary)
                 Chip(text: genderLabel(match.genderMix))
             }
         }
+        // Lateral scroll only, and only when the chips overflow — no vertical wobble.
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     }
 
     // MARK: - Title
@@ -235,7 +427,7 @@ struct MatchDetailView: View {
     private func title(_ match: Match) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("\(match.slot?.fieldSize ?? "Pickup") \(genderLabel(match.genderMix)) Soccer")
-                .font(.title3.bold())
+                .font(.title2.bold())
             if let name = match.slot?.facility?.name {
                 Label(name, systemImage: "mappin.and.ellipse")
                     .font(.subheadline).foregroundStyle(.secondary)
@@ -258,31 +450,29 @@ struct MatchDetailView: View {
     // MARK: - Minimum-to-run confidence bar
 
     private func confidenceBar(_ match: Match) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let filled = min(match.joinedCount, match.minPlayers)
+        return VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(match.meetsMinimum ? "This game is on! 🎉" : "Almost there")
-                    .font(.subheadline.bold())
+                    .font(.headline)
                 Spacer()
-                Text("\(match.joinedCount)/\(match.minPlayers)")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                (Text("\(filled)").foregroundStyle(.primary)
+                 + Text("/\(match.minPlayers)").foregroundStyle(Color(.tertiaryLabel)))
+                    .font(.subheadline.weight(.semibold))
                     .contentTransition(.numericText())
             }
-            ProgressView(
-                value: Double(min(match.joinedCount, match.minPlayers)),
-                total: Double(match.minPlayers)
-            )
-            .tint(match.meetsMinimum ? .green : .orange)
+
+            SegmentedTracker(total: match.minPlayers, filled: filled, met: match.meetsMinimum)
 
             if match.meetsMinimum {
                 Label("Enough players to run the game.", systemImage: "checkmark.circle.fill")
-                    .font(.caption).foregroundStyle(.green)
+                    .font(.caption.weight(.semibold)).foregroundStyle(Brand.primary)
             } else {
-                Text("\(match.playersUntilMinimum) more to lock it in!")
-                    .font(.caption).foregroundStyle(.orange)
+                Label("\(match.playersUntilMinimum) more to lock it in!", systemImage: "lock.fill")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.orange)
             }
         }
-        .padding()
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .card()
     }
 
     // MARK: - Info grid
@@ -298,12 +488,35 @@ struct MatchDetailView: View {
                          subtitle: "Ends \(slot.endTime.formatted(date: .omitted, time: .shortened))")
                 InfoCard(title: "Game type",
                          value: slot.fieldSize,
-                         subtitle: skillLabel(match.skillLevel))
-                InfoCard(title: "Field fee",
-                         value: slot.basePrice.formatted(.currency(code: "USD")),
-                         subtitle: "Split at payment")
+                         subtitle: match.vibe.title)
+                let refundTier = RefundPolicy(kickoff: slot.startTime).current(now: Date())
+                InfoCard(title: "Join fee",
+                         value: match.isPaid ? match.perHeadFee.formatted(.currency(code: "USD")) : "Free",
+                         subtitle: match.isPaid ? refundTier.refundLabel : "No charge",
+                         subtitleColor: match.isPaid ? Self.refundColor(refundTier) : .secondary)
             }
         }
+    }
+
+    /// Green/orange/red cue for how much you'd get back if you cancelled now.
+    private static func refundColor(_ tier: RefundPolicy.Tier) -> Color {
+        switch tier {
+        case .full: Brand.primary
+        case .half: .orange
+        case .none: .red
+        }
+    }
+
+    // MARK: - What to bring ("what do I wear/bring?")
+
+    private func whatToBringSection(_ match: Match) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("What to bring").font(.headline)
+            ForEach(WhatToBring.items(for: match)) { item in
+                BringRow(item: item)
+            }
+        }
+        .card()
     }
 
     // MARK: - Description
@@ -314,33 +527,53 @@ struct MatchDetailView: View {
             Text(details).font(.subheadline).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
     }
 
     // MARK: - Host
 
     private func hostCard(_ match: Match) -> some View {
-        HStack(spacing: 12) {
-            InitialsAvatar(name: name(for: match.hostId), imageURL: avatarURL(for: match.hostId), size: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Your host").font(.caption).foregroundStyle(.secondary)
-                Text(name(for: match.hostId)).font(.headline)
-                if let profile = hostProfile, profile.hostRatingCount > 0, let rating = profile.hostRating {
-                    Label(String(format: "%.1f · %d game%@", rating, profile.hostRatingCount, profile.hostRatingCount == 1 ? "" : "s"),
-                          systemImage: "star.fill")
-                        .font(.caption).foregroundStyle(.yellow)
-                } else {
-                    Text("New host").font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                InitialsAvatar(name: name(for: match.hostId), imageURL: avatarURL(for: match.hostId), size: 44)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Your host").font(.caption).foregroundStyle(.secondary)
+                    Text(name(for: match.hostId)).font(.headline)
+                    hostReputation
+                }
+                Spacer()
+                if canRateHost(match) {
+                    Button("Rate") { showRateHost = true }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                 }
             }
-            Spacer()
-            if canRateHost(match) {
-                Button("Rate") { showRateHost = true }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+            if let bio = hostProfile?.bio, !bio.isEmpty {
+                Text(bio)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding()
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .card()
+    }
+
+    /// Reliability/experience trust badges (games hosted + rating) — never a skill
+    /// signal. Sourced from the pure `HostReputation` model so new signals can slot in.
+    @ViewBuilder
+    private var hostReputation: some View {
+        let badges = HostReputation.badges(
+            hostedGames: hostProfile?.hostedGamesCount,
+            rating: hostProfile?.hostRating,
+            ratingCount: hostProfile?.hostRatingCount ?? 0
+        )
+        HStack(spacing: 10) {
+            ForEach(badges) { badge in
+                Label(badge.text, systemImage: badge.systemImage)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(badge.isRating ? .yellow : .secondary)
+            }
+        }
     }
 
     // MARK: - Players
@@ -372,23 +605,33 @@ struct MatchDetailView: View {
                 }
             }
         }
+        .card()
     }
 
     private func playerRow(_ entry: RosterEntry, match: Match) -> some View {
         let id = entry.playerId
         let viewerIsHost = match.isHosted(by: viewModel.currentUserId)
+        let gamesPlayed = viewModel.players[id]?.gamesPlayed
 
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
                 InitialsAvatar(name: name(for: id), imageURL: avatarURL(for: id), size: 32)
-                Text(name(for: id))
-                if id == match.hostId {
-                    Text("Host").font(.caption2.bold())
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(.tint.opacity(0.15), in: Capsule())
-                }
-                if id == viewModel.currentUserId {
-                    Text("You").font(.caption2).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(name(for: id))
+                        if id == match.hostId {
+                            Text("Host").font(.caption2.bold())
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(.tint.opacity(0.15), in: Capsule())
+                        }
+                        if id == viewModel.currentUserId {
+                            Text("You").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                    // Light social proof: tenure, not a skill rating.
+                    Text(Tenure.badge(gamesPlayed: gamesPlayed))
+                        .font(.caption2)
+                        .foregroundStyle(Tenure.isNewcomer(gamesPlayed) ? Brand.primary : .secondary)
                 }
                 Spacer()
                 if let position = entry.position, position != "any", !position.isEmpty {
@@ -407,97 +650,326 @@ struct MatchDetailView: View {
                 Text("“\(note)”")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .padding(.leading, 30)
+                    .padding(.leading, 42)
             }
         }
     }
 
-    // MARK: - Location
+    // MARK: - Getting there ("where exactly do I go?")
 
     @ViewBuilder
-    private func locationSection(_ match: Match) -> some View {
+    private func gettingThereSection(_ match: Match) -> some View {
         if let facility = match.slot?.facility {
+            let fieldCoord = coordinate(for: facility)
+            let parkingCoord = parkingCoordinate(for: facility)
+
             VStack(alignment: .leading, spacing: 10) {
-                Text("Where you'll play").font(.headline)
-                if let coordinate = coordinate(for: facility) {
-                    Map(initialPosition: .region(MKCoordinateRegion(
-                        center: coordinate,
-                        span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
-                    ))) {
-                        Marker(facility.name, coordinate: coordinate)
+                Text("Getting there").font(.headline)
+
+                // The exact entrance is the thing first-timers most often can't find.
+                if let urlString = facility.entrancePhotoURL, let url = URL(string: urlString) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Look for this entrance").font(.caption).foregroundStyle(.secondary)
+                        AsyncImage(url: url) { image in
+                            image.resizable().aspectRatio(contentMode: .fill)
+                        } placeholder: {
+                            Rectangle().fill(Color(.tertiarySystemFill))
+                        }
+                        .frame(height: 150)
+                        .frame(maxWidth: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                }
+
+                if let fieldCoord {
+                    Map(initialPosition: .region(mapRegion(field: fieldCoord, parking: parkingCoord))) {
+                        Marker(facility.name, systemImage: "soccerball", coordinate: fieldCoord)
+                            .tint(.green)
+                        if let parkingCoord {
+                            Marker("Parking", systemImage: "car.fill", coordinate: parkingCoord)
+                                .tint(.blue)
+                        }
                     }
                     .frame(height: 160)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .allowsHitTesting(false)
+
+                    if parkingCoord != nil {
+                        HStack(spacing: 14) {
+                            pinLegend(color: .green, systemImage: "soccerball", text: "Field")
+                            pinLegend(color: .blue, systemImage: "car.fill", text: "Parking")
+                        }
+                        .font(.caption)
+                    }
                 }
+
                 VStack(alignment: .leading, spacing: 2) {
                     Text(facility.name).font(.subheadline.bold())
                     if let address = facility.address {
                         Text(address).font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
-                if let coordinate = coordinate(for: facility) {
+
+                if let note = facility.parkingNote, !note.isEmpty {
+                    Label(note, systemImage: "parkingsign")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+
+                if let code = facility.gateCode, !code.isEmpty {
+                    gateCodeRow(code)
+                }
+
+                if let fieldCoord {
                     Button {
+                        Haptics.tap()
                         showDirectionsOptions = true
                     } label: {
                         Label("Get Directions", systemImage: "arrow.triangle.turn.up.right.diamond")
                     }
                     .font(.subheadline)
                     .confirmationDialog("Get Directions", isPresented: $showDirectionsOptions, titleVisibility: .visible) {
-                        Button("Apple Maps") { openInAppleMaps(facility, coordinate: coordinate) }
-                        Button("Google Maps") { openInGoogleMaps(facility, coordinate: coordinate) }
+                        Button("Apple Maps") { openInAppleMaps(facility, coordinate: fieldCoord) }
+                        Button("Google Maps") { openInGoogleMaps(facility, coordinate: fieldCoord) }
                         Button("Cancel", role: .cancel) {}
                     }
                 }
             }
+            .card()
         }
+    }
+
+    private func pinLegend(color: Color, systemImage: String, text: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: systemImage).foregroundStyle(color)
+            Text(text).foregroundStyle(.secondary)
+        }
+    }
+
+    /// Tappable gate-code chip that copies to the clipboard with a confirming tap.
+    private func gateCodeRow(_ code: String) -> some View {
+        Button {
+            UIPasteboard.general.string = code
+            Haptics.success()
+            copiedGate = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "lock.fill").foregroundStyle(Brand.primary).frame(width: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Gate code").font(.caption).foregroundStyle(.secondary)
+                    Text(code).font(.headline.monospaced())
+                }
+                Spacer()
+                Label(copiedGate ? "Copied" : "Copy",
+                      systemImage: copiedGate ? "checkmark.circle.fill" : "doc.on.doc")
+                    .font(.caption).foregroundStyle(copiedGate ? .green : Brand.primary)
+                    .labelStyle(.titleAndIcon)
+            }
+            .padding(.vertical, 8).padding(.horizontal, 12)
+            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .animation(.snappy, value: copiedGate)
     }
 
     // MARK: - Sticky Join bar
 
     private func joinBar(_ match: Match) -> some View {
-        let joined = match.isJoined(by: viewModel.currentUserId)
-        let isHost = match.isHosted(by: viewModel.currentUserId)
+        let userId = viewModel.currentUserId
+        let isHost = match.isHosted(by: userId)
+        let confirmed = match.isConfirmed(by: userId)
+        let pending = match.isPendingPayment(by: userId)
+        let waitlisted = match.isWaitlisted(by: userId)
+        // The glow only breathes when the button is inviting a fresh join / claim.
+        let blocked = paymentsBlocked(match)
+        let glowing = !confirmed && !waitlisted && !isHost && !(pending && claimExpired(match)) && !blocked
 
         return VStack(spacing: 0) {
             Divider()
-            Button {
-                if joined {
-                    showLeaveConfirm = true
-                } else {
-                    showJoinSheet = true
+            VStack(spacing: 10) {
+                Button {
+                    handlePrimary(match, confirmed: confirmed, pending: pending, waitlisted: waitlisted, isHost: isHost)
+                } label: {
+                    Text(ctaText(match))
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                        .background(
+                            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                .fill(Brand.primary)
+                        )
+                        .pulsingGlow(Brand.primary, active: glowing)
                 }
-            } label: {
-                Text(ctaText(match))
-                    .fontWeight(.semibold)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
+                .buttonStyle(PressableCardStyle())
+                .disabled(isHost || (pending && claimExpired(match)) || blocked)
+                .opacity((isHost || (pending && claimExpired(match)) || blocked) ? 0.55 : 1)
+
+                // Secondary affordances under the primary CTA.
+                if confirmed {
+                    if viewModel.canUndoJoin(match) {
+                        // Quiet full-refund undo, only inside the grace window.
+                        Button {
+                            Task { await viewModel.leave(match) }
+                        } label: {
+                            Label("Changed your mind? Full refund", systemImage: "arrow.uturn.backward")
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .tint(Brand.primary)
+                    } else {
+                        Button("Leave game", role: .destructive) {
+                            Task { await viewModel.leave(match) }
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .tint(.red)
+                    }
+                } else if waitlisted {
+                    Button("Leave waitlist", role: .destructive) {
+                        Task { await viewModel.leave(match) }
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .tint(.red)
+                }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(joined ? .red : .accentColor)
-            .disabled(isHost)
             .padding()
         }
         .background(.bar)
     }
 
+    /// Routes the primary CTA tap to the right flow.
+    private func handlePrimary(_ match: Match, confirmed: Bool, pending: Bool, waitlisted: Bool, isHost: Bool) {
+        if paymentsBlocked(match) {
+            Haptics.warning()
+            return
+        }
+        if isHost || confirmed || waitlisted {
+            Haptics.tap()   // acknowledgment only; leave/undo live in the secondary row
+            return
+        }
+        if pending {
+            if !claimExpired(match) { Task { await viewModel.payForClaim(match) } }
+            return
+        }
+        if match.isFull {
+            // Free waitlist join — payment is only collected later, at claim time.
+            Task { await viewModel.join(match, position: viewModel.prefs.defaultPosition ?? "cm",
+                                        note: viewModel.prefs.defaultNote) }
+        } else if viewModel.quickJoinEligible(match) {
+            Task { await viewModel.quickJoin(match) }   // straight to Apple Pay
+        } else {
+            showJoinSheet = true                        // first-ever join → pick a position
+        }
+    }
+
+    /// True when the primary action requires a payment the kill-switch has disabled
+    /// (an open paid join, or a pending-payment claim). Free/waitlist actions aren't.
+    private func paymentsBlocked(_ match: Match) -> Bool {
+        guard !viewModel.paymentsEnabled else { return false }
+        let userId = viewModel.currentUserId
+        if match.isPendingPayment(by: userId) { return true }
+        return !match.isFull && match.isPaid
+            && !match.isHosted(by: userId)
+            && !match.isConfirmed(by: userId)
+            && match.waitlistPosition(of: userId) == nil
+    }
+
     private func ctaText(_ match: Match) -> String {
+        if paymentsBlocked(match) { return "Payments temporarily unavailable" }
         let userId = viewModel.currentUserId
         if match.isHosted(by: userId) { return "You're hosting this game" }
-        if match.isConfirmed(by: userId) { return "Leave game" }
-        if let position = match.waitlistPosition(of: userId) { return "Leave waitlist (#\(position))" }
-        if match.isFull { return "Join waitlist" }
-        return "Join game — Free"
+        if match.isConfirmed(by: userId) { return "You're In ✓" }
+        if match.isPendingPayment(by: userId) {
+            return claimExpired(match) ? "Spot went to the next player"
+                                       : "Claim your spot · \(match.perHeadFeeText)"
+        }
+        if let position = match.waitlistPosition(of: userId) { return "You're #\(position) on the waitlist" }
+        if match.isFull { return "Join waitlist · pay only if you get in" }
+        return match.isPaid ? "Join · \(match.perHeadFeeText)" : "Join — Free"
+    }
+
+    private func claimExpired(_ match: Match) -> Bool {
+        guard let deadline = match.claimDeadline(for: viewModel.currentUserId) else { return false }
+        return deadline <= Date()
+    }
+
+    /// Message under the leave confirmation, sourced from the staged refund preview.
+    private var leaveRefundMessage: String {
+        guard let pending = viewModel.pendingLeave else { return "" }
+        let amount = pending.amount.formatted(.currency(code: "USD"))
+        switch pending.tier {
+        case .grace, .full: return "You'll get your \(amount) back."
+        case .half:         return "You'll get \(amount) back (50% of your fee)."
+        case .none:         return "This is past the refund window, so there's no refund."
+        }
+    }
+
+    // MARK: - Claim banner (promoted off the waitlist)
+
+    @ViewBuilder
+    private func claimBanner(_ match: Match) -> some View {
+        if let deadline = match.claimDeadline(for: viewModel.currentUserId), deadline > Date() {
+            TimelineView(.periodic(from: Date(), by: 1)) { context in
+                Label {
+                    Text("A spot opened — claim it by \(deadline.formatted(date: .omitted, time: .shortened)) · \(Self.countdown(to: deadline, now: context.date))")
+                } icon: {
+                    Image(systemName: "bolt.fill")
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Brand.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+                .background(Brand.primary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+            }
+        } else {
+            Label("This claim window has passed — the spot went to the next player.",
+                  systemImage: "clock.badge.xmark")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    private static func countdown(to date: Date, now: Date) -> String {
+        let seconds = max(0, Int(date.timeIntervalSince(now)))
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    // MARK: - Cancellation policy (refund tiers incl. grace)
+
+    @ViewBuilder
+    private func refundPolicySection(_ match: Match) -> some View {
+        if match.isPaid, let slot = match.slot {
+            let policy = RefundPolicy(kickoff: slot.startTime)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Cancellation").font(.headline)
+                refundRow("Full refund within 10 minutes of joining", systemImage: "arrow.uturn.backward", tint: Brand.primary)
+                refundRow("Full refund until \(policy.fullUntil.formatted(date: .abbreviated, time: .shortened))", systemImage: "checkmark.circle", tint: Brand.primary)
+                refundRow("50% until \(policy.halfUntil.formatted(date: .abbreviated, time: .shortened))", systemImage: "circle.lefthalf.filled", tint: .orange)
+                refundRow("No refund after that", systemImage: "xmark.circle", tint: .red)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card()
+        }
+    }
+
+    private func refundRow(_ text: String, systemImage: String, tint: Color) -> some View {
+        Label {
+            Text(text).font(.subheadline).foregroundStyle(.secondary)
+        } icon: {
+            Image(systemName: systemImage).foregroundStyle(tint)
+        }
     }
 
     // MARK: - Names
 
-    private func name(for id: UUID) -> String {
+    private func name(for id: UUID?) -> String {
+        guard let id else { return "Host" }  // hostless game: no host to name yet
         if let name = viewModel.players[id]?.displayName { return name }
         return id == viewModel.currentUserId ? "You" : "Player"
     }
 
-    private func avatarURL(for id: UUID) -> String? { viewModel.players[id]?.avatarURL }
+    private func avatarURL(for id: UUID?) -> String? { id.flatMap { viewModel.players[$0]?.avatarURL } }
 
     private func canRateHost(_ match: Match) -> Bool {
         match.isConfirmed(by: viewModel.currentUserId) && !match.isHosted(by: viewModel.currentUserId)
@@ -535,6 +1007,21 @@ struct MatchDetailView: View {
                     .buttonStyle(.bordered)
                 }
             }
+
+            // Close the loop while the dopamine's high: one tap into next week's game.
+            if let next = viewModel.rebookSuggestion(for: match), let start = next.slot?.startTime {
+                Divider()
+                NavigationLink {
+                    MatchDetailView(matchId: next.id, viewModel: viewModel)
+                } label: {
+                    Label("Same time next week? · \(start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))",
+                          systemImage: "arrow.clockwise")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Brand.primary)
+            }
         }
         .card()
     }
@@ -544,6 +1031,27 @@ struct MatchDetailView: View {
     private func coordinate(for facility: Facility) -> CLLocationCoordinate2D? {
         guard let lat = facility.latitude, let lon = facility.longitude else { return nil }
         return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+
+    private func parkingCoordinate(for facility: Facility) -> CLLocationCoordinate2D? {
+        guard let lat = facility.parkingLatitude, let lon = facility.parkingLongitude else { return nil }
+        return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+
+    /// A region centered on the field, widened to fit the parking pin when present.
+    private func mapRegion(field: CLLocationCoordinate2D,
+                           parking: CLLocationCoordinate2D?) -> MKCoordinateRegion {
+        guard let parking else {
+            return MKCoordinateRegion(center: field,
+                                      span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01))
+        }
+        let center = CLLocationCoordinate2D(latitude: (field.latitude + parking.latitude) / 2,
+                                            longitude: (field.longitude + parking.longitude) / 2)
+        let span = MKCoordinateSpan(
+            latitudeDelta: max(abs(field.latitude - parking.latitude) * 2.4, 0.006),
+            longitudeDelta: max(abs(field.longitude - parking.longitude) * 2.4, 0.006)
+        )
+        return MKCoordinateRegion(center: center, span: span)
     }
 
     private func openInAppleMaps(_ facility: Facility, coordinate: CLLocationCoordinate2D) {
@@ -581,15 +1089,6 @@ struct MatchDetailView: View {
         return date.formatted(.dateTime.weekday(.wide))
     }
 
-    private func skillLabel(_ raw: String) -> String {
-        switch raw {
-        case "beginner": "Beginner"
-        case "intermediate": "Intermediate"
-        case "advanced": "Advanced"
-        default: "All levels"
-        }
-    }
-
     private func genderLabel(_ raw: String) -> String {
         switch raw {
         case "mens": "Men's"
@@ -615,19 +1114,95 @@ private struct Chip: View {
     }
 }
 
+/// The "lock it in" tracker: one segment per player needed, filling up as people
+/// join. The leading live segment carries a soft shine while the game is still
+/// short of its minimum, then the whole bar turns pitch-green once it's on.
+private struct SegmentedTracker: View {
+    let total: Int
+    let filled: Int
+    let met: Bool
+    @State private var shine = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<max(total, 1), id: \.self) { index in
+                segment(isFilled: index < filled, isLeadingLive: index == filled - 1)
+            }
+        }
+        .animation(.snappy, value: filled)
+        .onAppear { shine = true }
+    }
+
+    @ViewBuilder
+    private func segment(isFilled: Bool, isLeadingLive: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        shape
+            .fill(fill(isFilled: isFilled))
+            .frame(height: 9)
+            .overlay {
+                if isFilled && isLeadingLive && !met {
+                    GeometryReader { geo in
+                        LinearGradient(colors: [.clear, .white.opacity(0.65), .clear],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 44)
+                            .offset(x: shine ? geo.size.width : -44)
+                            .animation(.linear(duration: 1.8).repeatForever(autoreverses: false), value: shine)
+                    }
+                    .clipShape(shape)
+                }
+            }
+    }
+
+    private func fill(isFilled: Bool) -> AnyShapeStyle {
+        guard isFilled else { return AnyShapeStyle(Color(.tertiarySystemFill)) }
+        if met { return AnyShapeStyle(Brand.primary) }
+        return AnyShapeStyle(
+            LinearGradient(colors: [Color(red: 1.0, green: 0.624, blue: 0.263),
+                                    Color(red: 0.961, green: 0.651, blue: 0.137)],
+                           startPoint: .leading, endPoint: .trailing)
+        )
+    }
+}
+
 private struct InfoCard: View {
     let title: String
     let value: String
     let subtitle: String
+    var subtitleColor: Color = .secondary
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title.uppercased()).font(.caption2).foregroundStyle(.secondary)
-            Text(value).font(.headline)
-            Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            Text(title.uppercased())
+                .font(.caption2.weight(.bold)).tracking(0.5)
+                .foregroundStyle(.tertiary)
+            Text(value).font(.title3.bold())
+            Text(subtitle).font(.caption.weight(.semibold)).foregroundStyle(subtitleColor)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Brand.card)
+                .softCardShadow()
+        )
+    }
+}
+
+/// One row of the "what to bring" checklist.
+private struct BringRow: View {
+    let item: WhatToBring.Item
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: item.systemImage)
+                .font(.headline)
+                .foregroundStyle(Brand.primary)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.title).font(.subheadline.weight(.medium))
+                Text(item.subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
     }
 }

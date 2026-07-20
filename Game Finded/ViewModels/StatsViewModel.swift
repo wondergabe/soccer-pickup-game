@@ -20,8 +20,11 @@ final class StatsViewModel {
 
     private(set) var state: LoadState = .loading
     private(set) var stats: [GameStat] = []
+    /// Server-maintained tenure count, used for the games-played badge milestones.
+    private(set) var gamesPlayed = 0
 
     private let service = StatsService()
+    private let profileService = ProfileService()
 
     // MARK: - Aggregates
 
@@ -40,6 +43,9 @@ final class StatsViewModel {
     var weekGoals: Int { weekStats.reduce(0) { $0 + $1.goals } }
     var weekAssists: Int { weekStats.reduce(0) { $0 + $1.assists } }
     var weekGames: Int { weekStats.count }
+    var weekWins: Int { weekStats.filter { $0.result == "win" }.count }
+    var weekDraws: Int { weekStats.filter { $0.result == "draw" }.count }
+    var weekLosses: Int { weekStats.filter { $0.result == "loss" }.count }
     var wins: Int { stats.filter { $0.result == "win" }.count }
     var draws: Int { stats.filter { $0.result == "draw" }.count }
     var losses: Int { stats.filter { $0.result == "loss" }.count }
@@ -56,9 +62,18 @@ final class StatsViewModel {
         return Double(ratedGames.reduce(0, +)) / Double(ratedGames.count)
     }
 
+    // MARK: - Streak & badges (private to the player)
+
+    /// Consecutive weeks with ≥1 game — the streak flame.
+    var streak: Int { PlayerStreaks.weeklyStreak(stats: stats) }
+    /// Earned "show up" badges, showing-up-first with fun extras last.
+    var badges: [PlayerStreaks.Badge] { PlayerStreaks.badges(stats: stats, gamesPlayed: gamesPlayed) }
+
     func load() async {
         do {
             stats = try await service.fetchMyStats()
+            // Tenure count powers the games-played badges; fall back to the log count.
+            gamesPlayed = (try? await profileService.fetchMyProfile())?.gamesPlayed ?? stats.count
             state = .loaded
         } catch {
             state = .error(error.localizedDescription)

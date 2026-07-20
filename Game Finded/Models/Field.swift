@@ -14,12 +14,14 @@ struct Field: Codable, Identifiable, Hashable {
     var size: String            // '5v5' | '6v6' | '7v7' | '8v8'
     var surface: String?
     var defaultPrice: Double
+    var isActive: Bool          // false takes the field offline without deleting it
 
     enum CodingKeys: String, CodingKey {
         case id
         case facilityId = "facility_id"
         case name, size, surface
         case defaultPrice = "default_price"
+        case isActive = "is_active"
     }
 }
 

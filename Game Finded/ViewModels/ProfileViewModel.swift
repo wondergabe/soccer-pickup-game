@@ -2,10 +2,12 @@
 //  ProfileViewModel.swift
 //  Game Finded
 //
-//  Presentation state for the Profile tab: the user's profile, whether they
-//  manage a facility, and their host-application status. All I/O is delegated to
-//  injected service protocols so the view does no networking and this type is
-//  testable against mocks.
+//  Presentation state for the Profile tab: the user's profile and their
+//  host-application status. All I/O is delegated to injected service protocols so
+//  the view does no networking and this type is testable against mocks.
+//
+//  Facility management and admin tools now live in the getkickr.com backend portal;
+//  the app reads facility/slot/match data but no longer surfaces those write flows.
 //
 
 import Foundation
@@ -23,22 +25,17 @@ final class ProfileViewModel {
 
     private(set) var state: LoadState = .loading
     private(set) var profile: Profile?
-    private(set) var managesFacility = false
     private(set) var hostApplication: HostApplication?
 
     private let profileService: ProfileServicing
-    private let facilityService: FacilityServicing
 
-    init(profileService: ProfileServicing = ProfileService(),
-         facilityService: FacilityServicing = FacilityService()) {
+    init(profileService: ProfileServicing = ProfileService()) {
         self.profileService = profileService
-        self.facilityService = facilityService
     }
 
     // MARK: - Derived state
 
     var isHost: Bool { profile?.isHost == true }
-    var isAdmin: Bool { profile?.isAdmin == true }
     var hasPendingApplication: Bool { hostApplication?.status == "pending" }
     /// A non-host with no pending application may apply (or re-apply if rejected).
     var canApplyToHost: Bool { profile != nil && !isHost && !hasPendingApplication }
@@ -62,8 +59,7 @@ final class ProfileViewModel {
         do {
             let loaded = try await profileService.fetchMyProfile()
             profile = loaded
-            // Secondary reads are best-effort — they must not fail the whole screen.
-            managesFacility = !(((try? await facilityService.fetchManagedFacilities()) ?? []).isEmpty)
+            // Secondary read is best-effort — it must not fail the whole screen.
             hostApplication = loaded.isHost ? nil : (try? await profileService.fetchMyHostApplication())
             state = .loaded
         } catch {

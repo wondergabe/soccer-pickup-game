@@ -59,11 +59,15 @@ struct MatchService: MatchServicing {
             .execute()
     }
 
-    /// Host-only: cancel a game (frees the slot to be hosted again).
+    /// Host-only: cancel a game. Routes through the `cancel-match` Edge function so
+    /// every confirmed payer is refunded 100% via Stripe BEFORE the match is
+    /// cancelled and the slot freed (SQL can't call Stripe, so cancellation can't be
+    /// a bare RPC anymore).
     func cancelMatch(matchId: UUID) async throws {
-        try await client
-            .rpc("cancel_match", params: CancelParams(p_match_id: matchId))
-            .execute()
+        try await client.functions.invoke(
+            "cancel-match",
+            options: FunctionInvokeOptions(body: CancelRequest(match_id: matchId.uuidString))
+        )
     }
 
     /// Host-only: update a game's settings.
@@ -133,8 +137,8 @@ struct MatchService: MatchServicing {
         let note: String?
     }
 
-    private struct CancelParams: Encodable {
-        let p_match_id: UUID
+    private struct CancelRequest: Encodable {
+        let match_id: String
     }
 
     private struct MatchUpdate: Encodable {

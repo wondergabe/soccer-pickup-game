@@ -14,7 +14,7 @@ struct HostGameForm: View {
     /// Called with the chosen settings; the caller performs the async host + dismiss.
     let onHost: (_ skill: String, _ gender: String, _ cap: Int, _ minPlayers: Int, _ description: String?) async -> Void
 
-    @State private var skill = "all"
+    @State private var vibe: Vibe = .allLevels
     @State private var gender = "coed"
     @State private var cap = 12
     @State private var minPlayers = 8
@@ -30,11 +30,8 @@ struct HostGameForm: View {
             }
 
             Section("Match settings") {
-                Picker("Skill level", selection: $skill) {
-                    Text("All levels").tag("all")
-                    Text("Beginner").tag("beginner")
-                    Text("Intermediate").tag("intermediate")
-                    Text("Advanced").tag("advanced")
+                Picker("Vibe", selection: $vibe) {
+                    ForEach(Vibe.allCases) { Text($0.title).tag($0) }
                 }
                 Picker("Gender mix", selection: $gender) {
                     Text("Coed").tag("coed")
@@ -59,7 +56,7 @@ struct HostGameForm: View {
         }
         .navigationTitle("Host Game")
         .navigationBarTitleDisplayMode(.inline)
-        .sensoryFeedback(.selection, trigger: skill)
+        .sensoryFeedback(.selection, trigger: vibe)
         .sensoryFeedback(.selection, trigger: gender)
         .sensoryFeedback(.selection, trigger: cap)
         .sensoryFeedback(.selection, trigger: minPlayers)
@@ -69,7 +66,7 @@ struct HostGameForm: View {
                     Task {
                         isSubmitting = true
                         let trimmed = details.trimmingCharacters(in: .whitespacesAndNewlines)
-                        await onHost(skill, gender, cap, minPlayers, trimmed.isEmpty ? nil : trimmed)
+                        await onHost(vibe.storedSkillLevel, gender, cap, minPlayers, trimmed.isEmpty ? nil : trimmed)
                         isSubmitting = false
                     }
                 }

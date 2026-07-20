@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import CoreLocation
 @testable import Game_Finded
 
 enum TestError: Error { case notStubbed }
@@ -21,24 +22,104 @@ enum Fixtures {
         isHost: Bool = false,
         hostRating: Double? = nil,
         hostRatingCount: Int = 0,
-        isAdmin: Bool? = false
+        isAdmin: Bool? = false,
+        bio: String? = nil,
+        gamesPlayed: Int? = nil,
+        hostedGamesCount: Int? = nil,
+        onboardingCompleted: Bool? = false,
+        prefs: PlayerPrefs? = nil
     ) -> Profile {
         Profile(id: id, displayName: displayName, preferredPosition: preferredPosition,
                 avatarURL: nil, skillLevel: nil, isHost: isHost,
-                hostRating: hostRating, hostRatingCount: hostRatingCount, isAdmin: isAdmin)
+                hostRating: hostRating, hostRatingCount: hostRatingCount, isAdmin: isAdmin,
+                bio: bio, gamesPlayed: gamesPlayed, hostedGamesCount: hostedGamesCount,
+                onboardingCompleted: onboardingCompleted, prefs: prefs)
+    }
+
+    /// Saved matchmaking preferences with a few defaults filled in.
+    static func playerPrefs(
+        preferredDays: [Int] = [1, 3, 5],
+        preferredTimesOfDay: [String] = ["evening"],
+        defaultPosition: String? = "cm",
+        defaultNote: String? = "First-timer, might be 5 min late"
+    ) -> PlayerPrefs {
+        PlayerPrefs(preferredDays: preferredDays, preferredTimesOfDay: preferredTimesOfDay,
+                    defaultPosition: defaultPosition, defaultNote: defaultNote)
+    }
+
+    /// A roster player with the light social-proof signals (skill + tenure).
+    static func player(
+        id: UUID = UUID(),
+        name: String? = "Sam",
+        skill: String? = nil,
+        gamesPlayed: Int? = nil
+    ) -> PlayerProfile {
+        PlayerProfile(id: id, displayName: name, avatarURL: nil,
+                      skillLevel: skill, gamesPlayed: gamesPlayed)
+    }
+
+    static func paymentRecord(amountCents: Int = 1500, status: String = "succeeded",
+                              refundedCents: Int? = nil, refundStatus: String? = nil,
+                              facility: String = "Castle Rock Indoor",
+                              start: Date = Date()) -> PaymentRecord {
+        PaymentRecord(
+            id: UUID(), amountCents: amountCents, currency: "usd", status: status,
+            refundedCents: refundedCents, refundStatus: refundStatus, createdAt: start,
+            match: PaymentRecord.MatchRef(
+                slot: PaymentRecord.SlotRef(startTime: start, facility: PaymentRecord.FacilityRef(name: facility))
+            )
+        )
+    }
+
+    /// A logged stat line with an embedded match (slot start + facility + the
+    /// player's own roster entry) so streak/badge logic can read everything it needs.
+    static func gameStat(playerId: UUID = UUID(), start: Date = Date(),
+                         goals: Int = 0, assists: Int = 0, result: String? = nil,
+                         cleanSheet: Bool = false, position: String = "cm",
+                         facilityId: UUID = UUID()) -> GameStat {
+        let facility = Facility(id: facilityId, name: "Facility", address: nil, city: nil,
+                                latitude: nil, longitude: nil, contactPhone: nil, photoURL: nil,
+                                status: .active, entrancePhotoURL: nil, gateCode: nil,
+                                parkingLatitude: nil, parkingLongitude: nil, parkingNote: nil)
+        let slot = Slot(id: UUID(), facilityId: facilityId, startTime: start,
+                        endTime: start.addingTimeInterval(5400), fieldSize: "6v6",
+                        basePrice: 0, status: "open", facility: facility)
+        let entry = RosterEntry(playerId: playerId, status: "confirmed", createdAt: start,
+                                position: position, note: nil, paymentDeadline: nil)
+        let match = Match(id: UUID(), slotId: slot.id, hostId: UUID(), skillLevel: "all",
+                          genderMix: "coed", playerCap: 12, minPlayers: 0, description: nil,
+                          status: "open", slot: slot, reservations: [entry])
+        return GameStat(id: UUID(), matchId: match.id, playerId: playerId, goals: goals,
+                        assists: assists, result: result, selfRating: nil,
+                        cleanSheet: cleanSheet, match: match)
+    }
+
+    /// A roster entry for the given player. `status` may be confirmed / waitlist /
+    /// pending_payment; `paymentDeadline` matters only for the last.
+    static func reservation(playerId: UUID, status: String = "confirmed",
+                            createdAt: Date = Date(), paymentDeadline: Date? = nil) -> RosterEntry {
+        RosterEntry(playerId: playerId, status: status, createdAt: createdAt,
+                    position: "cm", note: nil, paymentDeadline: paymentDeadline)
     }
 
     static func application(status: String) -> HostApplication {
         HostApplication(id: UUID(), userId: UUID(), message: "Let me host", status: status, createdAt: Date())
     }
 
-    static func facility(name: String = "Castle Rock Indoor") -> Facility {
+    static func facility(name: String = "Castle Rock Indoor",
+                         latitude: Double? = nil,
+                         longitude: Double? = nil,
+                         status: FacilityStatus = .active) -> Facility {
         Facility(id: UUID(), name: name, address: nil, city: "Castle Rock",
-                 latitude: nil, longitude: nil, contactPhone: nil, photoURL: nil)
+                 latitude: latitude, longitude: longitude, contactPhone: nil, photoURL: nil,
+                 status: status,
+                 entrancePhotoURL: nil, gateCode: nil,
+                 parkingLatitude: nil, parkingLongitude: nil, parkingNote: nil)
     }
 
-    static func field(facilityId: UUID = UUID()) -> Field {
-        Field(id: UUID(), facilityId: facilityId, name: "Pod 1", size: "6v6", surface: nil, defaultPrice: 180)
+    static func field(facilityId: UUID = UUID(), isActive: Bool = true) -> Field {
+        Field(id: UUID(), facilityId: facilityId, name: "Pod 1", size: "6v6",
+              surface: nil, defaultPrice: 180, isActive: isActive)
     }
 
     static func rule(fieldId: UUID = UUID(), active: Bool = true) -> AvailabilityRule {
@@ -55,16 +136,39 @@ enum Fixtures {
         FieldBlackout(id: UUID(), fieldId: fieldId, startsAt: Date(), endsAt: Date().addingTimeInterval(3600), reason: "Holiday")
     }
 
-    static func match(id: UUID = UUID(), startInHours: Double = 24, confirmedUser: UUID? = nil) -> Match {
+    static func match(id: UUID = UUID(), startInHours: Double = 24, confirmedUser: UUID? = nil,
+                      confirmedCount: Int = 0,
+                      pendingUser: UUID? = nil, waitlistUser: UUID? = nil,
+                      joinedAt: Date? = nil, paymentDeadline: Date? = nil,
+                      latitude: Double? = nil, longitude: Double? = nil,
+                      basePrice: Double = 0, skillLevel: String = "all",
+                      facilityId: UUID = UUID(), fieldSize: String = "6v6",
+                      status: String = "open") -> Match {
         let start = Date().addingTimeInterval(startInHours * 3600)
-        let slot = Slot(id: UUID(), facilityId: UUID(), startTime: start, endTime: start.addingTimeInterval(5400),
-                        fieldSize: "6v6", basePrice: 180, status: "open", facility: facility())
+        let slot = Slot(id: UUID(), facilityId: facilityId, startTime: start, endTime: start.addingTimeInterval(5400),
+                        fieldSize: fieldSize, basePrice: basePrice, status: "open",
+                        facility: facility(latitude: latitude, longitude: longitude))
         var roster: [RosterEntry] = []
-        if let user = confirmedUser {
-            roster = [RosterEntry(playerId: user, status: "confirmed", createdAt: Date(), position: "cm", note: nil)]
+        for _ in 0..<confirmedCount {
+            roster.append(RosterEntry(playerId: UUID(), status: "confirmed",
+                                      createdAt: Date(), position: "cm", note: nil, paymentDeadline: nil))
         }
-        return Match(id: id, slotId: slot.id, hostId: UUID(), skillLevel: "all", genderMix: "coed",
-                     playerCap: 12, minPlayers: 0, description: nil, status: "open", slot: slot, reservations: roster)
+        if let user = confirmedUser {
+            roster.append(RosterEntry(playerId: user, status: "confirmed",
+                                      createdAt: joinedAt ?? Date(), position: "cm", note: nil, paymentDeadline: nil))
+        }
+        if let user = pendingUser {
+            roster.append(RosterEntry(playerId: user, status: "pending_payment",
+                                      createdAt: joinedAt ?? Date(), position: "cm", note: nil,
+                                      paymentDeadline: paymentDeadline))
+        }
+        if let user = waitlistUser {
+            roster.append(RosterEntry(playerId: user, status: "waitlist",
+                                      createdAt: joinedAt ?? Date(), position: "cm", note: nil,
+                                      paymentDeadline: nil))
+        }
+        return Match(id: id, slotId: slot.id, hostId: UUID(), skillLevel: skillLevel, genderMix: "coed",
+                     playerCap: 12, minPlayers: 0, description: nil, status: status, slot: slot, reservations: roster)
     }
 }
 
@@ -99,6 +203,80 @@ final class MockMatchService: MatchServicing {
     }
 }
 
+// MARK: - MockPaymentService
+
+@MainActor
+final class MockPaymentService: PaymentServicing {
+    /// Set to a `PaymentError` (e.g. `.cancelled` / `.failed`) to simulate a failure.
+    var payError: Error?
+    /// Server-computed refund preview to hand back.
+    var previewRefundResult: (amount: Decimal, tier: RefundTier) = (amount: 0, tier: .none)
+    var previewRefundError: Error?
+    /// Refund amount returned by an executed leave.
+    var leaveRefund: Decimal = 0
+    var leaveError: Error?
+    /// Set to simulate a claim-payment failure (e.g. `.cancelled`).
+    var claimError: Error?
+    /// Remote kill-switch value to hand back.
+    var paymentsEnabledResult = true
+    /// Payment history to return.
+    var historyResult: Result<[PaymentRecord], Error> = .success([])
+
+    private(set) var payAndJoinCallCount = 0
+    private(set) var lastArgs: (matchId: UUID, position: String, note: String?)?
+    private(set) var previewRefundCallCount = 0
+    private(set) var leavePaidMatchCallCount = 0
+    private(set) var payForClaimCallCount = 0
+    private(set) var lastPreviewMatchId: UUID?
+    private(set) var lastLeaveMatchId: UUID?
+    private(set) var lastClaimMatchId: UUID?
+    /// Ordered log of calls, so tests can assert e.g. preview precedes leave.
+    private(set) var callLog: [String] = []
+
+    func payAndJoin(matchId: UUID, position: String, note: String?) async throws {
+        if let payError { throw payError }
+        payAndJoinCallCount += 1
+        lastArgs = (matchId, position, note)
+        callLog.append("join")
+    }
+
+    func previewRefund(matchId: UUID) async throws -> (amount: Decimal, tier: RefundTier) {
+        if let previewRefundError { throw previewRefundError }
+        previewRefundCallCount += 1
+        lastPreviewMatchId = matchId
+        callLog.append("preview")
+        return previewRefundResult
+    }
+
+    func leavePaidMatch(matchId: UUID) async throws -> Decimal {
+        if let leaveError { throw leaveError }
+        leavePaidMatchCallCount += 1
+        lastLeaveMatchId = matchId
+        callLog.append("leave")
+        return leaveRefund
+    }
+
+    func payForClaim(matchId: UUID) async throws {
+        if let claimError { throw claimError }
+        payForClaimCallCount += 1
+        lastClaimMatchId = matchId
+        callLog.append("claim")
+    }
+
+    private(set) var paymentsEnabledCallCount = 0
+    private(set) var fetchHistoryCallCount = 0
+
+    func paymentsEnabled() async -> Bool {
+        paymentsEnabledCallCount += 1
+        return paymentsEnabledResult
+    }
+
+    func fetchPaymentHistory() async throws -> [PaymentRecord] {
+        fetchHistoryCallCount += 1
+        return try historyResult.get()
+    }
+}
+
 // MARK: - MockSlotService
 
 @MainActor
@@ -130,12 +308,12 @@ final class MockSession: SessionProviding {
 
 @MainActor
 final class MockNotificationService: NotificationScheduling {
-    private(set) var scheduled: [(id: String, date: Date)] = []
+    private(set) var scheduled: [(id: String, date: Date, matchId: UUID)] = []
     private(set) var cancelledIds: [String] = []
 
     func requestAuthorization() async -> Bool { true }
-    func scheduleGameReminder(id: String, title: String, body: String, at date: Date) async {
-        scheduled.append((id, date))
+    func scheduleGameReminder(id: String, title: String, body: String, at date: Date, matchId: UUID) async {
+        scheduled.append((id, date, matchId))
     }
     func cancelGameReminder(id: String) { cancelledIds.append(id) }
 }
@@ -152,16 +330,43 @@ final class MockCalendarService: CalendarWriting {
     }
 }
 
+// MARK: - MockLocationService
+
+@MainActor
+final class MockLocationService: LocationProviding {
+    /// The fix to hand back; nil simulates denied/unavailable.
+    var coordinate: CLLocationCoordinate2D?
+    private(set) var requestCount = 0
+
+    init(coordinate: CLLocationCoordinate2D? = nil) {
+        self.coordinate = coordinate
+    }
+
+    func requestCurrentLocation() async -> CLLocationCoordinate2D? {
+        requestCount += 1
+        return coordinate
+    }
+}
+
 // MARK: - MockProfileService
 
 @MainActor
 final class MockProfileService: ProfileServicing {
     var myProfileResult: Result<Profile, Error> = .failure(TestError.notStubbed)
     var hostApplicationResult: Result<HostApplication?, Error> = .success(nil)
+    var favoritesResult: Result<Set<UUID>, Error> = .success([])
+    /// When set, the prefs/onboarding/favorite mutations throw it (error-path tests).
+    var mutationError: Error?
 
     private(set) var fetchMyProfileCallCount = 0
     private(set) var fetchMyHostApplicationCallCount = 0
     private(set) var applyToHostMessages: [String] = []
+    private(set) var updatedProfiles: [(displayName: String, preferredPosition: String?)] = []
+    private(set) var updatedPrefs: [PlayerPrefs] = []
+    private(set) var setOnboardingCompletedCallCount = 0
+    private(set) var favoriteFacilityIdsCallCount = 0
+    private(set) var addedFavorites: [UUID] = []
+    private(set) var removedFavorites: [UUID] = []
 
     func fetchMyProfile() async throws -> Profile {
         fetchMyProfileCallCount += 1
@@ -173,9 +378,34 @@ final class MockProfileService: ProfileServicing {
     }
     func applyToHost(message: String) async throws { applyToHostMessages.append(message) }
 
+    func updatePrefs(_ prefs: PlayerPrefs) async throws {
+        if let mutationError { throw mutationError }
+        updatedPrefs.append(prefs)
+    }
+    func setOnboardingCompleted() async throws {
+        if let mutationError { throw mutationError }
+        setOnboardingCompletedCallCount += 1
+    }
+    func favoriteFacilityIds() async throws -> Set<UUID> {
+        favoriteFacilityIdsCallCount += 1
+        return try favoritesResult.get()
+    }
+    func addFavorite(facilityId: UUID) async throws {
+        if let mutationError { throw mutationError }
+        addedFavorites.append(facilityId)
+    }
+    func removeFavorite(facilityId: UUID) async throws {
+        if let mutationError { throw mutationError }
+        removedFavorites.append(facilityId)
+    }
+
+    func updateProfile(displayName: String, preferredPosition: String?) async throws {
+        if let mutationError { throw mutationError }
+        updatedProfiles.append((displayName, preferredPosition))
+    }
+
     // Unused-by-these-tests stubs
     func fetchIsHost() async throws -> Bool { (try? myProfileResult.get().isHost) ?? false }
-    func updateProfile(displayName: String, preferredPosition: String?) async throws {}
     func uploadAvatar(_ data: Data) async throws -> String { "" }
     func fetchPlayers(ids: [UUID]) async throws -> [UUID: PlayerProfile] { [:] }
     func fetchProfile(id: UUID) async throws -> Profile { try myProfileResult.get() }
@@ -183,56 +413,5 @@ final class MockProfileService: ProfileServicing {
     func fetchRatedMatchIds() async throws -> Set<UUID> { [] }
 }
 
-// MARK: - MockFacilityService
-
-@MainActor
-final class MockFacilityService: FacilityServicing {
-    var managedResult: Result<[Facility], Error> = .success([])
-    var fieldsResult: Result<[Field], Error> = .success([])
-    var rulesResult: Result<[AvailabilityRule], Error> = .success([])
-    var blackoutsResult: Result<[FieldBlackout], Error> = .success([])
-    var fieldSlotsResult: Result<[Slot], Error> = .success([])
-    var upcomingResult: Result<[Slot], Error> = .success([])
-    var generateResult: Result<Int, Error> = .success(0)
-    /// When set, every mutating call throws it (for error-path tests).
-    var mutationError: Error?
-
-    private(set) var fetchManagedCallCount = 0
-    private(set) var createFieldCallCount = 0
-    private(set) var generateCallCount = 0
-    private(set) var createRuleCallCount = 0
-    private(set) var updateRuleCallCount = 0
-    private(set) var deleteRuleCallCount = 0
-    private(set) var createBlackoutCallCount = 0
-    private(set) var deleteBlackoutCallCount = 0
-    private(set) var createSlotCallCount = 0
-
-    func fetchManagedFacilities() async throws -> [Facility] {
-        fetchManagedCallCount += 1
-        return try managedResult.get()
-    }
-    func fetchFields(facilityId: UUID) async throws -> [Field] { try fieldsResult.get() }
-    func createField(facilityId: UUID, name: String, size: String, surface: String?, defaultPrice: Double) async throws {
-        if let mutationError { throw mutationError }; createFieldCallCount += 1
-    }
-    func deleteField(id: UUID) async throws { if let mutationError { throw mutationError } }
-    func fetchRules(fieldId: UUID) async throws -> [AvailabilityRule] { try rulesResult.get() }
-    func createRule(fieldId: UUID, weekday: Int, startMinute: Int, endMinute: Int, slotMinutes: Int, price: Double?) async throws {
-        if let mutationError { throw mutationError }; createRuleCallCount += 1
-    }
-    func updateRule(id: UUID, weekday: Int, startMinute: Int, endMinute: Int, slotMinutes: Int, price: Double?, active: Bool) async throws {
-        if let mutationError { throw mutationError }; updateRuleCallCount += 1
-    }
-    func deleteRule(id: UUID) async throws { if let mutationError { throw mutationError }; deleteRuleCallCount += 1 }
-    func fetchBlackouts(fieldId: UUID) async throws -> [FieldBlackout] { try blackoutsResult.get() }
-    func createBlackout(fieldId: UUID, start: Date, end: Date, reason: String?) async throws {
-        if let mutationError { throw mutationError }; createBlackoutCallCount += 1
-    }
-    func deleteBlackout(id: UUID) async throws { if let mutationError { throw mutationError }; deleteBlackoutCallCount += 1 }
-    func createSlot(facilityId: UUID, fieldId: UUID, size: String, price: Double, start: Date, end: Date) async throws {
-        if let mutationError { throw mutationError }; createSlotCallCount += 1
-    }
-    func generateSlots(daysAhead: Int) async throws -> Int { generateCallCount += 1; return try generateResult.get() }
-    func fetchUpcomingSlots(facilityId: UUID) async throws -> [Slot] { try upcomingResult.get() }
-    func fetchFieldSlots(fieldId: UUID) async throws -> [Slot] { try fieldSlotsResult.get() }
-}
+// Facility management + admin mocks were removed: those write flows now live in the
+// getkickr.com backend portal. The app only reads facility/slot/match data.

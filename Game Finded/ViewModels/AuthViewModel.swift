@@ -34,6 +34,14 @@ final class AuthViewModel {
     var infoMessage: String?
     /// True while an auth network call is in flight (drives spinners / disabling).
     var isProcessing = false
+    /// Set for the brand-new account created in this session (a sign-up that landed
+    /// a session), so the app shows the first-run player guide once — right after
+    /// account creation — and never to a returning player who just signs in.
+    private(set) var justSignedUp = false
+    /// The display name Apple returned for a brand-new account (Apple only sends it
+    /// on the very first authorization). Onboarding consumes it once to prefill the
+    /// name field; nil for email sign-ups and returning players.
+    private(set) var pendingAppleName: String?
 
     // MARK: - Private
 
@@ -92,10 +100,19 @@ final class AuthViewModel {
             // to check their inbox instead of appearing to do nothing.
             if response.session == nil {
                 infoMessage = "Account created! Check your email to confirm your address, then sign in."
+            } else {
+                // Brand-new account with an active session → show the player guide once.
+                justSignedUp = true
             }
         } catch {
             errorMessage = Self.friendlyMessage(for: error)
         }
+    }
+
+    /// Called once the first-run guide has been shown, so it never repeats.
+    func acknowledgeOnboarding() {
+        justSignedUp = false
+        pendingAppleName = nil
     }
 
     func signIn(email: String, password: String) async {
@@ -143,10 +160,24 @@ final class AuthViewModel {
                 errorMessage = "Sign in with Apple failed. Please try again."
                 return
             }
-            await run {
-                try await self.client.auth.signInWithIdToken(
+            // Apple only sends the name on the very first authorization — grab it now.
+            let appleName = Self.appleDisplayName(from: credential.fullName)
+            isProcessing = true
+            infoMessage = nil
+            defer { isProcessing = false }
+            do {
+                let session = try await client.auth.signInWithIdToken(
                     credentials: .init(provider: .apple, idToken: idToken, nonce: nonce)
                 )
+                // A brand-new Apple account gets the first-run guide (with the name
+                // prefilled); a returning player drops straight into the feed.
+                if Self.isNewAccount(createdAt: session.user.createdAt,
+                                     lastSignInAt: session.user.lastSignInAt) {
+                    justSignedUp = true
+                    pendingAppleName = appleName
+                }
+            } catch {
+                errorMessage = Self.friendlyMessage(for: error)
             }
         }
     }
@@ -173,7 +204,7 @@ final class AuthViewModel {
         errorMessage = nil
         infoMessage = nil
         let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.contains("@"), trimmed.contains(".") else {
+        guard Self.isValidEmail(trimmed) else {
             errorMessage = "Please enter a valid email address."
             return false
         }
@@ -182,6 +213,16 @@ final class AuthViewModel {
             return false
         }
         return true
+    }
+
+    /// Format-validates an email with a pragmatic RFC-5322-style pattern: a local
+    /// part, a single `@`, a domain, and a dotted TLD of at least two letters.
+    /// This rejects typos (missing `@`, no domain, trailing dot, spaces) without a
+    /// network round-trip — true deliverability is confirmed by Supabase's email
+    /// confirmation step. Left non-private so it can be unit-tested directly.
+    static func isValidEmail(_ email: String) -> Bool {
+        let pattern = #"^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$"#
+        return email.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     /// Turns raw SDK errors into something a player can actually read.
@@ -201,6 +242,27 @@ final class AuthViewModel {
             return "That email is already registered. Try signing in instead."
         }
         return message.isEmpty ? "Something went wrong. Please try again." : message
+    }
+
+    // MARK: - Sign in with Apple helpers (pure, unit-tested)
+
+    /// Formats Apple's `PersonNameComponents` into a single display name. Returns
+    /// nil when Apple gives us nothing usable (empty components or all-whitespace),
+    /// so callers can fall back to asking the player for their name in onboarding.
+    static func appleDisplayName(from components: PersonNameComponents?) -> String? {
+        guard let components else { return nil }
+        let formatted = PersonNameComponentsFormatter().string(from: components)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return formatted.isEmpty ? nil : formatted
+    }
+
+    /// Whether a freshly returned session belongs to a brand-new account. Supabase
+    /// Swift exposes no explicit "new user" flag, so we use the standard signal:
+    /// on a first sign-in the account was created moments ago, so `lastSignInAt`
+    /// is missing or effectively equal to `createdAt`.
+    static func isNewAccount(createdAt: Date, lastSignInAt: Date?) -> Bool {
+        guard let lastSignInAt else { return true }
+        return lastSignInAt.timeIntervalSince(createdAt) < 5
     }
 
     // MARK: - Nonce (Sign in with Apple replay protection)

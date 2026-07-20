@@ -10,12 +10,13 @@ import SwiftUI
 import Supabase
 
 struct MainTabView: View {
+    @Environment(AuthViewModel.self) private var auth
+    @Environment(DeepLinkRouter.self) private var router
     // One shared games view-model across tabs, so Games and My Games stay in
     // sync (same data, same Realtime subscription, same detail screen).
     @State private var gamesViewModel = GamesViewModel()
     @State private var selection = 0
-    @State private var setupProfile: Profile?
-    private let profileService = ProfileService()
+    @State private var showOnboarding = false
 
     var body: some View {
         TabView(selection: $selection) {
@@ -23,16 +24,20 @@ struct MainTabView: View {
                 .tag(0)
                 .tabItem { Label("Games", systemImage: "sportscourt") }
 
-            MyGamesView(viewModel: gamesViewModel)
+            DiscoveryView(viewModel: gamesViewModel)
                 .tag(1)
+                .tabItem { Label("Nearby", systemImage: "map.fill") }
+
+            MyGamesView(viewModel: gamesViewModel)
+                .tag(2)
                 .tabItem { Label("My Games", systemImage: "calendar") }
 
             StatsView()
-                .tag(2)
+                .tag(3)
                 .tabItem { Label("Stats", systemImage: "chart.bar.fill") }
 
             ProfileView()
-                .tag(3)
+                .tag(4)
                 .tabItem { Label("Profile", systemImage: "person.crop.circle") }
         }
         .tint(Brand.primary)
@@ -40,23 +45,43 @@ struct MainTabView: View {
         .task {
             await gamesViewModel.load()
             gamesViewModel.startRealtime()
+            await gamesViewModel.requestLocation()
         }
-        .task { await maybePromptSetup() }
-        // Driven by the item so the sheet always has its content (no blank sheet).
-        .sheet(item: $setupProfile) { profile in
-            ProfileEditView(profile: profile, welcome: true) { _ in }
+        // First-run guide: only for a brand-new account created this session (never
+        // for a returning player who just signed in).
+        .task { if auth.justSignedUp { showOnboarding = true } }
+        .onChange(of: auth.justSignedUp) { _, isNew in if isNew { showOnboarding = true } }
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingFlowView(
+                onFinished: {
+                    showOnboarding = false
+                    auth.acknowledgeOnboarding()
+                    Task { await gamesViewModel.load() }
+                },
+                onSignIn: {
+                    // Returning player — bail to the auth screen to log into their account.
+                    showOnboarding = false
+                    auth.acknowledgeOnboarding()
+                    Task { await auth.signOut() }
+                },
+                prefilledName: auth.pendingAppleName
+            )
+        }
+        // Deep link / notification tap → open the match. Consumes the pending id from
+        // the shared router (also fires for links followed while signed out).
+        .fullScreenCover(isPresented: Binding(
+            get: { router.pendingMatchId != nil },
+            set: { if !$0 { router.pendingMatchId = nil } }
+        )) {
+            if let matchId = router.pendingMatchId {
+                NavigationStack {
+                    MatchDetailView(matchId: matchId, viewModel: gamesViewModel)
+                }
+                .task { await gamesViewModel.ensureLoaded(matchId: matchId) }
+            }
         }
     }
 
-    /// Shows the profile setup once per user, right after their first sign-in.
-    private func maybePromptSetup() async {
-        guard let uid = try? await SupabaseManager.shared.client.auth.session.user.id else { return }
-        let key = "profileSetupShown-\(uid.uuidString)"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        guard let profile = try? await profileService.fetchMyProfile() else { return }
-        UserDefaults.standard.set(true, forKey: key)
-        setupProfile = profile
-    }
 }
 
 // MARK: - Profile
@@ -69,84 +94,63 @@ private struct ProfileView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    HStack(spacing: 16) {
-                        InitialsAvatar(
-                            name: viewModel.profile?.displayName ?? "?",
-                            imageURL: viewModel.profile?.avatarURL,
-                            size: 64
-                        )
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(viewModel.profile?.displayName ?? "Your profile").font(.headline)
-                            if let position = viewModel.preferredPositionLabel {
-                                Text(position).font(.subheadline).foregroundStyle(.secondary)
-                            }
-                            if let profile = viewModel.profile, profile.isHost,
-                               profile.hostRatingCount > 0, let rating = profile.hostRating {
-                                Label(String(format: "%.1f host rating (%d)", rating, profile.hostRatingCount),
-                                      systemImage: "star.fill")
-                                    .font(.caption).foregroundStyle(.yellow)
-                            }
-                        }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    identityCard
+
+                    if case .error(let message) = viewModel.state {
+                        Text(message)
+                            .font(.footnote).foregroundStyle(.red)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.vertical, 4)
-                }
 
-                if case .error(let message) = viewModel.state {
-                    Section {
-                        Text(message).font(.footnote).foregroundStyle(.red)
-                    }
-                }
-
-                Section {
-                    Button("Edit Profile") { showEdit = true }
-                        .disabled(viewModel.profile == nil)
-                }
-
-                if viewModel.profile != nil && !viewModel.isHost {
-                    Section("Hosting") {
-                        if viewModel.hasPendingApplication {
-                            Label("Host application pending review", systemImage: "clock")
-                                .foregroundStyle(.secondary)
-                        } else {
-                            Button {
-                                showApply = true
-                            } label: {
-                                Label(viewModel.applyButtonTitle, systemImage: "megaphone")
-                            }
-                        }
-                    }
-                }
-
-                if viewModel.managesFacility {
-                    Section("Facility") {
+                    // Account
+                    SettingsCard {
+                        SettingsRow(title: "Edit Profile", systemImage: "pencil") { showEdit = true }
+                            .disabled(viewModel.profile == nil)
                         NavigationLink {
-                            FacilityHomeView()
+                            PaymentHistoryView()
                         } label: {
-                            Label("Manage Facility", systemImage: "building.2.fill")
+                            SettingsRowLabel(title: "Payment History", systemImage: "creditcard")
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    // Hosting
+                    if viewModel.profile != nil && !viewModel.isHost {
+                        VStack(alignment: .leading, spacing: 10) {
+                            sectionLabel("HOSTING")
+                            SettingsCard {
+                                if viewModel.hasPendingApplication {
+                                    SettingsRow(title: "Host application pending review",
+                                                systemImage: "clock",
+                                                tint: .secondary,
+                                                showsChevron: false) {}
+                                        .disabled(true)
+                                } else {
+                                    SettingsRow(title: viewModel.applyButtonTitle,
+                                                systemImage: "megaphone.fill",
+                                                titleColor: Brand.primary) { showApply = true }
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsCard {
+                        SettingsRow(title: "Sign Out",
+                                    systemImage: "rectangle.portrait.and.arrow.right",
+                                    tint: .red,
+                                    showsChevron: false,
+                                    titleColor: .red) {
+                            Task { await auth.signOut() }
                         }
                     }
                 }
-
-                if viewModel.isAdmin {
-                    Section("Admin") {
-                        NavigationLink {
-                            AdminView()
-                        } label: {
-                            Label("Admin Tools", systemImage: "lock.shield")
-                        }
-                    }
-                }
-
-                Section {
-                    Button(role: .destructive) {
-                        Task { await auth.signOut() }
-                    } label: {
-                        Text("Sign Out")
-                    }
-                }
+                .padding(.horizontal)
+                .padding(.top, 4)
+                .padding(.bottom, 24)
             }
+            .background(Brand.background)
             .navigationTitle("Profile")
             .refreshable { await viewModel.load() }
             .task { await viewModel.load() }
@@ -163,5 +167,115 @@ private struct ProfileView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Identity
+
+    private var identityCard: some View {
+        HStack(spacing: 18) {
+            InitialsAvatar(
+                name: viewModel.profile?.displayName ?? "?",
+                imageURL: viewModel.profile?.avatarURL,
+                size: 72
+            )
+            VStack(alignment: .leading, spacing: 3) {
+                Text(viewModel.profile?.displayName ?? "Your profile")
+                    .font(.system(size: 24, weight: .heavy)).tracking(-0.3)
+                Text(viewModel.preferredPositionLabel ?? "No preferred position")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                if let profile = viewModel.profile, profile.isHost,
+                   profile.hostRatingCount > 0, let rating = profile.hostRating {
+                    Label(String(format: "%.1f host rating (%d)", rating, profile.hostRatingCount),
+                          systemImage: "star.fill")
+                        .font(.caption).foregroundStyle(.yellow)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .background(
+            RoundedRectangle(cornerRadius: Brand.cornerRadius, style: .continuous)
+                .fill(Brand.card)
+                .softCardShadow()
+        )
+    }
+
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.caption.weight(.bold)).tracking(0.5)
+            .foregroundStyle(.secondary)
+            .padding(.leading, 4)
+    }
+}
+
+// MARK: - Settings surfaces
+
+/// A grouped, rounded settings surface. Rows placed inside are separated by
+/// inset hairlines, mirroring an iOS inset-grouped list but on the redesign's
+/// shadowed card ground.
+private struct SettingsCard<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            content
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Brand.card)
+                .softCardShadow()
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+}
+
+/// The visual content of a settings row: a tinted icon tile, a title, and an
+/// optional chevron. Reused by both tappable buttons and NavigationLinks.
+private struct SettingsRowLabel: View {
+    let title: String
+    let systemImage: String
+    var tint: Color = Brand.primary
+    var showsChevron = true
+    var titleColor: Color? = nil
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: systemImage)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(tint == .secondary ? Color.secondary : tint)
+                .frame(width: 32, height: 32)
+                .background((tint == .secondary ? Color.secondary : tint).opacity(0.15),
+                            in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            Text(title)
+                .font(.body)
+                .fontWeight(titleColor == nil ? .regular : .semibold)
+                .foregroundStyle(titleColor ?? .primary)
+            Spacer(minLength: 8)
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Color(.tertiaryLabel))
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 15)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct SettingsRow: View {
+    let title: String
+    let systemImage: String
+    var tint: Color = Brand.primary
+    var showsChevron = true
+    var titleColor: Color? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            SettingsRowLabel(title: title, systemImage: systemImage, tint: tint,
+                             showsChevron: showsChevron, titleColor: titleColor)
+        }
+        .buttonStyle(.plain)
     }
 }

@@ -11,27 +11,37 @@ import SwiftUI
 struct ConfettiView: View {
     var onComplete: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let pieceCount = 45
     private let colors: [Color] = [Brand.primary, .orange, .yellow, .pink, .blue, .mint]
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                ForEach(0..<pieceCount, id: \.self) { index in
-                    ConfettiPiece(
-                        color: colors[index % colors.count],
-                        startX: .random(in: 0...geo.size.width),
-                        endX: .random(in: 0...geo.size.width),
-                        fall: geo.size.height + 60,
-                        delay: .random(in: 0...0.25),
-                        spin: .random(in: 1.5...4)
-                    )
+        Group {
+            // Reduce Motion → render nothing and complete promptly, so the moment's
+            // haptic still fires without any flying confetti.
+            if reduceMotion {
+                Color.clear
+            } else {
+                GeometryReader { geo in
+                    ZStack {
+                        ForEach(0..<pieceCount, id: \.self) { index in
+                            ConfettiPiece(
+                                color: colors[index % colors.count],
+                                startX: .random(in: 0...geo.size.width),
+                                endX: .random(in: 0...geo.size.width),
+                                fall: geo.size.height + 60,
+                                delay: .random(in: 0...0.25),
+                                spin: .random(in: 1.5...4)
+                            )
+                        }
+                    }
                 }
             }
         }
         .allowsHitTesting(false)
         .task {
-            try? await Task.sleep(nanoseconds: 1_700_000_000)
+            let nanos: UInt64 = reduceMotion ? 200_000_000 : 1_700_000_000
+            try? await Task.sleep(nanoseconds: nanos)
             onComplete()
         }
     }
