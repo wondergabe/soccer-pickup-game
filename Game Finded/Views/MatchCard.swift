@@ -195,55 +195,69 @@ struct MatchCard: View {
         }
     }
 
-    // MARK: - Capacity (how full — meter + honest urgency line)
+    // MARK: - Capacity (one cohesive people + fill block)
 
+    /// Two tightly-related rows: who's in (avatars) beside a single contextual accent
+    /// pill, then a refined fill bar with the count. One accent instead of a row of
+    /// competing labels — which is what made the old version feel tacked on.
     private var capacity: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
+        VStack(spacing: 9) {
+            HStack(spacing: 8) {
                 AvatarStack(ids: match.confirmed.map(\.playerId), players: players)
-                Spacer()
-                if let status = statusText {
-                    Text(status.text)
-                        .font(.caption.bold())
-                        .foregroundStyle(status.color)
-                }
-                HStack(spacing: 4) {
-                    Image(systemName: "person.2.fill")
-                    Text("\(match.joinedCount)/\(match.playerCap)")
-                        .contentTransition(.numericText())
-                }
-                .font(.subheadline.bold())
-                .foregroundStyle(countColor)
-                .animation(.snappy, value: match.joinedCount)
+                Spacer(minLength: 8)
+                contextPill
             }
-
-            capacityMeter
-
-            HStack(spacing: 5) {
-                if let image = urgency.systemImage {
-                    Image(systemName: image).font(.caption2.weight(.bold))
-                }
-                Text(urgency.label)
+            HStack(spacing: 10) {
+                capacityMeter
+                Text("\(match.joinedCount)/\(match.playerCap)")
+                    .font(.footnote.weight(.bold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(.secondary)
+                    .animation(.snappy, value: match.joinedCount)
+                    .fixedSize()
             }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(urgency.tint)
-            .contentTransition(.opacity)
-            .animation(.snappy, value: urgency)
         }
     }
 
-    /// A slim track that fills to the occupied fraction and tints with urgency —
-    /// green while there's room, warm when it's nearly gone. Animates as spots fill.
+    /// The viewer's own standing when they're in the game, otherwise the fill urgency —
+    /// a single, intentional accent that carries all the color.
+    @ViewBuilder
+    private var contextPill: some View {
+        if let status = personalStatus {
+            capacityPill(text: status.text, systemImage: status.systemImage, tint: status.tint)
+        } else {
+            capacityPill(text: urgency.label, systemImage: urgency.systemImage, tint: urgency.tint)
+                .contentTransition(.opacity)
+                .animation(.snappy, value: urgency)
+        }
+    }
+
+    private func capacityPill(text: String, systemImage: String?, tint: Color) -> some View {
+        HStack(spacing: 4) {
+            if let systemImage {
+                Image(systemName: systemImage).font(.caption2.weight(.bold))
+            }
+            Text(text).font(.caption.weight(.semibold))
+        }
+        .foregroundStyle(tint)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(tint.opacity(0.15), in: Capsule())
+    }
+
+    /// A slim, rounded fill bar that tints with urgency (green while there's room,
+    /// warm when it's nearly gone) and eases open as spots fill.
     private var capacityMeter: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color(.tertiarySystemFill))
                 Capsule()
-                    .fill(meterTint)
-                    .frame(width: max(6, geo.size.width * fillFraction))
+                    .fill(meterTint.gradient)
+                    .frame(width: max(7, geo.size.width * fillFraction))
             }
         }
-        .frame(height: 6)
+        .frame(height: 7)
         .animation(.snappy, value: fillFraction)
         .accessibilityHidden(true)
     }
@@ -257,17 +271,12 @@ struct MatchCard: View {
         urgency.level == .critical ? Brand.games : Brand.primary
     }
 
-    private var statusText: (text: String, color: Color)? {
-        if match.isHosted(by: currentUserId) { return ("Hosting", .secondary) }
-        if match.isConfirmed(by: currentUserId) { return ("Joined", Brand.primary) }
-        if match.isWaitlisted(by: currentUserId) { return ("Waitlist", .orange) }
-        if match.isFull { return ("Full", .red) }
+    /// The viewer's own standing — never the plain "Full" game state, which the
+    /// urgency pill ("Full · waitlist open") already covers with more useful copy.
+    private var personalStatus: (text: String, tint: Color, systemImage: String)? {
+        if match.isHosted(by: currentUserId) { return ("Hosting", .secondary, "flag.fill") }
+        if match.isConfirmed(by: currentUserId) { return ("Joined", Brand.primary, "checkmark.circle.fill") }
+        if match.isWaitlisted(by: currentUserId) { return ("Waitlist", .orange, "hourglass") }
         return nil
-    }
-
-    private var countColor: Color {
-        if match.isFull { return .red }
-        if match.spotsLeft <= 3 { return .orange }
-        return .primary
     }
 }

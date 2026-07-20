@@ -4,10 +4,12 @@
 //
 //  The Nearby tab: upcoming games plotted on a MapKit map. Nearby games collapse
 //  into count-badge clusters that zoom-to-fit on tap; a single pin selects the
-//  game and raises a floating preview card (the shared MatchCard) over a still-
-//  interactive map, with one-tap quick-join and tap-through to MatchDetailView.
-//  The feed's filter chips (shared GameFilterBar) plus native search narrow what's
-//  plotted — all off the shared GamesViewModel, so join/leave stays in sync.
+//  game and raises a floating, swipe-to-dismiss preview card (the shared MatchCard)
+//  over a still-interactive map, with one-tap quick-join and tap-through to
+//  MatchDetailView. The feed's filter chips (shared GameFilterBar) plus native
+//  search narrow what's plotted — all off the shared GamesViewModel, so join/leave
+//  stays in sync. Chrome uses the app's brand tokens (soft scrim, floating pills,
+//  layered card shadow) so the map reads as part of the same app as the feed.
 //
 
 import SwiftUI
@@ -22,8 +24,8 @@ struct DiscoveryView: View {
     @State private var detailMatch: Match?
     @State private var visibleRegion: MKCoordinateRegion?
     @State private var searchText = ""
-    /// A tapped same-venue cluster, raised as a pick-a-time list.
-    @State private var timesStack: FacilityTimes?
+    /// Live downward drag offset of the preview card (swipe-to-dismiss).
+    @State private var cardDrag: CGFloat = 0
 
     var body: some View {
         NavigationStack {
@@ -41,19 +43,8 @@ struct DiscoveryView: View {
             .navigationDestination(item: $detailMatch) { match in
                 MatchDetailView(matchId: match.id, viewModel: viewModel)
             }
-            .sheet(item: $timesStack) { stack in
-                FacilityTimesSheet(
-                    facilityName: stack.facilityName,
-                    matches: stack.matches,
-                    onPick: { match in
-                        timesStack = nil
-                        raisePreview(match.id)
-                    }
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
             .task { await viewModel.requestLocation() }
+            .onChange(of: selectedMatchId) { cardDrag = 0 }
         }
     }
 
@@ -62,28 +53,35 @@ struct DiscoveryView: View {
     private var mapStack: some View {
         map
             .ignoresSafeArea(edges: .bottom)
-            .overlay(alignment: .top) { topControls }
-            .overlay(alignment: .center) { if mappableGames.isEmpty { noMatchesBanner } }
+            .overlay(alignment: .top) { filterScrim }
+            .overlay(alignment: .bottomLeading) {
+                if selectedGame == nil { legendPill }
+            }
+            .overlay(alignment: .center) {
+                if mappableGames.isEmpty { noMatchesBanner }
+            }
             .overlay(alignment: .bottom) { previewCard }
+            .brandAnimation(.snappy, value: selectedMatchId)
     }
 
     private var map: some View {
         Map(position: $camera) {
             UserAnnotation()
             ForEach(clusters) { cluster in
-                // Empty title: our custom pin carries the visuals; the name rides on
-                // the pin's accessibility label instead of a drawn map label.
-                Annotation("", coordinate: cluster.center) {
+                // Empty title: the custom pin carries the visuals; the facility name
+                // rides on the pin's accessibility label. Anchored at the tail tip.
+                Annotation("", coordinate: cluster.center, anchor: .bottom) {
                     pin(for: cluster)
                         .accessibilityLabel(cluster.title)
                 }
             }
         }
+        .mapStyle(.standard(pointsOfInterest: .excludingAll))
         .mapControls {
             MapUserLocationButton()
             MapCompass()
         }
-        // Recompute clusters only once a pan/zoom settles, to avoid pins churning
+        // Recompute clusters only once a pan/zoom settles, so pins don't churn
         // mid-gesture.
         .onMapCameraChange(frequency: .onEnd) { context in
             visibleRegion = context.region
@@ -95,39 +93,46 @@ struct DiscoveryView: View {
         if let game = cluster.singleGame {
             GamePin(match: game.match, isSelected: selectedMatchId == game.id)
                 .onTapGesture { select(game) }
-        } else if cluster.isSingleLocation {
-            // Same venue, different times — zoom can't separate identical coordinates,
-            // so offer a pick-a-time list instead.
-            ClusterPin(count: cluster.count, tint: cluster.tint, isSelected: cluster.contains(selectedMatchId))
-                .onTapGesture { openTimes(for: cluster) }
         } else {
             ClusterPin(count: cluster.count, tint: cluster.tint, isSelected: cluster.contains(selectedMatchId))
                 .onTapGesture { zoom(to: cluster) }
         }
     }
 
-    // MARK: - Top controls (filters + legend)
+    // MARK: - Filters (soft top scrim, no hard slab)
 
-    private var topControls: some View {
-        VStack(spacing: 6) {
-            GameFilterBar(viewModel: viewModel, horizontalPadding: 16)
-            legend
-                .padding(.bottom, 8)
-        }
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .bottom) {
-            Divider().opacity(0.4)
-        }
+    private var filterScrim: some View {
+        GameFilterBar(viewModel: viewModel, horizontalPadding: 16)
+            .padding(.top, 4)
+            .padding(.bottom, 12)
+            .background(
+                LinearGradient(
+                    colors: [Color(.systemBackground).opacity(0.92), Color(.systemBackground).opacity(0)],
+                    startPoint: .top, endPoint: .bottom
+                )
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
+            )
     }
 
-    private var legend: some View {
-        HStack(spacing: 16) {
+    // MARK: - Legend (floating pill)
+
+    private var legendPill: some View {
+        HStack(spacing: 12) {
             legendItem(color: Brand.primary, label: "Open")
-            legendItem(color: .orange, label: "Filling")
-            legendItem(color: .red, label: "Full")
+            legendItem(color: Brand.warning, label: "Filling")
+            legendItem(color: Brand.destructive, label: "Full")
         }
-        .font(.caption2.weight(.medium))
+        .font(.caption2.weight(.semibold))
         .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Brand.line, lineWidth: 0.5))
+        .softCardShadow()
+        .padding(.leading, 16)
+        .padding(.bottom, 12)
+        .brandTransition(.opacity)
     }
 
     private func legendItem(color: Color, label: String) -> some View {
@@ -137,50 +142,54 @@ struct DiscoveryView: View {
         }
     }
 
-    // MARK: - Preview card
+    // MARK: - Preview card (floating, swipe-to-dismiss)
 
     @ViewBuilder
     private var previewCard: some View {
         if let game = selectedGame {
-            VStack(spacing: 0) {
-                Capsule()
-                    .fill(.secondary.opacity(0.4))
-                    .frame(width: 36, height: 5)
-                    .padding(.bottom, 8)
-
-                Button {
-                    Haptics.tap()
-                    detailMatch = game.match
-                } label: {
-                    MatchCard(
-                        match: game.match,
-                        currentUserId: viewModel.currentUserId,
-                        players: viewModel.players,
-                        distanceMiles: viewModel.distanceMiles(to: game.match),
-                        onQuickJoin: quickJoin(for: game.match)
-                    )
-                }
-                .buttonStyle(PressableCardStyle())
+            Button {
+                Haptics.tap()
+                detailMatch = game.match
+            } label: {
+                MatchCard(
+                    match: game.match,
+                    currentUserId: viewModel.currentUserId,
+                    players: viewModel.players,
+                    distanceMiles: viewModel.distanceMiles(to: game.match),
+                    onQuickJoin: quickJoin(for: game.match)
+                )
+                .overlay(alignment: .top) { grabHandle }
             }
+            .buttonStyle(PressableCardStyle())
             .padding(.horizontal, 16)
-            .padding(.bottom, 10)
-            .overlay(alignment: .topTrailing) { dismissButton }
+            .padding(.bottom, 8)
+            .offset(y: cardDrag)
+            .simultaneousGesture(dismissDrag)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .id(game.id)   // slide-swap when tapping a different pin
         }
     }
 
-    private var dismissButton: some View {
-        Button {
-            withAnimation(reduceMotion ? nil : Motion.spring) { selectedMatchId = nil }
-        } label: {
-            Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 26))
-                .foregroundStyle(.secondary, Color(.tertiarySystemBackground))
-                .padding(8)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Dismiss preview")
+    private var grabHandle: some View {
+        Capsule()
+            .fill(Color.secondary.opacity(0.35))
+            .frame(width: 36, height: 5)
+            .padding(.top, 8)
+    }
+
+    /// Downward drag follows the finger and dismisses past a threshold.
+    private var dismissDrag: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                cardDrag = max(0, value.translation.height)
+            }
+            .onEnded { value in
+                if value.translation.height > 80 {
+                    withAnimation(reduceMotion ? nil : Motion.spring) { selectedMatchId = nil }
+                } else {
+                    withAnimation(Motion.snappy) { cardDrag = 0 }
+                }
+            }
     }
 
     // MARK: - Empty / no-match states
@@ -195,8 +204,12 @@ struct DiscoveryView: View {
 
     private var noMatchesBanner: some View {
         VStack(spacing: 10) {
+            Image(systemName: "mappin.slash")
+                .font(.title3)
+                .foregroundStyle(.secondary)
             Text("No games match your filters")
                 .font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.center)
             if viewModel.hasActiveFilters || !searchText.isEmpty {
                 Button("Clear filters") {
                     withAnimation {
@@ -208,19 +221,29 @@ struct DiscoveryView: View {
                 .foregroundStyle(Brand.primary)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 16)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 18)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Brand.cornerRadius, style: .continuous))
         .softCardShadow()
+        .padding(.horizontal, 40)
+        .brandTransition(.opacity)
     }
 
     // MARK: - Actions
 
-    /// Selects a game's pin and raises its preview card.
+    /// Selects a game's pin, raises its preview card, and gently lifts the camera so
+    /// the pin clears the card at the bottom of the screen.
     private func select(_ game: MappableGame) {
         Haptics.tap()
         withAnimation(reduceMotion ? nil : Motion.spring) {
             selectedMatchId = game.id
+            if let span = visibleRegion?.span {
+                let lifted = CLLocationCoordinate2D(
+                    latitude: game.coordinate.latitude - span.latitudeDelta * 0.22,
+                    longitude: game.coordinate.longitude
+                )
+                camera = .region(MKCoordinateRegion(center: lifted, span: span))
+            }
         }
     }
 
@@ -229,23 +252,6 @@ struct DiscoveryView: View {
         Haptics.tap()
         withAnimation(reduceMotion ? nil : Motion.spring) {
             camera = .region(cluster.boundingRegion(paddingFactor: 1.5))
-        }
-    }
-
-    /// Raises the pick-a-time list for a same-venue cluster (soonest first).
-    private func openTimes(for cluster: MapCluster) {
-        Haptics.tap()
-        let matches = cluster.games
-            .map(\.match)
-            .sorted { ($0.slot?.startTime ?? .distantFuture) < ($1.slot?.startTime ?? .distantFuture) }
-        timesStack = FacilityTimes(id: cluster.id, facilityName: cluster.facilityName, matches: matches)
-    }
-
-    /// Selects a game by id and raises its floating preview card (the path a chosen
-    /// time from the pick-a-time list rejoins the normal single-pin flow).
-    private func raisePreview(_ id: UUID) {
-        withAnimation(reduceMotion ? nil : Motion.spring) {
-            selectedMatchId = id
         }
     }
 
@@ -302,88 +308,6 @@ private struct MappableGame: Identifiable {
     var id: UUID { match.id }
 }
 
-// MARK: - Pick-a-time (same-venue stack)
-
-/// The games behind one same-venue cluster pin, presented as a pick-a-time sheet.
-private struct FacilityTimes: Identifiable {
-    let id: String
-    let facilityName: String
-    let matches: [Match]
-}
-
-/// A compact list of the times available at one facility, each row carrying its own
-/// fill + urgency read so a player can pick the slot that fits. Selecting a time
-/// hands back to the map, which raises that game's normal preview card (with
-/// quick-join). Does no I/O — it collects a choice and calls `onPick`.
-private struct FacilityTimesSheet: View {
-    let facilityName: String
-    let matches: [Match]
-    let onPick: (Match) -> Void
-
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ForEach(matches) { match in
-                        Button {
-                            Haptics.tap()
-                            onPick(match)
-                        } label: {
-                            row(match)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                } header: {
-                    Text("^[\(matches.count) game](inflect: true) at this facility")
-                }
-            }
-            .navigationTitle(facilityName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
-                }
-            }
-        }
-    }
-
-    private func row(_ match: Match) -> some View {
-        let urgency = MatchUrgency.evaluate(match)
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                if let start = match.slot?.startTime {
-                    Text(start.formatted(.dateTime.weekday(.wide).hour().minute()))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                }
-                HStack(spacing: 5) {
-                    Text(match.vibe.title)
-                    Text("·")
-                    Text(match.isPaid ? match.perHeadFeeText : "Free")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 3) {
-                Text("\(match.joinedCount)/\(match.playerCap)")
-                    .font(.subheadline.weight(.bold))
-                    .monospacedDigit()
-                Text(urgency.label)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(urgency.tint)
-            }
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
-    }
-}
-
 // MARK: - Clustering
 
 /// A group of nearby games rendered as one pin. Single-game clusters render the
@@ -404,28 +328,17 @@ private struct MapCluster: Identifiable {
         count == 1 ? (games[0].match.slot?.facility?.name ?? "Pickup game") : "\(count) games"
     }
 
-    /// Whether every game sits at effectively one venue, where zoom-to-fit can't
-    /// separate the pins and the map should offer a pick-a-time list instead.
-    var isSingleLocation: Bool {
-        MapStack.isSingleLocation(games.map(\.coordinate))
-    }
-
-    /// The venue name for a same-location stack (falls back gracefully).
-    var facilityName: String {
-        games.first?.match.slot?.facility?.name ?? "This facility"
-    }
-
     func contains(_ id: UUID?) -> Bool {
         guard let id else { return false }
         return games.contains { $0.id == id }
     }
 
-    /// Aggregate availability: green if any game has comfortable room, else orange
+    /// Aggregate availability: green if any game has comfortable room, else amber
     /// if any has *some* room, else red (all full).
     var tint: Color {
         if games.contains(where: { !$0.match.isFull && $0.match.spotsLeft > 3 }) { return Brand.primary }
-        if games.contains(where: { !$0.match.isFull }) { return .orange }
-        return .red
+        if games.contains(where: { !$0.match.isFull }) { return Brand.warning }
+        return Brand.destructive
     }
 
     /// A region that fits all members, padded so pins aren't flush to the edges.
@@ -473,26 +386,61 @@ private struct MapCluster: Identifiable {
 
 // MARK: - Pins
 
+/// A downward-pointing map pin: a rounded badge sitting on a tail whose tip marks
+/// the exact coordinate. Shared by the game pin and the cluster badge so both read
+/// as the same family.
+private struct MapPin<Label: View>: View {
+    let tint: Color
+    let isSelected: Bool
+    @ViewBuilder var label: Label
+
+    var body: some View {
+        VStack(spacing: -3) {
+            label
+                .foregroundStyle(.white)
+                .frame(minWidth: 36, minHeight: 36)
+                .padding(3)
+                .background(tint.gradient, in: Circle())
+                .overlay(Circle().strokeBorder(.white, lineWidth: 2.5))
+            PinTail()
+                .fill(tint)
+                .frame(width: 13, height: 9)
+        }
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.28), radius: isSelected ? 7 : 3.5, y: 2.5)
+        .scaleEffect(isSelected ? 1.18 : 1, anchor: .bottom)
+        .animation(.snappy(duration: 0.2), value: isSelected)
+    }
+}
+
+/// The little triangular tail beneath a pin badge; tip points down to the anchor.
+private struct PinTail: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.closeSubpath()
+        return path
+    }
+}
+
 /// A soccer-ball pin tinted by availability, with a little pop when selected.
 private struct GamePin: View {
     let match: Match
     let isSelected: Bool
 
     private var tint: Color {
-        if match.isFull { return .red }
-        if match.spotsLeft <= 3 { return .orange }
+        if match.isFull { return Brand.destructive }
+        if match.spotsLeft <= 3 { return Brand.warning }
         return Brand.primary
     }
 
     var body: some View {
-        Image(systemName: "soccerball")
-            .font(.system(size: 16, weight: .bold))
-            .foregroundStyle(.white)
-            .padding(8)
-            .background(tint.gradient, in: Circle())
-            .overlay(Circle().stroke(.white, lineWidth: 2))
-            .shadow(radius: isSelected ? 6 : 3, y: 2)
-            .scaleEffect(isSelected ? 1.25 : 1)
+        MapPin(tint: tint, isSelected: isSelected) {
+            Image(systemName: "soccerball")
+                .font(.system(size: 17, weight: .bold))
+        }
     }
 }
 
@@ -503,14 +451,10 @@ private struct ClusterPin: View {
     let isSelected: Bool
 
     var body: some View {
-        Text("\(count)")
-            .font(.system(size: 15, weight: .heavy))
-            .foregroundStyle(.white)
-            .frame(minWidth: 34, minHeight: 34)
-            .padding(4)
-            .background(tint.gradient, in: Circle())
-            .overlay(Circle().stroke(.white, lineWidth: 2.5))
-            .shadow(radius: isSelected ? 6 : 3, y: 2)
-            .scaleEffect(isSelected ? 1.15 : 1)
+        MapPin(tint: tint, isSelected: isSelected) {
+            Text("\(count)")
+                .font(.system(size: 16, weight: .heavy))
+                .padding(.horizontal, 4)
+        }
     }
 }

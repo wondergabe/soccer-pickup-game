@@ -152,6 +152,21 @@ private struct ProfileView: View {
                         }
                     }
 
+                    // Share kickr — polished per-type link cards for Messages et al.
+                    VStack(alignment: .leading, spacing: 10) {
+                        sectionLabel("SHARE KICKR")
+                        SettingsCard {
+                            LinkShareLink(kind: .invite(referrerName: viewModel.profile?.displayName)) {
+                                SettingsRowLabel(title: "Invite friends", systemImage: "person.2.fill")
+                            }
+                            .buttonStyle(.plain)
+                            LinkShareLink(kind: .becomeHost(referrerName: viewModel.profile?.displayName)) {
+                                SettingsRowLabel(title: "Recruit a host", systemImage: "megaphone.fill")
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
                     SettingsCard {
                         SettingsRow(title: "Sign Out",
                                     systemImage: "rectangle.portrait.and.arrow.right",

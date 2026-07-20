@@ -48,12 +48,11 @@ struct MatchDetailView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         if isGameDay(match) {
-                            // Game-day (within 3h of start until end): a compact live
-                            // countdown, arrival essentials, and the live roster float to
-                            // the top; the identity chips follow.
+                            // Game-day (within 3h of start until end): a full-bleed
+                            // countdown hero (with who's going) leads, then how to get
+                            // there, then the game's identity chips.
                             gameDayHero(match)
                             gettingThereSection(match)
-                            liveRosterStrip(match)
                             VStack(alignment: .leading, spacing: 10) {
                                 chips(match)
                                 title(match)
@@ -218,70 +217,90 @@ struct MatchDetailView: View {
         return now >= slot.startTime.addingTimeInterval(-3 * 3600) && now <= slot.endTime
     }
 
-    /// Compact hero: a live countdown to kickoff + a share button.
+    /// Full-bleed, brand-gradient game-day hero: a live countdown as the centerpiece,
+    /// the facility, and who's going — all in one surface. The gradient gives the
+    /// floating glass controls a proper backdrop to sit on (instead of overlapping
+    /// white-card text), so the whole top of the screen reads as a single hero.
     @ViewBuilder
     private func gameDayHero(_ match: Match) -> some View {
         if let slot = match.slot {
-            TimelineView(.periodic(from: Date(), by: 1)) { context in
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(context.date >= slot.startTime ? "IN PROGRESS" : "STARTS SOON")
-                            .font(.caption.weight(.bold)).tracking(0.6)
-                            .foregroundStyle(Brand.primary)
-                        Text(match.slot?.facility?.name ?? "Your game")
-                            .font(.system(size: 24, weight: .heavy)).tracking(-0.4)
-                        Text(Self.bigCountdown(to: slot.startTime, now: context.date))
-                            .font(.system(size: 40, weight: .bold)).monospacedDigit()
-                            .contentTransition(.numericText())
-                    }
-                    Spacer(minLength: 0)
-                    shareButton(match)
+            ZStack(alignment: .bottomLeading) {
+                heroGradient.overlay(alignment: .topTrailing) {
+                    Image(systemName: "soccerball")
+                        .font(.system(size: 200, weight: .thin))
+                        .foregroundStyle(.white.opacity(0.12))
+                        .offset(x: 50, y: 20)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .card()
+                // Keep the bottom copy legible over the brighter top of the gradient.
+                LinearGradient(colors: [.black.opacity(0.28), .clear], startPoint: .bottom, endPoint: .center)
+
+                VStack(alignment: .leading, spacing: 14) {
+                    TimelineView(.periodic(from: Date(), by: 1)) { context in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 7) {
+                                PulsingDot(color: .white, size: 7)
+                                Text(context.date >= slot.startTime ? "IN PROGRESS" : "STARTS SOON")
+                                    .font(.caption.weight(.bold)).tracking(0.8)
+                            }
+                            Text(Self.bigCountdown(to: slot.startTime, now: context.date))
+                                .font(.system(size: 52, weight: .heavy)).monospacedDigit()
+                                .contentTransition(.numericText())
+                                .lineLimit(1).minimumScaleFactor(0.6)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(match.slot?.facility?.name ?? "Your game")
+                            .font(.title2.weight(.bold)).tracking(-0.3)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let city = match.slot?.facility?.city {
+                            Text(city).font(.subheadline).opacity(0.9)
+                        }
+                    }
+
+                    gameDayRosterRow(match)
+                }
+                .foregroundStyle(.white)
+                .padding(22)
             }
-            // Clear the floating back button / Dynamic Island since there's no bleed hero.
-            .padding(.top, 56)
-            .brandTransition(Motion.cardTransition)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 300)
+            .clipped()
+            // Bleed past the scroll content's horizontal padding to reach the edges.
+            .padding(.horizontal, -hPad)
         }
     }
 
-    /// The live confirmed roster, pinned high on game-day so you see who's coming.
-    private func liveRosterStrip(_ match: Match) -> some View {
-        HStack(spacing: 12) {
-            AvatarStack(ids: match.confirmed.map(\.playerId), players: viewModel.players)
-            Spacer(minLength: 0)
-            Label("\(match.joinedCount)/\(match.playerCap) in", systemImage: "person.2.fill")
-                .font(.subheadline.bold())
-                .foregroundStyle(.secondary)
+    /// Who's confirmed, folded into the hero. Falls back to a people glyph until the
+    /// attendees' profiles load, so it never shows a row of "?" bubbles.
+    private func gameDayRosterRow(_ match: Match) -> some View {
+        let knownAttendees = match.confirmed.contains { viewModel.players[$0.playerId] != nil }
+        return HStack(spacing: 10) {
+            if knownAttendees {
+                AvatarStack(ids: match.confirmed.map(\.playerId), players: viewModel.players)
+            } else {
+                Image(systemName: "person.2.fill").font(.subheadline.weight(.semibold))
+            }
+            Text("\(match.joinedCount) of \(match.playerCap) going")
+                .font(.subheadline.weight(.semibold))
                 .contentTransition(.numericText())
+            Spacer(minLength: 0)
         }
-        .card()
+        .foregroundStyle(.white.opacity(0.95))
         .animation(.spring(response: 0.4, dampingFraction: 0.82), value: match.reservations)
     }
 
-    /// Share sheet: the https Universal Link (previews in Messages and works for
-    /// recipients without the app — the web side handles them) plus a human line.
-    private func shareButton(_ match: Match) -> some View {
-        ShareLink(
-            item: DeepLink.webURL(matchId: match.id),
-            subject: Text("kickr"),
-            message: Text(shareMessage(match))
-        ) {
-            Image(systemName: "square.and.arrow.up")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Brand.primary)
-                .frame(width: 38, height: 38)
-                .background(Brand.primary.opacity(0.14), in: Circle())
+    /// Share sheet: the https Universal Link, but now carrying a branded
+    /// `SharePreview` card so it lands as a polished preview in Messages instead of
+    /// a bare domain chip. `forGame` auto-picks an urgent "players needed" card when
+    /// the game genuinely needs bodies, otherwise a standard invite. Share as a
+    /// floating glass control, matching the back / options chrome so it sits over
+    /// either hero cleanly (works on both game-day and non-game-day).
+    private func shareControl(_ match: Match) -> some View {
+        LinkShareLink(kind: .forGame(match)) {
+            glassCircle("square.and.arrow.up")
         }
         .accessibilityLabel("Share game")
-    }
-
-    /// "Join my game Tue 7pm at {facility}".
-    private func shareMessage(_ match: Match) -> String {
-        let place = match.slot?.facility?.name ?? "my game"
-        let when = match.slot?.startTime.formatted(.dateTime.weekday(.abbreviated).hour()) ?? ""
-        return "Join my game \(when) at \(place)"
     }
 
     /// "2h 14m" / "45m 12s" / "38s" until kickoff; "Kicked off" once underway.
@@ -366,16 +385,19 @@ struct MatchDetailView: View {
                 }
                 .accessibilityLabel("Back")
                 Spacer()
-                if isHostViewing {
-                    Menu {
-                        Button { showEditGame = true } label: { Label("Edit game", systemImage: "pencil") }
-                        Button(role: .destructive) { showCancelConfirm = true } label: {
-                            Label("Cancel game", systemImage: "xmark.circle")
+                HStack(spacing: 10) {
+                    shareControl(match)
+                    if isHostViewing {
+                        Menu {
+                            Button { showEditGame = true } label: { Label("Edit game", systemImage: "pencil") }
+                            Button(role: .destructive) { showCancelConfirm = true } label: {
+                                Label("Cancel game", systemImage: "xmark.circle")
+                            }
+                        } label: {
+                            glassCircle("ellipsis")
                         }
-                    } label: {
-                        glassCircle("ellipsis")
+                        .accessibilityLabel("Game options")
                     }
-                    .accessibilityLabel("Game options")
                 }
             }
             .padding(.horizontal, 16)
@@ -1007,6 +1029,16 @@ struct MatchDetailView: View {
                     .buttonStyle(.bordered)
                 }
             }
+
+            // Share the good vibes — a full-time recap card that also links the game
+            // so friends can jump into next week's.
+            LinkShareLink(kind: .recap(match)) {
+                Label("Share recap", systemImage: "square.and.arrow.up")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .tint(Brand.primary)
 
             // Close the loop while the dopamine's high: one tap into next week's game.
             if let next = viewModel.rebookSuggestion(for: match), let start = next.slot?.startTime {
