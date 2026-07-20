@@ -86,8 +86,15 @@ active availability rules across *all* facilities. Any signed-in user can `POST
 /rest/v1/rpc/generate_slots` and force platform-wide slot generation (idempotent — skips existing
 slots — so it's resource/abuse, not corruption or cross-tenant leak). It reads like the global cron
 job. **Managers already have the guarded, per-field `regenerate_slots(field_id)`** for in-app use,
-so restrict `generate_slots` to `service_role`/cron. *(Confirm the in-app manager flow calls
-`regenerate_slots`, not `generate_slots`, before revoking — see the app's `FacilityService`.)*
+so restrict `generate_slots` to `service_role`/cron.
+
+**Caller check:** the iOS app does **not** call `generate_slots` (or `regenerate_slots`) — its
+facility service is read-only (`host_match`, `list_managed_facilities`, `facility_dashboard`,
+`facility_earnings_summary`, `facility_utilization`). Facility writes live in the **web portal**
+(`kickr-web`), which is the likely `generate_slots` caller as an authenticated operator. So confirm
+the portal's slot-generation path before revoking from `authenticated` — a blanket revoke could break
+it. Cleanest end state: portal triggers generation via a `service_role` edge function (or the guarded
+per-field `regenerate_slots`), and `generate_slots` is revoked from `authenticated`.
 
 ### 2. `create_facility_full(payload)` — any authenticated user can create facilities · Low-Moderate → **fixed on branch**
 The function only checks `auth.uid() IS NOT NULL`; there's no operator/admin gate — **and it inserts
@@ -137,13 +144,12 @@ Findings **2, 3, 4** are implemented in
 operator-gates `create_facility_full`, revokes `recompute_hosted_games` from `authenticated`, and
 pins `is_peak_hour`'s `search_path`.
 
-**Finding 1** is left out pending your confirmation — decide whether the app's manager flow calls
-`generate_slots` directly before revoking:
+**Finding 1** is left out — the iOS app doesn't call `generate_slots`, but the **web portal** likely
+does as an authenticated operator, so confirm that path first (see finding #1). Then:
 
 ```sql
 -- generate_slots is the global (all-facility) generator → service_role / cron only.
--- Managers already have the guarded, per-field regenerate_slots(field_id) for in-app use.
--- CONFIRM the app doesn't call generate_slots directly, then:
+-- Verify the portal doesn't call it as `authenticated` first, then:
 revoke execute on function public.generate_slots(integer) from authenticated;
 ```
 
