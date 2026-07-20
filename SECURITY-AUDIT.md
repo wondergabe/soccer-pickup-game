@@ -25,7 +25,7 @@ role check, plus a few one-line dashboard/DB toggles.
 | # | Severity | Area | Finding |
 |---|----------|------|---------|
 | 1 | Low-Mod | RPC grants | `generate_slots()` callable by **any authenticated user** (no role check) |
-| 2 | Low-Mod | RPC grants | `create_facility_full()` — **any authenticated user** can create facilities |
+| 2 | Low-Mod | RPC grants | `create_facility_full()` — any authenticated user can create facilities → **fixed on branch** (operator-gated) |
 | 3 | Low | RPC grants | `recompute_hosted_games()` callable by any authenticated user (full-table UPDATE) |
 | 4 | Low | DB hardening | `is_peak_hour()` has a mutable `search_path` |
 | 5 | Low | Storage | `facility-photos` public bucket allows **listing** (path enumeration) |
@@ -89,12 +89,16 @@ job. **Managers already have the guarded, per-field `regenerate_slots(field_id)`
 so restrict `generate_slots` to `service_role`/cron. *(Confirm the in-app manager flow calls
 `regenerate_slots`, not `generate_slots`, before revoking — see the app's `FacilityService`.)*
 
-### 2. `create_facility_full(payload)` — any authenticated user can create facilities · Low-Moderate
-The function only checks `auth.uid() IS NOT NULL`; there's no host/manager/admin gate. Any signed-up
-player can create facilities. They land in `draft` and `publish_facility` **is** guarded, so they
-can't go live — but it's still a spam/clutter vector. Decide whether self-serve operator onboarding
-is intended: if not, gate creation to hosts/admins; if yes, keep the draft/publish split and consider
-rate-limiting.
+### 2. `create_facility_full(payload)` — any authenticated user can create facilities · Low-Moderate → **fixed on branch**
+The function only checks `auth.uid() IS NOT NULL`; there's no operator/admin gate — **and it inserts
+the creator into `facility_managers`**, so any signed-up player could call it and self-promote into a
+facility manager. **Decision (product):** facility creation is for **facility accounts only**, not
+self-serve. Fixed in
+[`supabase/migrations/20260720120000_security_hardening.sql`](supabase/migrations/20260720120000_security_hardening.sql)
+by gating the body to `is_portal_admin(v_uid) OR is_admin()` (portal operators / existing managers /
+app admins). Operators are provisioned via the portal, then create facilities in-app.
+*Migration is committed to the branch, not applied to the live DB — deploy it through your normal
+pipeline.*
 
 ### 3. `recompute_hosted_games()` — callable by any authenticated user · Low
 No guard; runs a full-table UPDATE over `profiles`. A signed-in user can hammer it (minor resource
@@ -127,28 +131,20 @@ public view.
 
 ## Ready-to-apply remediation SQL
 
+Findings **2, 3, 4** are implemented in
+[`supabase/migrations/20260720120000_security_hardening.sql`](supabase/migrations/20260720120000_security_hardening.sql)
+(committed to the branch, **not applied to the live DB** — deploy via your normal pipeline): it
+operator-gates `create_facility_full`, revokes `recompute_hosted_games` from `authenticated`, and
+pins `is_peak_hour`'s `search_path`.
+
+**Finding 1** is left out pending your confirmation — decide whether the app's manager flow calls
+`generate_slots` directly before revoking:
+
 ```sql
--- Security hardening — Game Finded / kickr (2026-07)
--- Apply as ONE tracked migration. Verify signatures first:
---   select oid::regprocedure from pg_proc
---   where pronamespace='public'::regnamespace and proname in
---     ('generate_slots','create_facility_full','recompute_hosted_games','is_peak_hour');
-
--- (1) generate_slots is the global (all-facility) generator → service_role / cron only.
---     Managers use the guarded regenerate_slots(field_id) in-app. CONFIRM that first.
+-- generate_slots is the global (all-facility) generator → service_role / cron only.
+-- Managers already have the guarded, per-field regenerate_slots(field_id) for in-app use.
+-- CONFIRM the app doesn't call generate_slots directly, then:
 revoke execute on function public.generate_slots(integer) from authenticated;
-
--- (3) recompute_hosted_games is a maintenance helper → service_role only.
-revoke execute on function public.recompute_hosted_games() from authenticated;
-
--- (2) create_facility_full: decide the policy.
---   Option A — not self-serve: revoke from authenticated (route via admin_create_facility).
---   revoke execute on function public.create_facility_full(jsonb) from authenticated;
---   Option B — self-serve: keep the grant but add an explicit guard in the body
---     (e.g. require profiles.is_host or is_admin() for the caller) + rate-limit.
-
--- (4) Pin the mutable search_path (confirm the real arg list first).
-alter function public.is_peak_hour() set search_path = '';
 ```
 
 Storage (#5) and leaked-password (#6) are Dashboard/Storage-policy changes, per the links above.
@@ -170,9 +166,12 @@ supabase test db      # runs supabase/tests/*.test.sql
 ```
 
 It asserts: a player can only self-RSVP and only to free games; players can't read others' payments
-or edit others' profiles; non-admins can't call `admin_set_host`; and the trigger functions stay
-non-client-callable. *(Written and schema-validated against the live DB read-only; run it once
-locally to confirm green in your environment — I could not run the local Supabase stack from here.)*
+or edit others' profiles; non-admins can't call `admin_set_host`; **non-operators can't create
+facilities**; and the trigger functions stay non-client-callable. One check is intentional
+**red → green** — the facility-creation gate fails on today's DB and passes once
+`20260720120000_security_hardening.sql` is deployed. *(Written and
+schema-validated against the live DB read-only; run it once locally to confirm green — I could not
+run the local Supabase stack from here.)*
 
 ---
 

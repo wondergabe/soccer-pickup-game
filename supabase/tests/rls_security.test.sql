@@ -21,12 +21,13 @@
 --   6    a player CANNOT read another player's payments
 --   7    a player CANNOT edit another player's profile
 --   8    a non-admin CANNOT call admin_set_host
---   9    trigger/internal functions are not client-callable (regression guard)
+--   9    a non-operator player CANNOT create a facility (operator-gated)
+--   10   trigger/internal functions are not client-callable (regression guard)
 -- ─────────────────────────────────────────────────────────────────────────────
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(9);
+select plan(10);
 
 -- ── Fixtures (seeded as the test-runner superuser, before any impersonation) ──
 -- Stable UUIDs so the assertions can reference them.
@@ -109,9 +110,19 @@ select throws_ok(
     $$ select public.admin_set_host('bob@test.dev', true) $$,
     'non-admin cannot call admin_set_host');
 
+-- 9 · Alice (a plain player, not a facility account) CANNOT create a facility.
+--     Fails until 20260720120000_security_hardening.sql is applied (intentional
+--     red → green): today create_facility_full only checks that the caller is
+--     signed in, so a player can self-promote into a facility manager.
+select throws_ok(
+    $$ select public.create_facility_full(
+         '{"name":"Sneaky FC","address":"1 Main St","latitude":40.0,"longitude":-105.0,
+           "fields":[{"size":"5v5","surface":"turf","default_price":50}]}'::jsonb) $$,
+    'a non-operator player cannot create a facility (operator-gated)');
+
 -- ── Grant-surface guard (no execution) ───────────────────────────────────────
 reset role;
--- 9 · Trigger/internal functions must never be reachable via PostgREST RPC.
+-- 10 · Trigger/internal functions must never be reachable via PostgREST RPC.
 --     These are already restricted to postgres/service_role — this test locks
 --     that in so a future migration can't silently re-widen the grant.
 select is(
