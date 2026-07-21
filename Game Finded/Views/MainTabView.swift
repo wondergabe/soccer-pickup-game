@@ -167,6 +167,17 @@ private struct ProfileView: View {
                         }
                     }
 
+                    // About — legal/policy links required to be reachable in-app.
+                    VStack(alignment: .leading, spacing: 10) {
+                        sectionLabel("ABOUT")
+                        SettingsCard {
+                            Link(destination: URL(string: "https://getkickr.com/privacy")!) {
+                                SettingsRowLabel(title: "Privacy Policy", systemImage: "hand.raised")
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
                     SettingsCard {
                         SettingsRow(title: "Sign Out",
                                     systemImage: "rectangle.portrait.and.arrow.right",
