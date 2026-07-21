@@ -385,6 +385,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
 				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Game Finded uses the camera so you can scan your payment card when paying for a game.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Game Finded reads your Apple Health data to show your soccer stats.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Game Finded asks permission to update Apple Health so your pickup games can be saved as soccer workouts.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Game Finder uses your location to show pickup games near you";
@@ -425,6 +426,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
 				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Game Finded uses the camera so you can scan your payment card when paying for a game.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Game Finded reads your Apple Health data to show your soccer stats.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Game Finded asks permission to update Apple Health so your pickup games can be saved as soccer workouts.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Game Finder uses your location to show pickup games near you";
