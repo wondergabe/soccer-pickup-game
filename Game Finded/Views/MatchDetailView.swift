@@ -151,6 +151,9 @@ struct MatchDetailView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
+        // Hiding the back button takes the edge-swipe with it; put it back so the
+        // hero's glass chevron isn't the only way out.
+        .interactivePopGestureEnabled()
         .overlay(alignment: .top) {
             if let match { heroControls(match) }
         }
