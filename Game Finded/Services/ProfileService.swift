@@ -99,12 +99,18 @@ struct ProfileService: ProfileServicing {
     // MARK: - Avatar (Supabase Storage)
 
     /// Uploads JPEG avatar data, saves the public URL on the profile, returns it.
+    ///
+    /// The picked photo is downsampled and re-encoded before it leaves the device:
+    /// PhotosPicker hands back the untouched camera original, which is multi-megabyte,
+    /// often HEIC despite the `image/jpeg` content type below, and usually rotated via
+    /// an EXIF flag. See `AvatarImage`.
     func uploadAvatar(_ data: Data) async throws -> String {
         let userId = try await client.auth.session.user.id
+        guard let jpeg = AvatarImage.prepare(data) else { throw AvatarImageError.unreadable }
         let path = "\(userId.uuidString).jpg"
         try await client.storage
             .from("avatars")
-            .upload(path, data: data, options: FileOptions(contentType: "image/jpeg", upsert: true))
+            .upload(path, data: jpeg, options: FileOptions(contentType: "image/jpeg", upsert: true))
 
         // Cache-bust so the freshly uploaded image displays immediately.
         let base = try client.storage.from("avatars").getPublicURL(path: path).absoluteString
