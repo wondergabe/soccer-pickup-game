@@ -44,7 +44,12 @@ struct DiscoveryView: View {
                 MatchDetailView(matchId: match.id, viewModel: viewModel)
             }
             .task { await viewModel.requestLocation() }
-            .onChange(of: selectedMatchId) { cardDrag = 0 }
+            // Reset only when a card is coming *in*. Zeroing it on dismissal would
+            // animate the offset back while the removal transition slides the card
+            // down — the two fight and the exit stutters.
+            .onChange(of: selectedMatchId) { _, newValue in
+                if newValue != nil { cardDrag = 0 }
+            }
         }
     }
 
@@ -164,7 +169,12 @@ struct DiscoveryView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
             .offset(y: cardDrag)
-            .simultaneousGesture(dismissDrag)
+            .opacity(CardDismiss.opacity(for: cardDrag))
+            // High-priority, not simultaneous: a recognized drag must take the
+            // gesture away from the button, or releasing a dismiss swipe also
+            // reads as a tap and pushes the detail screen on the way out. A plain
+            // tap never trips `minimumDistance`, so the button still gets it.
+            .highPriorityGesture(dismissDrag)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .id(game.id)   // slide-swap when tapping a different pin
         }
@@ -177,17 +187,27 @@ struct DiscoveryView: View {
             .padding(.top, 8)
     }
 
-    /// Downward drag follows the finger and dismisses past a threshold.
+    /// The gesture people reach for on a floating card of this shape: it follows
+    /// the finger down, rubber-bands against an upward pull, and lets go with a
+    /// light tap once the release — distance plus flick — clears the threshold.
+    /// All the math lives in `CardDismiss` so it can be reasoned about and tested.
     private var dismissDrag: some Gesture {
         DragGesture(minimumDistance: 12)
             .onChanged { value in
-                cardDrag = max(0, value.translation.height)
+                cardDrag = CardDismiss.offset(for: value.translation.height)
             }
             .onEnded { value in
-                if value.translation.height > 80 {
-                    withAnimation(reduceMotion ? nil : Motion.spring) { selectedMatchId = nil }
-                } else {
-                    withAnimation(Motion.snappy) { cardDrag = 0 }
+                let dismissing = CardDismiss.shouldDismiss(
+                    translation: value.translation.height,
+                    velocity: value.velocity.height
+                )
+                withAnimation(reduceMotion ? nil : Motion.spring) {
+                    if dismissing {
+                        Haptics.tap()
+                        selectedMatchId = nil
+                    } else {
+                        cardDrag = 0
+                    }
                 }
             }
     }
