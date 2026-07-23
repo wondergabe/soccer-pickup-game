@@ -23,8 +23,14 @@ final class StatsViewModel {
     /// Server-maintained tenure count, used for the games-played badge milestones.
     private(set) var gamesPlayed = 0
 
-    private let service = StatsService()
-    private let profileService = ProfileService()
+    private let service: StatsServicing
+    private let profileService: ProfileServicing
+
+    init(service: StatsServicing = StatsService(),
+         profileService: ProfileServicing = ProfileService()) {
+        self.service = service
+        self.profileService = profileService
+    }
 
     // MARK: - Aggregates
 
