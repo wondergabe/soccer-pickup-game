@@ -10,8 +10,16 @@
 import SwiftUI
 
 struct StatsView: View {
-    @State private var viewModel = StatsViewModel()
+    @State private var viewModel: StatsViewModel
     @State private var health = HealthManager()
+
+    /// Defaults to a production view model; the screenshot harness injects one seeded
+    /// with mock data. Backward compatible — `StatsView()` behaves exactly as before.
+    @MainActor
+    init(viewModel: StatsViewModel? = nil) {
+        _viewModel = State(initialValue: viewModel ?? StatsViewModel())
+    }
+
     // Badge celebration: seed on first load (no confetti for already-earned badges),
     // then celebrate only badges that newly appear this session.
     @State private var seenBadgeIDs: Set<String> = []

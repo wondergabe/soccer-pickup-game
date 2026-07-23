@@ -26,19 +26,34 @@ struct Game_FindedApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environment(auth)
-                .environment(router)
-                // Universal Links arrive as a browsing user-activity…
-                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-                    if let url = activity.webpageURL { router.openURL(url) }
-                }
-                // …custom-scheme (kickr://) links arrive here.
-                .onOpenURL { router.openURL($0) }
-                // Design is built around light surfaces; pin the scheme so the
-                // app looks the same regardless of the device appearance setting.
-                .preferredColorScheme(.light)
+            #if DEBUG
+            // App Store screenshot harness: launched with `-screenshots 1`, it renders
+            // real player screens seeded with offline demo data. Never reached in a
+            // normal launch, and compiled out entirely of Release builds.
+            if UserDefaults.standard.bool(forKey: "screenshots") {
+                ScreenshotHost()
+            } else {
+                productionRoot
+            }
+            #else
+            productionRoot
+            #endif
         }
+    }
+
+    private var productionRoot: some View {
+        ContentView()
+            .environment(auth)
+            .environment(router)
+            // Universal Links arrive as a browsing user-activity…
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                if let url = activity.webpageURL { router.openURL(url) }
+            }
+            // …custom-scheme (kickr://) links arrive here.
+            .onOpenURL { router.openURL($0) }
+            // Design is built around light surfaces; pin the scheme so the
+            // app looks the same regardless of the device appearance setting.
+            .preferredColorScheme(.light)
     }
 }
 
