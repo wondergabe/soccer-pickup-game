@@ -23,7 +23,9 @@ Deno.serve(async (req) => {
   // 1. Verify signature — reject anything unsigned or tampered.
   const signature = req.headers.get("stripe-signature");
   const secret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
-  if (!signature || !secret) return new Response("Missing signature.", { status: 400 });
+  if (!signature || !secret) {
+    return new Response("Missing signature.", { status: 400 });
+  }
 
   let event: any;
   try {
@@ -31,7 +33,9 @@ Deno.serve(async (req) => {
     // Async variant is required on Deno (Web Crypto).
     event = await stripe.webhooks.constructEventAsync(body, signature, secret);
   } catch (e) {
-    return new Response(`Bad signature: ${String((e as any)?.message ?? e)}`, { status: 400 });
+    return new Response(`Bad signature: ${String((e as any)?.message ?? e)}`, {
+      status: 400,
+    });
   }
 
   const admin = serviceClient();
@@ -48,11 +52,32 @@ Deno.serve(async (req) => {
             matchId: meta.match_id,
             playerId: meta.player_id,
             paymentIntentId: intent.id,
+            amountCents: intent.amount,
+            pricingSnapshotId: meta.pricing_snapshot_id,
+            pricingVersion: Number(meta.pricing_version) || undefined,
             position: meta.position || "any",
             note: meta.note || null,
           });
           if (!confirmed) {
             await refundUnavailablePayment(admin, stripe, intent.id);
+          } else {
+            // Capture Stripe's actual processing fee when the balance transaction
+            // is available; finance falls back to the modeled fee until then.
+            const detailed = await stripe.paymentIntents.retrieve(intent.id, {
+              expand: ["latest_charge.balance_transaction"],
+            });
+            const charge = typeof detailed.latest_charge === "object"
+              ? detailed.latest_charge
+              : null;
+            const balance =
+              charge && typeof charge.balance_transaction === "object"
+                ? charge.balance_transaction
+                : null;
+            if (balance?.fee != null) {
+              await admin.from("payments")
+                .update({ processing_fee_cents: balance.fee })
+                .eq("stripe_payment_intent_id", intent.id);
+            }
           }
         }
         break;
@@ -65,6 +90,17 @@ Deno.serve(async (req) => {
         await admin.from("payments")
           .update({ status: "failed", failed_at: new Date().toISOString() })
           .eq("stripe_payment_intent_id", intent.id);
+        if (meta.match_id) {
+          await admin.from("pricing_events").insert({
+            event_name: "payment_failed",
+            match_id: meta.match_id,
+            actor_id: meta.player_id ?? null,
+            dimensions: {
+              retail_price_cents: intent.amount ?? null,
+              pricing_version: Number(meta.pricing_version) || null,
+            },
+          });
+        }
 
         // Release a promoted-but-unpaid claim so the spot can go to the next player.
         if (meta.match_id && meta.player_id) {
@@ -84,14 +120,21 @@ Deno.serve(async (req) => {
         const paymentIntentId = charge.payment_intent as string | null;
         if (paymentIntentId) {
           const latestRefund = charge.refunds?.data?.[0]?.id ?? null;
-          await admin.from("payments")
+          const { data: payment } = await admin.from("payments")
             .update({
               refund_status: "refunded",
               refunded_cents: charge.amount_refunded ?? 0,
               refunded_at: new Date().toISOString(),
               stripe_refund_id: latestRefund,
             })
-            .eq("stripe_payment_intent_id", paymentIntentId);
+            .eq("stripe_payment_intent_id", paymentIntentId)
+            .select("match_id")
+            .maybeSingle();
+          if (payment?.match_id) {
+            await admin.rpc("recompute_match_economics", {
+              p_match_id: payment.match_id,
+            });
+          }
         }
         break;
       }
@@ -102,9 +145,19 @@ Deno.serve(async (req) => {
         const dispute = event.data.object;
         const paymentIntentId = dispute.payment_intent as string | null;
         if (paymentIntentId) {
-          await admin.from("payments")
-            .update({ disputed_at: new Date().toISOString() })
-            .eq("stripe_payment_intent_id", paymentIntentId);
+          const { data: payment } = await admin.from("payments")
+            .update({
+              disputed_at: new Date().toISOString(),
+              disputed_cents: dispute.amount ?? 0,
+            })
+            .eq("stripe_payment_intent_id", paymentIntentId)
+            .select("match_id")
+            .maybeSingle();
+          if (payment?.match_id) {
+            await admin.rpc("recompute_match_economics", {
+              p_match_id: payment.match_id,
+            });
+          }
         }
         break;
       }

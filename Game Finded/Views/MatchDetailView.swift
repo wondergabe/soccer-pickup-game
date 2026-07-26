@@ -432,8 +432,11 @@ struct MatchDetailView: View {
                 if match.slot?.isResidency == true {
                     Chip(text: "Weekly", tint: Brand.teal)
                 }
-                Chip(text: match.isPaid ? match.perHeadFee.formatted(.currency(code: "USD")) : "Free",
+                Chip(text: match.perHeadFeeText,
                      tint: Brand.primary)
+                if let promotion = match.pricingPromotionLabel {
+                    Chip(text: promotion, tint: Brand.teal)
+                }
                 if match.isFull {
                     Chip(text: "Full", tint: .red)
                 } else {
@@ -521,8 +524,9 @@ struct MatchDetailView: View {
                          subtitle: match.vibe.title)
                 let refundTier = RefundPolicy(kickoff: slot.startTime).current(now: Date())
                 InfoCard(title: "Join fee",
-                         value: match.isPaid ? match.perHeadFee.formatted(.currency(code: "USD")) : "Free",
-                         subtitle: match.isPaid ? refundTier.refundLabel : "No charge",
+                         value: match.perHeadFeeText,
+                         subtitle: match.isPaid ? refundTier.refundLabel
+                             : (match.hasAuthoritativePrice ? "No charge" : "Refresh required"),
                          subtitleColor: match.isPaid ? Self.refundColor(refundTier) : .secondary)
             }
         }
@@ -914,6 +918,7 @@ struct MatchDetailView: View {
         }
         if let position = match.waitlistPosition(of: userId) { return "You're #\(position) on the waitlist" }
         if match.isFull { return "Join waitlist · pay only if you get in" }
+        guard match.hasAuthoritativePrice else { return "Refresh price to join" }
         return match.isPaid ? "Join · \(match.perHeadFeeText)" : "Join — Free"
     }
 

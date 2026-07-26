@@ -406,13 +406,24 @@ final class GamesViewModel {
             actionError = "Payments are temporarily unavailable. Please try again soon."
             return
         }
+        if !joiningWaitlist, !match.hasAuthoritativePrice {
+            Haptics.warning()
+            actionError = "The price for this game is unavailable. Refresh before joining."
+            return
+        }
 
         do {
             if joiningWaitlist {
                 try await matchService.joinWaitlist(matchId: match.id, position: position, note: note)
             } else if match.isPaid {
                 // Paid game: Apple Pay is the very next thing the player sees.
-                try await payments.payAndJoin(matchId: match.id, position: position, note: note)
+                guard let quote = PaymentQuote(match: match) else { throw PaymentError.priceChanged }
+                try await payments.payAndJoin(
+                    matchId: match.id,
+                    quote: quote,
+                    position: position,
+                    note: note
+                )
             } else {
                 try await matchService.join(matchId: match.id, position: position, note: note)
             }
@@ -426,6 +437,9 @@ final class GamesViewModel {
         } catch PaymentError.cancelled {
             // User backed out of Apple Pay — not an error, just a gentle tap.
             Haptics.tap()
+        } catch PaymentError.priceChanged {
+            Haptics.warning()
+            actionError = "The price changed. Refresh the game and confirm the current total."
         } catch {
             Haptics.warning()
             actionError = Self.friendly(error)
@@ -439,6 +453,7 @@ final class GamesViewModel {
     /// and already-joined players are excluded.
     func quickJoinEligible(_ match: Match) -> Bool {
         guard !(prefs.defaultPosition ?? "").isEmpty else { return false }
+        guard match.hasAuthoritativePrice else { return false }
         // Paid games aren't quick-joinable while the kill-switch is off.
         if match.isPaid, !paymentsEnabled { return false }
         return match.spotsLeft > 0
@@ -600,10 +615,14 @@ final class GamesViewModel {
             return
         }
         do {
-            try await payments.payForClaim(matchId: match.id)
+            guard let quote = PaymentQuote(match: match) else { throw PaymentError.priceChanged }
+            try await payments.payForClaim(matchId: match.id, quote: quote)
             await load()
         } catch PaymentError.cancelled {
             Haptics.tap()
+        } catch PaymentError.priceChanged {
+            Haptics.warning()
+            actionError = "The price changed. Refresh the game and confirm the current total."
         } catch {
             Haptics.warning()
             actionError = Self.friendly(error)

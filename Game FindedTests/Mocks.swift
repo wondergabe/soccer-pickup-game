@@ -185,6 +185,7 @@ enum Fixtures {
                       joinedAt: Date? = nil, paymentDeadline: Date? = nil,
                       latitude: Double? = nil, longitude: Double? = nil,
                       basePrice: Double = 0, skillLevel: String = "all",
+                      pricePerPlayerCents: Int? = nil,
                       facilityId: UUID = UUID(), fieldSize: String = "6v6",
                       surface: String? = nil,
                       status: String = "open") -> Match {
@@ -212,8 +213,23 @@ enum Fixtures {
                                       createdAt: joinedAt ?? Date(), position: "cm", note: nil,
                                       paymentDeadline: nil))
         }
-        return Match(id: id, slotId: slot.id, hostId: UUID(), skillLevel: skillLevel, genderMix: "coed",
-                     playerCap: 12, minPlayers: 0, description: nil, status: status, slot: slot, reservations: roster)
+        let retailCents = pricePerPlayerCents ?? (basePrice > 0 ? 1_499 : 0)
+        return Match(
+            id: id,
+            slotId: slot.id,
+            hostId: UUID(),
+            skillLevel: skillLevel,
+            genderMix: "coed",
+            playerCap: 12,
+            minPlayers: 0,
+            description: nil,
+            status: status,
+            pricePerPlayerCents: retailCents,
+            pricingSnapshotId: UUID(),
+            pricingVersion: 1,
+            slot: slot,
+            reservations: roster
+        )
     }
 }
 
@@ -272,7 +288,13 @@ final class MockPaymentService: PaymentServicing {
     var historyResult: Result<[PaymentRecord], Error> = .success([])
 
     private(set) var payAndJoinCallCount = 0
-    private(set) var lastArgs: (matchId: UUID, position: String, note: String?)?
+    private(set) var lastArgs: (
+        matchId: UUID,
+        expectedPriceCents: Int,
+        pricingVersion: Int,
+        position: String,
+        note: String?
+    )?
     private(set) var previewRefundCallCount = 0
     private(set) var leavePaidMatchCallCount = 0
     private(set) var payForClaimCallCount = 0
@@ -282,10 +304,10 @@ final class MockPaymentService: PaymentServicing {
     /// Ordered log of calls, so tests can assert e.g. preview precedes leave.
     private(set) var callLog: [String] = []
 
-    func payAndJoin(matchId: UUID, position: String, note: String?) async throws {
+    func payAndJoin(matchId: UUID, quote: PaymentQuote, position: String, note: String?) async throws {
         if let payError { throw payError }
         payAndJoinCallCount += 1
-        lastArgs = (matchId, position, note)
+        lastArgs = (matchId, quote.amountCents, quote.version, position, note)
         callLog.append("join")
     }
 
@@ -305,7 +327,7 @@ final class MockPaymentService: PaymentServicing {
         return leaveRefund
     }
 
-    func payForClaim(matchId: UUID) async throws {
+    func payForClaim(matchId: UUID, quote: PaymentQuote) async throws {
         if let claimError { throw claimError }
         payForClaimCallCount += 1
         lastClaimMatchId = matchId

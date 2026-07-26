@@ -14,7 +14,27 @@ import Foundation
 /// (no error alert); everything else is a real failure.
 enum PaymentError: Error, Equatable {
     case cancelled
+    case priceChanged
     case failed(String)
+}
+
+/// The exact server snapshot the player most recently saw. The charge endpoint
+/// compares all three values before creating a PaymentIntent.
+struct PaymentQuote: Equatable {
+    let amountCents: Int
+    let snapshotId: UUID
+    let version: Int
+
+    init?(match: Match) {
+        guard
+            let amountCents = match.pricePerPlayerCents,
+            let snapshotId = match.pricingSnapshotId,
+            let version = match.pricingVersion
+        else { return nil }
+        self.amountCents = amountCents
+        self.snapshotId = snapshotId
+        self.version = version
+    }
 }
 
 /// The refund tier the server computed for a leave. Mirrors the edge function's
@@ -29,7 +49,7 @@ protocol PaymentServicing {
     /// Presents Apple Pay (with a card fallback) for the game's per-head fee,
     /// then has the server verify the charge and create the reservation.
     /// Throws `PaymentError.cancelled` if the player dismisses the sheet.
-    func payAndJoin(matchId: UUID, position: String, note: String?) async throws
+    func payAndJoin(matchId: UUID, quote: PaymentQuote, position: String, note: String?) async throws
 
     /// Server-computed refund the player would receive for leaving now, plus which
     /// tier applied — for the confirmation dialog / undo affordance. Reads only.
@@ -41,7 +61,7 @@ protocol PaymentServicing {
 
     /// Pays for a promoted `pending_payment` spot via the Apple Pay / PaymentSheet
     /// path, flipping it to confirmed. Throws `PaymentError.cancelled` on dismissal.
-    func payForClaim(matchId: UUID) async throws
+    func payForClaim(matchId: UUID, quote: PaymentQuote) async throws
 
     /// Remote kill-switch: whether paid joins are currently enabled. Defaults to true
     /// on any read failure so a transient error never blocks joining.

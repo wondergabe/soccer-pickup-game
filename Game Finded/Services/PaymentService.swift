@@ -3,8 +3,8 @@
 //  Game Finded
 //
 //  Apple Pay join fees, end to end:
-//    1. Ask `create-join-payment` for a Stripe PaymentIntent (amount computed
-//       server-side from the field fee).
+//    1. Ask `create-join-payment` for a Stripe PaymentIntent (amount read from
+//       the immutable server pricing snapshot).
 //    2. Present Stripe PaymentSheet — Apple Pay first, card as a fallback.
 //    3. On success, `confirm-join` re-verifies the charge and inserts the
 //       reservation (a webhook is the backstop if the app dies mid-pay).
@@ -22,36 +22,61 @@ import StripePaymentSheet
 final class PaymentService: PaymentServicing {
     private let client = SupabaseManager.shared.client
 
-    func payAndJoin(matchId: UUID, position: String, note: String?) async throws {
-        try await payViaSheet(matchId: matchId, position: position, note: note)
+    func payAndJoin(matchId: UUID, quote: PaymentQuote, position: String, note: String?) async throws {
+        try await payViaSheet(matchId: matchId, quote: quote, position: position, note: note)
     }
 
     /// Pays for a promoted `pending_payment` spot through the same PaymentSheet path
     /// as a fresh join. The deployed backend flips the existing reservation from
     /// `pending_payment` to `confirmed` when `confirm-join` verifies the charge, so
     /// no separate endpoint is needed here.
-    func payForClaim(matchId: UUID) async throws {
-        try await payViaSheet(matchId: matchId, position: "any", note: nil)
+    func payForClaim(matchId: UUID, quote: PaymentQuote) async throws {
+        try await payViaSheet(matchId: matchId, quote: quote, position: "any", note: nil)
     }
 
     /// Shared create-intent → PaymentSheet → confirm-join flow.
-    private func payViaSheet(matchId: UUID, position: String, note: String?) async throws {
+    private func payViaSheet(matchId: UUID, quote: PaymentQuote, position: String, note: String?) async throws {
         // 1. Server creates the PaymentIntent for the per-head fee. A per-attempt
         //    nonce makes intent creation idempotent (match + player + nonce), so a
         //    retried attempt reuses the same intent instead of spawning duplicates.
-        let intent: CreatePaymentResponse = try await client.functions.invoke(
-            "create-join-payment",
-            options: FunctionInvokeOptions(
-                body: CreatePaymentRequest(
-                    matchId: matchId.uuidString,
-                    position: position,
-                    note: note,
-                    attemptNonce: UUID().uuidString
+        let intent: CreatePaymentResponse
+        do {
+            intent = try await client.functions.invoke(
+                "create-join-payment",
+                options: FunctionInvokeOptions(
+                    body: CreatePaymentRequest(
+                        matchId: matchId.uuidString,
+                        expectedPriceCents: quote.amountCents,
+                        expectedPricingSnapshotId: quote.snapshotId.uuidString,
+                        expectedPricingVersion: quote.version,
+                        position: position,
+                        note: note,
+                        attemptNonce: UUID().uuidString
+                    )
                 )
             )
-        )
+        } catch {
+            if let functionsError = error as? FunctionsError,
+               case let .httpError(_, data) = functionsError,
+               let payload = try? JSONDecoder().decode(FunctionErrorResponse.self, from: data),
+               payload.errorCode == "PRICE_CHANGED" {
+                throw PaymentError.priceChanged
+            }
+            let message = error.localizedDescription.lowercased()
+            if message.contains("price_changed") || message.contains("price changed") {
+                throw PaymentError.priceChanged
+            }
+            throw error
+        }
         guard let clientSecret = intent.clientSecret, let paymentIntentId = intent.paymentIntentId else {
             throw PaymentError.failed("This game is free — no payment needed.")
+        }
+        guard
+            intent.amountCents == quote.amountCents,
+            intent.pricingSnapshotId == quote.snapshotId,
+            intent.pricingVersion == quote.version
+        else {
+            throw PaymentError.priceChanged
         }
 
         // 2. Present Apple Pay / card sheet.
@@ -161,6 +186,9 @@ final class PaymentService: PaymentServicing {
 
     private struct CreatePaymentRequest: Encodable {
         let matchId: String
+        let expectedPriceCents: Int
+        let expectedPricingSnapshotId: String
+        let expectedPricingVersion: Int
         let position: String
         let note: String?
         let attemptNonce: String
@@ -170,7 +198,13 @@ final class PaymentService: PaymentServicing {
         let clientSecret: String?
         let paymentIntentId: String?
         let amountCents: Int?
+        let pricingSnapshotId: UUID?
+        let pricingVersion: Int?
         let free: Bool?
+    }
+
+    private struct FunctionErrorResponse: Decodable {
+        let errorCode: String?
     }
 
     private struct ConfirmJoinRequest: Encodable {

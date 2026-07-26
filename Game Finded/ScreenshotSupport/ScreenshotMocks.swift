@@ -65,10 +65,10 @@ struct DemoStatsService: StatsServicing {
 // MARK: - Payments
 
 struct DemoPaymentService: PaymentServicing {
-    func payAndJoin(matchId: UUID, position: String, note: String?) async throws {}
+    func payAndJoin(matchId: UUID, quote: PaymentQuote, position: String, note: String?) async throws {}
     func previewRefund(matchId: UUID) async throws -> (amount: Decimal, tier: RefundTier) { (0, .none) }
     func leavePaidMatch(matchId: UUID) async throws -> Decimal { 0 }
-    func payForClaim(matchId: UUID) async throws {}
+    func payForClaim(matchId: UUID, quote: PaymentQuote) async throws {}
     func paymentsEnabled() async -> Bool { true }
     func fetchPaymentHistory() async throws -> [PaymentRecord] { [] }
 }

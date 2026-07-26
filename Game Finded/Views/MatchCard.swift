@@ -191,9 +191,12 @@ struct MatchCard: View {
             TagChip(text: match.vibe.chipLabel)
             TagChip(text: match.genderLabel)
             // Cost up front, so it isn't a surprise at the Join sheet.
-            TagChip(text: match.isPaid ? match.perHeadFee.formatted(.currency(code: "USD")) : "Free",
+            TagChip(text: match.perHeadFeeText,
                     systemImage: match.isPaid ? "creditcard.fill" : nil,
                     tint: match.isPaid ? Brand.primary : .secondary)
+            if let promotion = match.pricingPromotionLabel {
+                TagChip(text: promotion, systemImage: "tag.fill", tint: Brand.teal)
+            }
         }
     }
 

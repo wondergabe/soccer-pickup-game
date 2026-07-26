@@ -9,8 +9,10 @@ reservation. The Stripe **secret** key lives only here — never in the app.
 | Path | Purpose |
 |------|---------|
 | `migrations/20260713000000_payments.sql` | `payments` ledger + RLS; restricts client reservation inserts to free games |
-| `functions/create-join-payment/` | Creates a PaymentIntent for the server-computed per-head fee |
+| `migrations/20260726070000_sustainable_game_pricing.sql` | Purchased blocks, allocations, immutable retail snapshots, contribution guardrail, actual economics |
+| `functions/create-join-payment/` | Creates a PaymentIntent from the immutable retail snapshot and rejects stale quotes |
 | `functions/confirm-join/` | Verifies the PaymentIntent + inserts the reservation (instant path) |
+| `functions/cancel-booking-block/` | Admin cancellation/refund fan-out for every game sharing purchased inventory |
 | `functions/stripe-webhook/` | `payment_intent.succeeded` backstop (idempotent) |
 | `functions/_shared/` | Stripe/Supabase clients, `fulfillJoin`, pricing math (+ tests) |
 
@@ -27,11 +29,17 @@ supabase db push
 # 3. Functions
 supabase functions deploy create-join-payment
 supabase functions deploy confirm-join
+supabase functions deploy cancel-booking-block
+supabase functions deploy enforce-min-players --no-verify-jwt
 supabase functions deploy stripe-webhook --no-verify-jwt
 
 # 4. Tests (optional)
 deno test supabase/functions/_shared/pricing.test.ts
 ```
+
+Feature 1 has a coordinated activation gate; follow
+[`PRICING_DEPLOYMENT.md`](PRICING_DEPLOYMENT.md) before enabling paid launch
+inventory.
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` are injected
 automatically into deployed functions — no need to set them.
@@ -40,8 +48,9 @@ automatically into deployed functions — no need to set them.
 
 1. Enable **Apple Pay** (Settings → Payment methods) and register your Apple
    Merchant ID — Stripe manages the Apple Pay payment-processing certificate.
-2. Add a **webhook endpoint** → URL `https://<project>.supabase.co/functions/v1/stripe-webhook`,
-   event `payment_intent.succeeded`. Copy its signing secret into
+2. Add a **webhook endpoint** → URL `https://<project>.supabase.co/functions/v1/stripe-webhook`
+   for `payment_intent.succeeded`, `payment_intent.payment_failed`,
+   `charge.refunded`, and `charge.dispute.created`. Copy its signing secret into
    `STRIPE_WEBHOOK_SECRET` above.
 
 ## Reservation-insert RLS note

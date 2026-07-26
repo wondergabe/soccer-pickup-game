@@ -11,6 +11,9 @@ verify_jwt = true
 [functions.cancel-match]
 verify_jwt = true
 
+[functions.cancel-booking-block]
+verify_jwt = true
+
 [functions.leave-paid-match]
 verify_jwt = true
 

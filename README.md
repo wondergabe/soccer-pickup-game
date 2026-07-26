@@ -107,7 +107,7 @@ owners run an admin panel.
 - **Auth / onboarding:** `AuthView` (email/password + Sign in with Apple), `OnboardingFlowView` (premium first-run: BrandLockup welcome, name + photo, position grid, permission primers, confetti finish; no skill question)
 - **Discovery:** `GamesView` (day-grouped feed, skill/gender/spots/distance filters, host `+`), `DiscoveryView` (MapKit soccer-ball pins color-coded by availability → `MatchDetailView`), `MatchCard` (shared), `MatchDetailView` (hero, min-to-run confidence bar, host bio, roster, where/when/what-to-bring, directions, sticky join/leave, post-game stat + rate sheets)
 - **Hosting:** `HostSlotPickerSheet`, `HostGameSheet`, `EditGameSheet`
-- **Joining:** `JoinGameSheet` (position, note, confirm; Apple Pay fee split for paid games)
+- **Joining:** `JoinGameSheet` (position, note, one server-authoritative all-in total; Apple Pay for paid games)
 - **Host application:** `ApplyHostSheet`
 - **Profile:** profile card in `MainTabView`, `ProfileEditView`, `PaymentHistoryView` (ledger cards tinted by outcome)
 - **Facility mgmt (operators):** `FacilityHomeView` → `FacilityHubView` (overview/fields/playtimes/pricing/blackouts/details/managers) + `FacilityOnboardingWizard` (create→publish→confetti). Input sheets in `FacilityManagerSheets.swift`; `RuleSummaryFormatter` (pure) renders rules as "Mon–Fri 6–10pm"
@@ -132,7 +132,7 @@ owners run an admin panel.
 - **Tables:** `facilities` (`status` enum), `fields` (`is_active`), `availability_rules`, `slots`, `matches`, `reservations`, `profiles`, `game_stats`, `field_blackouts`, `host_applications`, `payments`, `reconciliation_log`, `facility_managers`
 - **Key RPCs:** `host_match`, `cancel_match`, `generate_slots`, `admin_*`, `create_facility_full`, `publish_facility`, `update_slot_price`, `regenerate_slots`, `facility_dashboard` — all `SECURITY DEFINER` + `search_path=public`, guarded by `assert_can_manage_facility`. Boolean RLS helpers: `can_manage_facility`/`can_manage_field`/`is_admin`
 - **Edge Functions:** `create-join-payment` (Stripe PaymentIntent), `confirm-join` (verify + confirm reservation), `stripe-webhook` (payment backstop), `reconcile-payments` (nightly Stripe ↔ ledger audit and safe recovery), `dispatch-push` (Vault-authenticated APNs outbox delivery), `_shared/` pricing, refunds, reconciliation, APNs, and clients
-- **Payment flow:** client `payAndJoin` → `create-join-payment` (server computes fee = basePrice/playerCap) → `PaymentSheet` → `confirm-join`. Webhook is the backstop if the app dies mid-flow
+- **Payment flow:** client `payAndJoin` sends the displayed snapshot/version/cents → `create-join-payment` reads the immutable server retail price and rejects stale quotes → `PaymentSheet` → `confirm-join` verifies the same quote. The webhook is the backstop if the app dies mid-flow
 
 ## Capabilities / Entitlements
 

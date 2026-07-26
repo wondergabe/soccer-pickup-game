@@ -106,13 +106,15 @@ struct GamesViewModelTests {
         let match = MockMatchService()
         let payments = MockPaymentService()
         let notifications = MockNotificationService()
-        let game = Fixtures.match(startInHours: 24, basePrice: 180)   // $15 / head
+        let game = Fixtures.match(startInHours: 24, pricePerPlayerCents: 1_499)
         let vm = makeVM(match: match, notifications: notifications, payments: payments)
 
         await vm.join(game, position: "cm", note: "hi")
 
         #expect(payments.payAndJoinCallCount == 1)
         #expect(payments.lastArgs?.matchId == game.id)
+        #expect(payments.lastArgs?.expectedPriceCents == 1_499)
+        #expect(payments.lastArgs?.pricingVersion == game.pricingVersion)
         #expect(match.joinCallCount == 0)   // paid path skips the direct insert
         #expect(notifications.scheduled.contains { $0.id == game.id.uuidString })
         #expect(vm.actionError == nil)
@@ -140,6 +142,34 @@ struct GamesViewModelTests {
         await vm.join(Fixtures.match(basePrice: 180), position: "cm", note: nil)
 
         #expect(vm.actionError != nil)
+    }
+
+    @Test func join_stalePrice_requiresRefreshAndNeverFallsBackToWholesale() async {
+        let match = MockMatchService()
+        let payments = MockPaymentService()
+        payments.payError = PaymentError.priceChanged
+        let vm = makeVM(match: match, payments: payments)
+
+        await vm.join(Fixtures.match(pricePerPlayerCents: 1_499), position: "cm", note: nil)
+
+        #expect(match.joinCallCount == 0)
+        #expect(vm.actionError?.contains("price changed") == true)
+    }
+
+    @Test func join_missingSnapshot_isBlockedBeforeAnyJoinMutation() async {
+        let match = MockMatchService()
+        let payments = MockPaymentService()
+        let vm = makeVM(match: match, payments: payments)
+        var game = Fixtures.match(basePrice: 235)
+        game.pricePerPlayerCents = nil
+        game.pricingSnapshotId = nil
+        game.pricingVersion = nil
+
+        await vm.join(game, position: "cm", note: nil)
+
+        #expect(match.joinCallCount == 0)
+        #expect(payments.payAndJoinCallCount == 0)
+        #expect(vm.actionError?.contains("unavailable") == true)
     }
 
     @Test func join_freeGame_usesDirectInsertNotPayment() async {

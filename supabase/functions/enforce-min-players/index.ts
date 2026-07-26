@@ -12,7 +12,8 @@
 import { serviceClient, stripe } from "../_shared/supabase.ts";
 import { refundAllConfirmed } from "../_shared/payments.ts";
 
-const AUTO_CANCEL_REASON = "Not enough players joined, so this game was cancelled 2 hours before kickoff. You've been fully refunded.";
+const AUTO_CANCEL_REASON =
+  "Not enough players joined, so this game was cancelled 2 hours before kickoff. You've been fully refunded.";
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") {
@@ -29,7 +30,9 @@ Deno.serve(async (req) => {
     if (authError) throw authError;
     if (authorized !== true) return json({ error: "Forbidden." }, 403);
 
-    const { data: candidates, error } = await admin.rpc("matches_below_minimum");
+    const { data: candidates, error } = await admin.rpc(
+      "matches_below_minimum",
+    );
     if (error) throw error;
 
     const cancelled: unknown[] = [];
@@ -44,6 +47,14 @@ Deno.serve(async (req) => {
         p_reason: AUTO_CANCEL_REASON,
       });
       if (cancelErr) throw cancelErr;
+      await admin.from("pricing_events").insert({
+        event_name: "game_cancelled_below_minimum",
+        match_id: matchId,
+        dimensions: {
+          refunded_count: summary.refundedCount,
+          refund_failure_count: summary.failedCount,
+        },
+      });
       totalFailures += summary.failedCount;
       cancelled.push({
         matchId,
@@ -54,11 +65,15 @@ Deno.serve(async (req) => {
 
     // Retry incomplete refunds from earlier cancellations. This is what turns a
     // recorded transient Stripe failure into eventual automatic recovery.
-    const { data: retryMatches, error: retryError } = await admin.rpc("matches_requiring_refund_retry");
+    const { data: retryMatches, error: retryError } = await admin.rpc(
+      "matches_requiring_refund_retry",
+    );
     if (retryError) throw retryError;
 
     const retried: unknown[] = [];
-    const newlyCancelled = new Set((candidates ?? []).map((row: { match_id: string }) => row.match_id));
+    const newlyCancelled = new Set(
+      (candidates ?? []).map((row: { match_id: string }) => row.match_id),
+    );
     for (const row of retryMatches ?? []) {
       const matchId = (row as { match_id: string }).match_id;
       if (newlyCancelled.has(matchId)) continue;
@@ -83,7 +98,10 @@ Deno.serve(async (req) => {
     );
   } catch (e) {
     console.error("minimum-player enforcement failed", e);
-    return json({ error: String((e as { message?: string })?.message ?? e) }, 500);
+    return json(
+      { error: String((e as { message?: string })?.message ?? e) },
+      500,
+    );
   }
 });
 
