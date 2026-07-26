@@ -6,8 +6,9 @@
 //  the SECURITY DEFINER reporting RPCs — `facility_dashboard`,
 //  `facility_earnings_summary`, and `facility_utilization` — that the shared
 //  Supabase backend exposes to facility managers (the same data the getkickr.com
-//  portal reads). The app never writes facility data; those flows live in the
-//  portal. Money arrives as integer cents (bigint); fill rate as a 0–1 numeric.
+//  portal reads). General facility configuration stays in the portal; the app has
+//  only a narrow recurring-game approval action. Money arrives as integer cents
+//  (bigint); fill rate as a 0–1 numeric.
 //
 
 import Foundation

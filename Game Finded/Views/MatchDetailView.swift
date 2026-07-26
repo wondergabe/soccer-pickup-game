@@ -429,6 +429,9 @@ struct MatchDetailView: View {
     private func chips(_ match: Match) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                if match.slot?.isResidency == true {
+                    Chip(text: "Weekly", tint: Brand.teal)
+                }
                 Chip(text: match.isPaid ? match.perHeadFee.formatted(.currency(code: "USD")) : "Free",
                      tint: Brand.primary)
                 if match.isFull {

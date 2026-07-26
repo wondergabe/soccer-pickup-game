@@ -490,13 +490,20 @@ final class MockFacilityAdminService: FacilityAdminServicing {
     var dashboardResult: Result<FacilityDashboard, Error> = .failure(TestError.notStubbed)
     var earningsResult: Result<FacilityEarnings, Error> = .failure(TestError.notStubbed)
     var utilizationResult: Result<[FacilityUtilizationBucket], Error> = .success([])
+    var residencyCandidatesResult: Result<[ResidencyCandidate], Error> = .success([])
+    var recurringSeriesResult: Result<[RecurringGameSeries], Error> = .success([])
+    var residencyMutationError: Error?
 
     private(set) var managedCallCount = 0
     private(set) var dashboardCallCount = 0
     private(set) var earningsCallCount = 0
     private(set) var utilizationCallCount = 0
+    private(set) var candidatesCallCount = 0
+    private(set) var seriesCallCount = 0
     private(set) var requestedPeriods: [EarningsPeriod] = []
     private(set) var lastUtilizationWeeks: Int?
+    private(set) var approvalCalls: [(facilityId: UUID, sourceMatchId: UUID)] = []
+    private(set) var endedResidencyIds: [UUID] = []
 
     func managedFacilities() async throws -> [Facility] {
         managedCallCount += 1
@@ -515,6 +522,22 @@ final class MockFacilityAdminService: FacilityAdminServicing {
         utilizationCallCount += 1
         lastUtilizationWeeks = weeks
         return try utilizationResult.get()
+    }
+    func residencyCandidates(facilityId: UUID) async throws -> [ResidencyCandidate] {
+        candidatesCallCount += 1
+        return try residencyCandidatesResult.get()
+    }
+    func recurringGameSeries(facilityId: UUID) async throws -> [RecurringGameSeries] {
+        seriesCallCount += 1
+        return try recurringSeriesResult.get()
+    }
+    func approveResidency(facilityId: UUID, sourceMatchId: UUID) async throws {
+        if let residencyMutationError { throw residencyMutationError }
+        approvalCalls.append((facilityId, sourceMatchId))
+    }
+    func endResidency(id: UUID) async throws {
+        if let residencyMutationError { throw residencyMutationError }
+        endedResidencyIds.append(id)
     }
 }
 
@@ -579,6 +602,30 @@ extension Fixtures {
                                   claimedCount: claimedCount, filledCount: filledCount,
                                   selloutCount: selloutCount, grossCents: grossCents,
                                   unsoldCents: unsoldCents)
+    }
+
+    static func residencyCandidate(
+        sourceMatchId: UUID = UUID(),
+        streakLength: Int = 3,
+        avgFill: Double = 0.96
+    ) -> ResidencyCandidate {
+        ResidencyCandidate(
+            hostId: UUID(), hostName: "Gabe", fieldId: UUID(), fieldName: "Pod 1",
+            weekday: 2, startMinute: 1_200, durationMinutes: 90, playerCap: 12,
+            streakLength: streakLength, avgFill: avgFill, netRevenueCents: 42_000,
+            sourceMatchId: sourceMatchId
+        )
+    }
+
+    static func recurringSeries(
+        id: UUID = UUID(),
+        status: String = "active"
+    ) -> RecurringGameSeries {
+        RecurringGameSeries(
+            id: id, hostName: "Gabe", fieldName: "Pod 1", weekday: 2,
+            startMinute: 1_200, playerCap: 12, status: status,
+            nextGameAt: Date(timeIntervalSince1970: 1_800_000_000)
+        )
     }
 }
 

@@ -79,9 +79,10 @@ struct MatchCard: View {
         }
     }
 
-    /// "City · 3.2 mi" — collapses gracefully when either piece is missing.
+    /// "Weekly · City · 3.2 mi" — collapses gracefully when pieces are missing.
     private var subtitle: String? {
         var parts: [String] = []
+        if match.slot?.isResidency == true { parts.append("Weekly") }
         if let city = match.slot?.facility?.city { parts.append(city) }
         if let distanceMiles { parts.append(Self.mileText(distanceMiles)) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")

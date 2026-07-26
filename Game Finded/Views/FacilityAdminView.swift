@@ -2,11 +2,10 @@
 //  FacilityAdminView.swift
 //  Game Finded
 //
-//  The read-only facility-operator surface, reached from Profile → Facility when
-//  the signed-in user manages one or more facilities. FacilityAdminView lists the
-//  managed facilities; FacilityDashboardView shows one facility's KPIs, earnings,
-//  and utilization. Every number comes from the shared Supabase reporting RPCs —
-//  the same data the getkickr.com portal reads. No writes happen here.
+//  The facility-operator surface, reached from Profile → Facility when the signed-
+//  in user manages one or more facilities. It combines live reporting with the
+//  narrow, manager-approved weekly-game workflow. Every row comes from Supabase;
+//  no facility or customer data is bundled in the app.
 //
 
 import SwiftUI
@@ -61,6 +60,7 @@ struct FacilityAdminView: View {
 struct FacilityDashboardView: View {
     @State private var viewModel: FacilityAdminViewModel
     @State private var selectedPeriod: EarningsPeriod
+    @State private var seriesPendingEnd: RecurringGameSeries?
 
     init(facility: Facility) {
         let vm = FacilityAdminViewModel(facility: facility)
@@ -104,6 +104,26 @@ struct FacilityDashboardView: View {
         } message: {
             Text(viewModel.actionError ?? "")
         }
+        .confirmationDialog(
+            "End this weekly series?",
+            isPresented: Binding(
+                get: { seriesPendingEnd != nil },
+                set: { if !$0 { seriesPendingEnd = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let series = seriesPendingEnd {
+                Button("End future generation", role: .destructive) {
+                    seriesPendingEnd = nil
+                    Task { await viewModel.end(series) }
+                }
+            }
+            Button("Keep weekly series", role: .cancel) {
+                seriesPendingEnd = nil
+            }
+        } message: {
+            Text("Already scheduled games stay on the calendar because their field time has been purchased. No additional weeks will be created.")
+        }
     }
 
     // MARK: Loaded
@@ -112,8 +132,120 @@ struct FacilityDashboardView: View {
         if let dashboard = viewModel.dashboard {
             kpiSection(dashboard)
         }
+        weeklyGamesSection
         earningsSection
         utilizationSection
+    }
+
+    // MARK: Weekly games
+
+    private var weeklyGamesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeader("WEEKLY GAMES")
+
+            if viewModel.residencyCandidates.isEmpty && viewModel.recurringSeries.isEmpty {
+                unavailableCard("No weekly opportunities yet. A game becomes eligible after filling at least 90% of its spots three times in four weeks.")
+            } else {
+                if !viewModel.residencyCandidates.isEmpty {
+                    Text("Ready for approval")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.leading, 4)
+                    ForEach(viewModel.residencyCandidates) { candidate in
+                        residencyCandidateCard(candidate)
+                    }
+                }
+
+                if !viewModel.recurringSeries.isEmpty {
+                    Text("Current series")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.leading, 4)
+                        .padding(.top, viewModel.residencyCandidates.isEmpty ? 0 : 4)
+                    ForEach(viewModel.recurringSeries) { series in
+                        recurringSeriesCard(series)
+                    }
+                }
+            }
+        }
+    }
+
+    private func residencyCandidateCard(_ candidate: ResidencyCandidate) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "repeat.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(Brand.primary)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(candidate.scheduleText)
+                        .font(.headline)
+                    Text("\(candidate.fieldName) · \(candidate.hostName ?? "Approved host")")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+            }
+
+            HStack(spacing: 8) {
+                TagChip(text: "\(candidate.streakLength) strong games", tint: Brand.teal)
+                TagChip(text: "\(candidate.fillPercent)% average fill", tint: Brand.primary)
+            }
+
+            Text("\(candidate.revenueText) collected across qualifying games. Approval creates only the next two weekly occurrences; players still join and pay for each game.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
+            Button {
+                Task { await viewModel.approve(candidate) }
+            } label: {
+                HStack {
+                    if viewModel.residencyActionId == candidate.id {
+                        ProgressView().tint(.white)
+                    } else {
+                        Image(systemName: "checkmark.seal.fill")
+                    }
+                    Text("Make this game weekly")
+                }
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Brand.primary)
+            .disabled(viewModel.residencyActionId != nil)
+        }
+        .padding(16)
+        .card()
+    }
+
+    private func recurringSeriesCard(_ series: RecurringGameSeries) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: series.isPaused ? "pause.circle.fill" : "calendar.badge.checkmark")
+                    .font(.title2)
+                    .foregroundStyle(series.isPaused ? Brand.warning : Brand.primary)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Text(series.scheduleText).font(.headline)
+                        if series.isPaused {
+                            TagChip(text: "Paused", tint: Brand.warning)
+                        }
+                    }
+                    Text("\(series.fieldName) · \(series.hostName ?? "Approved host")")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text(series.nextGameText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+            }
+
+            Button("End weekly series", role: .destructive) {
+                seriesPendingEnd = series
+            }
+            .font(.footnote.weight(.semibold))
+            .disabled(viewModel.residencyActionId != nil)
+        }
+        .padding(16)
+        .card()
     }
 
     // MARK: KPIs

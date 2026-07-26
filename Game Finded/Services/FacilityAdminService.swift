@@ -2,8 +2,8 @@
 //  FacilityAdminService.swift
 //  Game Finded
 //
-//  Supabase-backed implementation of the read-only facility-operator surface.
-//  Each method calls a reporting RPC; the server enforces manager/admin access
+//  Supabase-backed implementation of the facility-operator surface.
+//  Each method calls a scoped RPC; the server enforces manager/admin access
 //  via assert_can_manage_facility, so the client is never trusted. The
 //  single-row RPCs (`facility_dashboard`, `facility_earnings_summary`) return a
 //  one-element set over PostgREST, so we decode an array and take the first row.
@@ -49,11 +49,44 @@ struct FacilityAdminService: FacilityAdminServicing {
             .value
     }
 
+    func residencyCandidates(facilityId: UUID) async throws -> [ResidencyCandidate] {
+        try await client
+            .rpc("detect_residency_candidates",
+                 params: FacilityParam(p_facility_id: facilityId))
+            .execute()
+            .value
+    }
+
+    func recurringGameSeries(facilityId: UUID) async throws -> [RecurringGameSeries] {
+        try await client
+            .rpc("list_residencies", params: FacilityParam(p_facility_id: facilityId))
+            .execute()
+            .value
+    }
+
+    func approveResidency(facilityId: UUID, sourceMatchId: UUID) async throws {
+        try await client
+            .rpc("approve_residency_candidate",
+                 params: ApprovalParam(
+                    p_facility_id: facilityId,
+                    p_source_match_id: sourceMatchId
+                 ))
+            .execute()
+    }
+
+    func endResidency(id: UUID) async throws {
+        try await client
+            .rpc("end_residency", params: ResidencyParam(p_residency_id: id))
+            .execute()
+    }
+
     // MARK: - Encodable RPC params (snake_case to match the function signatures)
 
     private struct FacilityParam: Encodable { let p_facility_id: UUID }
     private struct EarningsParam: Encodable { let p_facility_id: UUID; let p_period: String }
     private struct UtilizationParam: Encodable { let p_facility_id: UUID; let p_weeks: Int }
+    private struct ApprovalParam: Encodable { let p_facility_id: UUID; let p_source_match_id: UUID }
+    private struct ResidencyParam: Encodable { let p_residency_id: UUID }
 }
 
 /// The single-row reporting RPCs always return a row for a facility the caller

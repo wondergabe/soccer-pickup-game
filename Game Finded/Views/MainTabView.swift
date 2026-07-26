@@ -116,7 +116,7 @@ private struct ProfileView: View {
                         .buttonStyle(.plain)
                     }
 
-                    // Facility — read-only operator dashboard for managers.
+                    // Facility — live reporting + demand-backed weekly-game approval.
                     if viewModel.managesFacilities {
                         VStack(alignment: .leading, spacing: 10) {
                             sectionLabel("FACILITY")
