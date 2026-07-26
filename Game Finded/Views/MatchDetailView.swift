@@ -30,6 +30,7 @@ struct MatchDetailView: View {
     @State private var showEditGame = false
     @State private var showCancelConfirm = false
     @State private var showCalendarError = false
+    @State private var showHealthTrackingPrimer = false
     @State private var copiedGate = false
     @State private var hostProfile: Profile?
     @Environment(\.openURL) private var openURL
@@ -75,6 +76,9 @@ struct MatchDetailView: View {
                         if viewModel.hasSharedBlockConflict(match) {
                             sharedBlockWarning(match)
                         }
+                        if shouldShowHealthTracking(match) {
+                            healthTrackingCard(match)
+                        }
                         if match.minPlayers > 0 { confidenceBar(match) }
                         infoGrid(match)
                         refundPolicySection(match)
@@ -119,10 +123,15 @@ struct MatchDetailView: View {
                     }
                 }
                 .sheet(isPresented: $showStatsSheet) {
-                    StatsLogSheet(matchId: match.id) {
+                    StatsLogSheet(match: match) {
                         // Flip the card to "Edit stats" immediately; the refresh confirms it.
                         viewModel.markStatsLogged(match.id)
                         Task { await viewModel.load() }
+                    }
+                }
+                .sheet(isPresented: $showHealthTrackingPrimer) {
+                    if let kickoff = match.slot?.startTime {
+                        HealthTrackingPrimerSheet(kickoff: kickoff)
                     }
                 }
                 .sheet(isPresented: $showRateHost) {
@@ -224,6 +233,32 @@ struct MatchDetailView: View {
         guard let slot = match.slot else { return false }
         let now = Date()
         return now >= slot.startTime.addingTimeInterval(-3 * 3600) && now <= slot.endTime
+    }
+
+    private func shouldShowHealthTracking(_ match: Match) -> Bool {
+        guard isGameDay(match), !isPast(match) else { return false }
+        return match.isConfirmed(by: viewModel.currentUserId)
+            || match.isHosted(by: viewModel.currentUserId)
+    }
+
+    private func healthTrackingCard(_ match: Match) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Track with Apple Health", systemImage: "heart.fill")
+                .font(.headline)
+                .foregroundStyle(Brand.primary)
+            Text("Start a Soccer workout on your Apple Watch or connected wearable. Your session metrics will appear in the post-game recap.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Button {
+                Haptics.tap()
+                showHealthTrackingPrimer = true
+            } label: {
+                Label("How to track this game", systemImage: "figure.soccer")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .card()
     }
 
     /// Full-bleed, brand-gradient game-day hero: a live countdown as the centerpiece,

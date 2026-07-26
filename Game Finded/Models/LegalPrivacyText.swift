@@ -100,7 +100,7 @@ extension LegalDocumentText {
     | Category | Examples |
     |---|---|
     | **Precise geolocation** | GPS-level coordinates from your device, read **only while the app is in use and only if you grant permission**. Coordinates are used on your device to sort and filter games by distance. They are **not transmitted to or stored on our servers.** |
-    | **Apple Health data** | If you grant permission, we read soccer workouts, active energy, distance, resting heart rate, and step count from HealthKit to display your own stats. This data is read **on your device only** and is **never transmitted to our servers or to any third party**. You can revoke access at any time in the Health app. |
+    | **Apple Health data** | If you grant permission, we read Soccer workouts, workout time, active energy, distance, heart rate, resting heart rate, and step count from HealthKit to display your own stats. This data is read **on your device only** and is **never transmitted to our servers or to any third party**. To remember which workout belongs to a kickr game, the app stores only that workout's identifier in its private on-device storage. You can revoke Health access at any time in the Health app. |
     | **Device and technical data** | Device model, operating system version, app version, and crash information reported to Apple, plus IP address and request metadata recorded by our backend provider for security and abuse prevention |
     | **Usage data** | Which games you open, search, and filter for, recorded as part of operating the Services |
     | **Cookies and similar technologies** | On getkickr.com only. See Section 7. |
@@ -140,7 +140,7 @@ extension LegalDocumentText {
     | Booking and game history | [APPROVED BOOKING RETENTION PERIOD AND PURPOSE] |
     | Payment records | [APPROVED FINANCIAL RETENTION PERIOD AND LEGAL BASIS] |
     | Precise location data | Not retained. Coordinates are used in memory on your device and discarded; they are never stored on our servers |
-    | Apple Health data | Not retained. Read on your device for display only |
+    | Apple Health data | Health metrics are not copied to or retained by kickr. Apple Health remains the source of record. A workout identifier may be retained in private on-device app storage solely to remember which workout belongs to a game; it is removed when the app's local data is deleted |
     | Notes, ratings, and reviews | [APPROVED USER-CONTENT RETENTION AND DE-IDENTIFICATION RULE] |
     | Safety, conduct, and incident reports | [APPROVED SAFETY RETENTION AND LEGAL-HOLD RULE] |
     | Server and security logs | [APPROVED LOG RETENTION PERIOD] |

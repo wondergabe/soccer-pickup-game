@@ -65,7 +65,7 @@ struct GamesViewModelTests {
 
     // MARK: Join → schedule reminder
 
-    @Test func join_futureGame_schedulesReminderAndJoins() async {
+    @Test func join_futureGame_schedulesGameAndHealthTrackingReminders() async {
         let match = MockMatchService()
         let notifications = MockNotificationService()
         let game = Fixtures.match(startInHours: 24)
@@ -75,16 +75,20 @@ struct GamesViewModelTests {
 
         #expect(match.joinCallCount == 1)
         #expect(notifications.scheduled.contains { $0.id == game.id.uuidString })
+        #expect(notifications.scheduled.contains { $0.id == "health-\(game.id.uuidString)" })
     }
 
-    @Test func join_gameSoonerThanTwoHours_skipsReminder() async {
+    @Test func join_gameSoonerThanTwoHours_stillSchedulesFifteenMinuteHealthReminder() async {
         let notifications = MockNotificationService()
         let game = Fixtures.match(startInHours: 1)   // remind-at is in the past
         let vm = makeVM(notifications: notifications)
 
         await vm.join(game, position: "cm", note: nil)
 
-        #expect(notifications.scheduled.isEmpty)
+        #expect(notifications.scheduled.count == 1)
+        #expect(notifications.scheduled.first?.id == "health-\(game.id.uuidString)")
+        let expected = game.slot!.startTime.addingTimeInterval(-15 * 60)
+        #expect(abs((notifications.scheduled.first?.date ?? .distantPast).timeIntervalSince(expected)) < 1)
     }
 
     @Test func join_failure_setsErrorAndDoesNotSchedule() async {
@@ -193,6 +197,7 @@ struct GamesViewModelTests {
         await vm.leave(game)
 
         #expect(notifications.cancelledIds.contains(game.id.uuidString))
+        #expect(notifications.cancelledIds.contains("health-\(game.id.uuidString)"))
     }
 
     @Test func cancelMatch_cancelsReminderAndReturnsTrue() async {
@@ -204,6 +209,7 @@ struct GamesViewModelTests {
 
         #expect(ok == true)
         #expect(notifications.cancelledIds.contains(game.id.uuidString))
+        #expect(notifications.cancelledIds.contains("health-\(game.id.uuidString)"))
     }
 
     // MARK: Add to calendar

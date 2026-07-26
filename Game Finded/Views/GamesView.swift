@@ -66,7 +66,7 @@ struct GamesView: View {
                     rateHostPrompt = next
                 }
             }) { match in
-                StatsLogSheet(matchId: match.id) {
+                StatsLogSheet(match: match) {
                     // Drop the post-game card right away; the refresh confirms it.
                     viewModel.markStatsLogged(match.id)
                     Task { await viewModel.load() }

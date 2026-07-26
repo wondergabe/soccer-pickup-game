@@ -58,7 +58,7 @@ enum LegalDocument: String, CaseIterable, Identifiable, Codable {
     var version: String {
         switch self {
         case .termsOfService: "0.2.0-draft.1"
-        case .privacyPolicy: "0.2.0-draft.1"
+        case .privacyPolicy: "0.2.0-draft.2"
         case .refundPolicy: "0.1.0-draft.1"
         case .communityStandards: "0.1.0-draft.1"
         case .safetyGuidelines: "0.1.0-draft.1"

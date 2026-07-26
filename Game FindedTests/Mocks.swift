@@ -361,10 +361,53 @@ final class MockSlotService: SlotServicing {
 @MainActor
 final class MockStatsService: StatsServicing {
     var loggedResult: Result<Set<UUID>, Error> = .success([])
+    var stat: GameStat?
+    private(set) var saveCallCount = 0
     func fetchMyStats() async throws -> [GameStat] { [] }
     func fetchLoggedMatchIds() async throws -> Set<UUID> { try loggedResult.get() }
-    func fetchStat(matchId: UUID) async throws -> GameStat? { nil }
-    func save(matchId: UUID, goals: Int, assists: Int, result: String?, selfRating: Int?, cleanSheet: Bool) async throws {}
+    func fetchStat(matchId: UUID) async throws -> GameStat? { stat }
+    func save(matchId: UUID, goals: Int, assists: Int, result: String?, selfRating: Int?, cleanSheet: Bool) async throws {
+        saveCallCount += 1
+    }
+}
+
+// MARK: - MockHealthSessionService
+
+@MainActor
+final class MockHealthSessionService: HealthSessionServicing {
+    var isAvailable = true
+    var authorizationRequested = false
+    var candidates: [HealthWorkoutCandidate] = []
+    var metrics: [UUID: HealthSessionMetrics] = [:]
+    private(set) var workoutQueryCount = 0
+    private(set) var metricsQueryCount = 0
+
+    func requestAuthorization() async throws {
+        authorizationRequested = true
+    }
+
+    func soccerWorkouts(from start: Date, to end: Date) async throws -> [HealthWorkoutCandidate] {
+        workoutQueryCount += 1
+        return candidates
+    }
+
+    func metrics(for workout: HealthWorkoutCandidate) async throws -> HealthSessionMetrics {
+        metricsQueryCount += 1
+        guard let value = metrics[workout.id] else { throw TestError.notStubbed }
+        return value
+    }
+}
+
+final class MockHealthWorkoutLinkStore: HealthWorkoutLinkStoring {
+    private var links: [UUID: UUID] = [:]
+
+    func workoutID(for matchID: UUID) -> UUID? {
+        links[matchID]
+    }
+
+    func setWorkoutID(_ workoutID: UUID, for matchID: UUID) {
+        links[matchID] = workoutID
+    }
 }
 
 // MARK: - MockSession

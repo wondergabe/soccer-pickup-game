@@ -463,7 +463,7 @@ final class GamesViewModel {
                 Haptics.success()
             } else {
                 HapticEngine.shared.playJoin()
-                await scheduleReminder(for: match)
+                await scheduleReminders(for: match)
             }
             await load()
         } catch PaymentError.cancelled {
@@ -527,7 +527,7 @@ final class GamesViewModel {
     func cancelMatch(_ match: Match) async -> Bool {
         do {
             try await matchService.cancelMatch(matchId: match.id)
-            notifications.cancelGameReminder(id: match.id.uuidString)
+            cancelReminders(for: match.id)
             Haptics.success()
             await load()
             return true
@@ -587,7 +587,7 @@ final class GamesViewModel {
         pendingLeave = nil
         do {
             let refund = try await payments.leavePaidMatch(matchId: pending.matchId)
-            notifications.cancelGameReminder(id: pending.matchId.uuidString)
+            cancelReminders(for: pending.matchId)
             Haptics.success()
             await load()
             return refund
@@ -608,7 +608,7 @@ final class GamesViewModel {
     private func performFreeLeave(_ match: Match) async {
         do {
             try await matchService.leave(matchId: match.id)
-            notifications.cancelGameReminder(id: match.id.uuidString)
+            cancelReminders(for: match.id)
             Haptics.tap()
             await load()
         } catch {
@@ -698,20 +698,44 @@ final class GamesViewModel {
         )
     }
 
-    /// Schedules a local reminder two hours before kickoff (skipped if sooner).
-    private func scheduleReminder(for match: Match) async {
+    /// Schedules the existing logistics reminder plus a second prompt fifteen
+    /// minutes before kickoff to start a Soccer workout. Identifiers are stable,
+    /// so rescheduling the same game remains idempotent.
+    private func scheduleReminders(for match: Match) async {
         guard let slot = match.slot else { return }
-        let remindAt = slot.startTime.addingTimeInterval(-2 * 3600)
-        guard remindAt > Date() else { return }
         let place = slot.facility?.name ?? "your game"
         let time = slot.startTime.formatted(date: .omitted, time: .shortened)
-        await notifications.scheduleGameReminder(
-            id: match.id.uuidString,
-            title: "Game in 2 hours",
-            body: "\(slot.fieldSize) at \(place) — kicks off \(time).",
-            at: remindAt,
-            matchId: match.id
-        )
+
+        let logisticsReminder = slot.startTime.addingTimeInterval(-2 * 3600)
+        if logisticsReminder > Date() {
+            await notifications.scheduleGameReminder(
+                id: match.id.uuidString,
+                title: "Game in 2 hours",
+                body: "\(slot.fieldSize) at \(place) — kicks off \(time).",
+                at: logisticsReminder,
+                matchId: match.id
+            )
+        }
+
+        let healthReminder = slot.startTime.addingTimeInterval(-15 * 60)
+        if healthReminder > Date() {
+            await notifications.scheduleGameReminder(
+                id: healthReminderID(for: match.id),
+                title: "Track your game",
+                body: "Start a Soccer workout on your Apple Watch or Apple Health-connected wearable.",
+                at: healthReminder,
+                matchId: match.id
+            )
+        }
+    }
+
+    private func cancelReminders(for matchID: UUID) {
+        notifications.cancelGameReminder(id: matchID.uuidString)
+        notifications.cancelGameReminder(id: healthReminderID(for: matchID))
+    }
+
+    private func healthReminderID(for matchID: UUID) -> String {
+        "health-\(matchID.uuidString)"
     }
 
     /// Adds the game to the user's Apple Calendar. Returns false if unavailable/denied.

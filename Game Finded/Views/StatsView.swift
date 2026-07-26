@@ -224,13 +224,13 @@ struct StatsView: View {
         }
     }
 
-    // MARK: - Health (Apple Watch / Oura via HealthKit)
+    // MARK: - Apple Health
 
     @ViewBuilder
     private var healthSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Apple Watch & Oura").font(.headline)
+                Text("Apple Health").font(.headline)
                 Spacer()
                 if case .connected = health.status { syncPill }
             }
@@ -256,7 +256,7 @@ struct StatsView: View {
             Image(systemName: "heart.fill").font(.title2).foregroundStyle(.pink)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Connect Apple Health").font(.subheadline.bold())
-                Text("See sessions, calories, distance, and resting heart rate.")
+                Text("See Soccer sessions and available workout metrics.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
