@@ -116,6 +116,8 @@ struct MatchDetailView: View {
                 }
                 .sheet(isPresented: $showStatsSheet) {
                     StatsLogSheet(matchId: match.id) {
+                        // Flip the card to "Edit stats" immediately; the refresh confirms it.
+                        viewModel.markStatsLogged(match.id)
                         Task { await viewModel.load() }
                     }
                 }

@@ -736,4 +736,23 @@ struct GamesViewModelTests {
         await vm.load()
         #expect(notifications.scheduled.filter { $0.id == claimId }.count == 1)
     }
+
+    // MARK: Post-game prompt
+
+    @Test func markStatsLogged_clearsPostGamePromptWithoutARefetch() async {
+        let me = UUID(); let mid = UUID()
+        let session = MockSession(); session.userID = me
+        let matchSvc = MockMatchService()
+        // A game that finished two hours ago, which the player was confirmed in.
+        matchSvc.openMatchesResult = .success([Fixtures.match(id: mid, startInHours: -3.5, confirmedUser: me)])
+        let vm = makeVM(match: matchSvc, session: session)
+        await vm.load()
+
+        #expect(vm.postGamePrompt?.id == mid)
+
+        vm.markStatsLogged(mid)
+
+        #expect(vm.loggedMatchIds.contains(mid))
+        #expect(vm.postGamePrompt == nil)
+    }
 }

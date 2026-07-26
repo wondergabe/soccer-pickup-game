@@ -23,6 +23,8 @@ struct GamesView: View {
     // Home post-game flow: log stats, then optionally rate the host.
     @State private var statsPrompt: Match?
     @State private var rateHostPrompt: Match?
+    /// Queued while the stats sheet is still on screen; presented from its onDismiss.
+    @State private var pendingRateHost: Match?
     // "Same time next week?" rebook destination.
     @State private var rebookMatch: Match?
 
@@ -56,14 +58,23 @@ struct GamesView: View {
                     )
                 }
             }
-            .sheet(item: $statsPrompt) { match in
+            .sheet(item: $statsPrompt, onDismiss: {
+                // Only raise the rating sheet once the stats sheet is fully gone —
+                // two presentations in one transaction wedge each other.
+                if let next = pendingRateHost {
+                    pendingRateHost = nil
+                    rateHostPrompt = next
+                }
+            }) { match in
                 StatsLogSheet(matchId: match.id) {
+                    // Drop the post-game card right away; the refresh confirms it.
+                    viewModel.markStatsLogged(match.id)
                     Task { await viewModel.load() }
                     // Follow up with host rating if it hasn't been rated and the viewer
                     // isn't the host.
                     if !match.isHosted(by: viewModel.currentUserId),
                        !viewModel.ratedMatchIds.contains(match.id) {
-                        rateHostPrompt = match
+                        pendingRateHost = match
                     }
                 }
             }

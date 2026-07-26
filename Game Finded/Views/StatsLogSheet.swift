@@ -99,8 +99,11 @@ struct StatsLogSheet: View {
                 cleanSheet: cleanSheet
             )
             Haptics.success()
-            onSaved()
+            // Dismiss first: `onSaved` mutates presenter state (and may queue a
+            // follow-up sheet), and doing that in the same transaction as the
+            // dismissal can swallow it and leave this sheet stuck on screen.
             dismiss()
+            onSaved()
         } catch {
             errorMessage = "We couldn't save your stats. Please try again."
             Haptics.warning()

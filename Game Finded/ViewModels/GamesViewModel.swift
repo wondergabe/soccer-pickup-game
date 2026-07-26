@@ -230,6 +230,11 @@ final class GamesViewModel {
     private(set) var dismissedPostGame: Set<UUID> = []
     func dismissPostGame(_ matchId: UUID) { dismissedPostGame.insert(matchId) }
 
+    /// Marks a game as logged locally the moment the stat sheet saves, so the
+    /// post-game prompt disappears immediately instead of waiting on the refetch
+    /// (which can be slow, or silently keep the stale set when it fails).
+    func markStatsLogged(_ matchId: UUID) { loggedMatchIds.insert(matchId) }
+
     /// Rates a host for a finished game (used by the home post-game follow-up).
     @discardableResult
     func rateHost(_ match: Match, stars: Int) async -> Bool {
