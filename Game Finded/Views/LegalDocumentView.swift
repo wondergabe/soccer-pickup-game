@@ -83,6 +83,10 @@ struct LegalDocumentView: View {
     private var documentBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if AppLegal.usesSimulatedCounselApproval {
+                    simulationBanner
+                }
+
                 #if DEBUG
                 if !document.isReadyToPublish { unresolvedBanner }
                 #endif
@@ -101,8 +105,14 @@ struct LegalDocumentView: View {
     }
 
     private var mayRenderDocument: Bool {
+        if AppLegal.usesSimulatedCounselApproval {
+            guard let publication else { return false }
+            return publication.document == document &&
+                publication.version == document.version &&
+                publication.contentChecksum == document.contentChecksum
+        }
         #if DEBUG
-        true
+        return true
         #else
         guard let publication else { return false }
         return document.isReadyForPublicationRecord &&
@@ -116,6 +126,24 @@ struct LegalDocumentView: View {
             publication.productControlsReady &&
             publication.effectiveAt <= Date()
         #endif
+    }
+
+    private var simulationBanner: some View {
+        Label(
+            "PRE-LAUNCH SIMULATION — this document has not been approved by counsel and is not effective.",
+            systemImage: "testtube.2"
+        )
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(Brand.warning)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Brand.warning.opacity(0.12),
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        )
+        .accessibilityLabel(
+            "Pre-launch simulation. This document has not been approved by counsel and is not effective."
+        )
     }
 
     /// Version stamp, so a player reporting a problem can tell us which wording

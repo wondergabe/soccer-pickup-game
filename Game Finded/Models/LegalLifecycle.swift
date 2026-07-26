@@ -159,7 +159,7 @@ enum LegalAccessEvaluator {
                     message: "\(document.title) website content does not match the approved publication."
                 ))
             }
-            if bundled.hasUnresolvedDecisions {
+            if bundled.hasUnresolvedDecisions && !AppLegal.usesSimulatedCounselApproval {
                 blockers.append(.init(
                     code: .unresolvedCounselInput,
                     document: document,

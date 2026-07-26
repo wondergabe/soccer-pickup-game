@@ -120,6 +120,16 @@ struct ConsentGateView: View {
             VStack(spacing: 18) {
                 BrandLockup(markSize: 52, showTagline: false)
 
+                if AppLegal.usesSimulatedCounselApproval {
+                    Label(
+                        "PRE-LAUNCH LEGAL SIMULATION — no acceptance is written to production.",
+                        systemImage: "testtube.2"
+                    )
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Brand.warning)
+                    .multilineTextAlignment(.center)
+                }
+
                 VStack(spacing: 8) {
                     Text("One last thing")
                         .font(.title2.bold())

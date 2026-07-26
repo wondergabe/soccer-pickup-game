@@ -15,11 +15,24 @@ enum AppLegal {
 
     // MARK: - Rollout control
 
-    /// Emergency production gate for the server-backed legal publication
-    /// lifecycle. Keep disabled until migration 20260726120000 is deployed and
-    /// the complete approved document set is published. Authentication and
-    /// existing app access must not depend on an unavailable backend contract.
-    static let enforcesLegalPublicationLifecycle = false
+    enum LegalLifecycleMode {
+        case prelaunchSimulation
+        case productionDisabled
+        case production
+    }
+
+    /// Pre-launch builds exercise the complete legal UX against isolated,
+    /// in-memory fixtures. This never writes approval evidence to Supabase and
+    /// every document surface identifies the simulation as not counsel-approved.
+    static let legalLifecycleMode: LegalLifecycleMode = .prelaunchSimulation
+
+    static var enforcesLegalPublicationLifecycle: Bool {
+        legalLifecycleMode != .productionDisabled
+    }
+
+    static var usesSimulatedCounselApproval: Bool {
+        legalLifecycleMode == .prelaunchSimulation
+    }
 
     // MARK: - Identity
 

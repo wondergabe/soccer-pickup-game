@@ -56,6 +56,20 @@ struct AccountDeletionView: View {
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if AppLegal.usesSimulatedCounselApproval {
+                    Label(
+                        "PRE-LAUNCH SIMULATION — this does not delete a production account.",
+                        systemImage: "testtube.2"
+                    )
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Brand.warning)
+                    .padding(14)
+                    .background(
+                        Brand.warning.opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 14)
+                    )
+                }
+
                 if let request = viewModel.request {
                     requestStatus(request)
                 }
