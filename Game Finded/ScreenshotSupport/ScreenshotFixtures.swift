@@ -58,7 +58,7 @@ struct DemoData {
         let omar    = Player.make("Omar Haddad",   games: 34)
         let theo    = Player.make("Theo Dubois",   games: 11)
         let mePlayer = PlayerProfile(id: me, displayName: "Alex Morgan", avatarURL: nil,
-                                     skillLevel: nil, gamesPlayed: 27)
+                                     avatarPreset: "ball", skillLevel: nil, gamesPlayed: 27)
 
         var playerMap: [UUID: PlayerProfile] = [:]
         for p in [mePlayer, marcus, diego, priya, sam, aisha, leo, noah, mateo, jonas, kenji, omar, theo] {
@@ -169,7 +169,7 @@ struct DemoData {
         // --- The player's own profile (feeds host-gating, prefs, quick-join) ------
         self.profile = Profile(
             id: me, displayName: "Alex Morgan", preferredPosition: "st", avatarURL: nil,
-            skillLevel: nil, isHost: false, hostRating: nil, hostRatingCount: 0,
+            avatarPreset: "ball", skillLevel: nil, isHost: false, hostRating: nil, hostRatingCount: 0,
             isAdmin: false, bio: nil, gamesPlayed: 27, hostedGamesCount: 0,
             onboardingCompleted: true,
             prefs: PlayerPrefs(preferredDays: [2, 4, 6], preferredTimesOfDay: ["evening"],
@@ -229,11 +229,18 @@ struct DemoData {
 // MARK: - Small builders
 
 private enum Player {
+    /// Rotates through the preset catalog so demo rosters show the real avatar art
+    /// rather than a wall of initials.
+    private static var nextAvatar = 0
+
     static func make(_ name: String, games: Int, hostRating: Double? = nil,
                      hostRatingCount: Int? = nil, hosted: Int? = nil) -> PlayerProfile {
-        PlayerProfile(id: UUID(), displayName: name, avatarURL: nil, skillLevel: nil,
-                      gamesPlayed: games, hostRating: hostRating,
-                      hostRatingCount: hostRatingCount, hostedGamesCount: hosted)
+        defer { nextAvatar += 1 }
+        let preset = PresetAvatar.all[nextAvatar % PresetAvatar.all.count].slug
+        return PlayerProfile(id: UUID(), displayName: name, avatarURL: nil,
+                             avatarPreset: preset, skillLevel: nil,
+                             gamesPlayed: games, hostRating: hostRating,
+                             hostRatingCount: hostRatingCount, hostedGamesCount: hosted)
     }
 }
 

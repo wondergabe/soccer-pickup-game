@@ -13,6 +13,9 @@ struct Profile: Codable, Identifiable, Hashable {
     var displayName: String?
     var preferredPosition: String?     // "st" | "cm" | "cb" | "gk"
     var avatarURL: String?
+    /// Chosen `PresetAvatar` slug. Wins over `avatarURL`, which now only ever holds a
+    /// legacy uploaded photo — players pick from the catalog instead of uploading.
+    var avatarPreset: String?
     var skillLevel: String?
     let isHost: Bool
     let hostRating: Double?
@@ -29,6 +32,7 @@ struct Profile: Codable, Identifiable, Hashable {
         case displayName = "display_name"
         case preferredPosition = "preferred_position"
         case avatarURL = "avatar_url"
+        case avatarPreset = "avatar_preset"
         case skillLevel = "skill_level"
         case isHost = "is_host"
         case hostRating = "host_rating"
@@ -89,6 +93,8 @@ struct PlayerProfile: Codable, Hashable {
     let id: UUID
     let displayName: String?
     let avatarURL: String?
+    /// Chosen `PresetAvatar` slug; wins over `avatarURL` (a legacy uploaded photo).
+    var avatarPreset: String? = nil
     let skillLevel: String?     // decoded from profiles; not surfaced on the roster
     let gamesPlayed: Int?       // tenure badge ("120 games played" / "New — say hi")
     /// Host trust signals — non-nil only for players who host. Feed cards read these
@@ -102,6 +108,7 @@ struct PlayerProfile: Codable, Hashable {
         case id
         case displayName = "display_name"
         case avatarURL = "avatar_url"
+        case avatarPreset = "avatar_preset"
         case skillLevel = "skill_level"
         case gamesPlayed = "games_played"
         case hostRating = "host_rating"

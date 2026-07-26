@@ -167,14 +167,22 @@ private struct ProfileView: View {
                         }
                     }
 
-                    // About — legal/policy links required to be reachable in-app.
+                    // About — the agreements a player signed up under. Read in
+                    // app rather than punted to Safari: they must stay reachable
+                    // offline, and the version shown here is the version we
+                    // recorded them accepting.
                     VStack(alignment: .leading, spacing: 10) {
                         sectionLabel("ABOUT")
                         SettingsCard {
-                            Link(destination: URL(string: "https://getkickr.com/privacy")!) {
-                                SettingsRowLabel(title: "Privacy Policy", systemImage: "hand.raised")
+                            ForEach(LegalDocument.allCases) { document in
+                                NavigationLink {
+                                    LegalDocumentView(document: document)
+                                } label: {
+                                    SettingsRowLabel(title: document.title,
+                                                     systemImage: document.systemImage)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
 
@@ -187,6 +195,8 @@ private struct ProfileView: View {
                             Task { await auth.signOut() }
                         }
                     }
+
+                    legalFooter
                 }
                 .padding(.horizontal)
                 .padding(.top, 4)
@@ -218,6 +228,7 @@ private struct ProfileView: View {
             InitialsAvatar(
                 name: viewModel.profile?.displayName ?? "?",
                 imageURL: viewModel.profile?.avatarURL,
+                preset: viewModel.profile?.avatarPreset,
                 size: 72
             )
             VStack(alignment: .leading, spacing: 3) {
@@ -247,6 +258,26 @@ private struct ProfileView: View {
             .font(.caption.weight(.bold)).tracking(0.5)
             .foregroundStyle(.secondary)
             .padding(.leading, 4)
+    }
+
+    // MARK: - Legal
+
+    /// Who actually operates the app, plus the copyright + build. Small print by
+    /// design, but always reachable — this is the only screen that names the
+    /// company, so it stays below Sign Out where players expect it.
+    private var legalFooter: some View {
+        VStack(spacing: 4) {
+            Text(AppLegal.operatorLine)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Text(AppLegal.footerLine)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 12)
+        .accessibilityElement(children: .combine)
     }
 }
 

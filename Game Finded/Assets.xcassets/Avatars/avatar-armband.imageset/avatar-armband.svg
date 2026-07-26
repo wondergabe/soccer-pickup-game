@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="g" cx="0.32" cy="0.22" r="0.98">
+      <stop offset="0" stop-color="#AB8B6C"/>
+      <stop offset="0.55" stop-color="#8E6238"/>
+      <stop offset="1" stop-color="#6C4A2B"/>
+    </radialGradient>
+    <clipPath id="c"><circle cx="256" cy="256" r="256"/></clipPath>
+  </defs>
+  <g clip-path="url(#c)">
+    <rect width="512" height="512" fill="url(#g)"/>
+    <g transform="translate(256 256) scale(0.82) translate(-256 -256)">
+      <g transform="translate(0 5)" opacity="0.055"><g transform="rotate(-9 256 256)">
+      <rect x="48" y="164" width="416" height="184" rx="58" fill="#402C19"/>
+      <rect x="74" y="190" width="364" height="132" rx="42" fill="none"
+            stroke="#402C19" stroke-width="11" opacity="0.55"/>
+      <path d="M310 196 A72 72 0 1 0 310 316" fill="none" stroke="#402C19"
+            stroke-width="38" stroke-linecap="round"/>
+    </g></g><g transform="translate(0 9)" opacity="0.055"><g transform="rotate(-9 256 256)">
+      <rect x="48" y="164" width="416" height="184" rx="58" fill="#402C19"/>
+      <rect x="74" y="190" width="364" height="132" rx="42" fill="none"
+            stroke="#402C19" stroke-width="11" opacity="0.55"/>
+      <path d="M310 196 A72 72 0 1 0 310 316" fill="none" stroke="#402C19"
+            stroke-width="38" stroke-linecap="round"/>
+    </g></g><g transform="translate(0 14)" opacity="0.055"><g transform="rotate(-9 256 256)">
+      <rect x="48" y="164" width="416" height="184" rx="58" fill="#402C19"/>
+      <rect x="74" y="190" width="364" height="132" rx="42" fill="none"
+            stroke="#402C19" stroke-width="11" opacity="0.55"/>
+      <path d="M310 196 A72 72 0 1 0 310 316" fill="none" stroke="#402C19"
+            stroke-width="38" stroke-linecap="round"/>
+    </g></g><g transform="translate(0 20)" opacity="0.055"><g transform="rotate(-9 256 256)">
+      <rect x="48" y="164" width="416" height="184" rx="58" fill="#402C19"/>
+      <rect x="74" y="190" width="364" height="132" rx="42" fill="none"
+            stroke="#402C19" stroke-width="11" opacity="0.55"/>
+      <path d="M310 196 A72 72 0 1 0 310 316" fill="none" stroke="#402C19"
+            stroke-width="38" stroke-linecap="round"/>
+    </g></g>
+      <g transform="rotate(-9 256 256)">
+      <rect x="48" y="164" width="416" height="184" rx="58" fill="#F7F4F1"/>
+      <rect x="74" y="190" width="364" height="132" rx="42" fill="none"
+            stroke="#614326" stroke-width="11" opacity="0.55"/>
+      <path d="M310 196 A72 72 0 1 0 310 316" fill="none" stroke="#614326"
+            stroke-width="38" stroke-linecap="round"/>
+    </g>
+    </g>
+    <circle cx="256" cy="256" r="249" fill="none" stroke="#FFFFFF" stroke-width="10" opacity="0.11"/>
+  </g>
+</svg>

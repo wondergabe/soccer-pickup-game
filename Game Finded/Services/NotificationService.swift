@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import UIKit
 import UserNotifications
 
 protocol NotificationScheduling {
@@ -24,7 +25,23 @@ struct NotificationService: NotificationScheduling {
     private var center: UNUserNotificationCenter { .current() }
 
     func requestAuthorization() async -> Bool {
-        (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        if granted { await Self.registerWithAPNsIfAuthorized() }
+        return granted
+    }
+
+    /// Refreshes the APNs token on every authorized launch. This does not show a
+    /// permission prompt; first-time permission remains tied to the onboarding ask.
+    static func registerWithAPNsIfAuthorized() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        switch settings.authorizationStatus {
+        case .authorized, .provisional, .ephemeral:
+            await MainActor.run {
+                UIApplication.shared.registerForRemoteNotifications()
+            }
+        default:
+            break
+        }
     }
 
     func scheduleGameReminder(id: String, title: String, body: String, at date: Date, matchId: UUID) async {

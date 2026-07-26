@@ -7,10 +7,12 @@
 
 import SwiftUI
 import StripeCore
+import UIKit
 import UserNotifications
 
 @main
 struct Game_FindedApp: App {
+    @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var appDelegate
     // Created once for the whole app and shared through the environment so every
     // screen reads the same auth session.
     @State private var auth = AuthViewModel()
@@ -54,6 +56,34 @@ struct Game_FindedApp: App {
             // Design is built around light surfaces; pin the scheme so the
             // app looks the same regardless of the device appearance setting.
             .preferredColorScheme(.light)
+    }
+}
+
+// MARK: - APNs registration
+
+/// Receives Apple's opaque token and immediately syncs it to the authenticated
+/// Supabase account. The token is never persisted in the app bundle or UserDefaults.
+final class PushAppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        PushTokenRegistry.shared.receive(deviceToken)
+        let token = PushRegistration.tokenString(from: deviceToken)
+        Task {
+            do {
+                try await PushDeviceService().register(deviceToken: token)
+            } catch {
+                #if DEBUG
+                print("APNs token sync deferred: \(error.localizedDescription)")
+                #endif
+            }
+        }
+    }
+
+    func application(_ application: UIApplication,
+                     didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        #if DEBUG
+        print("APNs registration failed: \(error.localizedDescription)")
+        #endif
     }
 }
 

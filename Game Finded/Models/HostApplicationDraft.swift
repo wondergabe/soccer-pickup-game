@@ -150,11 +150,11 @@ enum HostAgreements {
 
     /// The Host Code of Conduct — the agreement text behind the conduct toggle.
     static let codeOfConduct = """
-    As a Game Finded host I agree to run my games responsibly. I will show up for \
+    As a \(AppLegal.brandName) host I agree to run my games responsibly. I will show up for \
     every game I claim, treat all players with respect regardless of skill or \
     background, and keep the environment safe and welcoming. I will not tolerate \
     harassment, discrimination, or unsafe play. I will follow the rules of each \
-    facility I use and represent Game Finded professionally. I understand that \
+    facility I use and represent \(AppLegal.brandName) professionally. I understand that \
     repeated no-shows, unsafe conduct, or player complaints may result in my host \
     privileges being revoked.
     """
@@ -166,10 +166,11 @@ enum HostAgreements {
     risks, including the risk of physical injury. As a host, I voluntarily assume \
     responsibility for organizing my games in a reasonably safe manner.
 
-    To the fullest extent permitted by law, I release and hold harmless Game Finded, \
-    its operators, and partner facilities from any claims, liabilities, or damages \
-    arising out of injuries or losses sustained during games I organize, except where \
-    caused by their own gross negligence or willful misconduct.
+    To the fullest extent permitted by law, I release and hold harmless \
+    \(AppLegal.entityDescription) ("\(AppLegal.brandName)"), its members, officers, and \
+    agents, and partner facilities from any claims, liabilities, or damages arising \
+    out of injuries or losses sustained during games I organize, except where caused \
+    by their own gross negligence or willful misconduct.
 
     I confirm that the information in this application is accurate, and I agree to \
     these terms as a condition of becoming a host.

@@ -17,6 +17,7 @@
 
 // deno-lint-ignore-file no-explicit-any
 import { fulfillJoin, serviceClient, stripe } from "../_shared/supabase.ts";
+import { refundUnavailablePayment } from "../_shared/payments.ts";
 
 Deno.serve(async (req) => {
   // 1. Verify signature — reject anything unsigned or tampered.
@@ -43,13 +44,16 @@ Deno.serve(async (req) => {
         if (meta.match_id && meta.player_id) {
           // fulfillJoin is idempotent: marks the payment succeeded and inserts the
           // reservation only if it isn't already on the roster.
-          await fulfillJoin(admin, {
+          const confirmed = await fulfillJoin(admin, {
             matchId: meta.match_id,
             playerId: meta.player_id,
             paymentIntentId: intent.id,
             position: meta.position || "any",
             note: meta.note || null,
           });
+          if (!confirmed) {
+            await refundUnavailablePayment(admin, stripe, intent.id);
+          }
         }
         break;
       }
@@ -69,7 +73,6 @@ Deno.serve(async (req) => {
             .eq("match_id", meta.match_id)
             .eq("player_id", meta.player_id)
             .eq("status", "pending_payment");
-          await admin.rpc("promote_waitlist", { match_id: meta.match_id });
         }
         break;
       }

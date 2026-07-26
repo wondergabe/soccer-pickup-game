@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="g" cx="0.32" cy="0.22" r="0.98">
+      <stop offset="0" stop-color="#CB6FAF"/>
+      <stop offset="0.55" stop-color="#B93C93"/>
+      <stop offset="1" stop-color="#8D2E70"/>
+    </radialGradient>
+    <clipPath id="c"><circle cx="256" cy="256" r="256"/></clipPath>
+  </defs>
+  <g clip-path="url(#c)">
+    <rect width="512" height="512" fill="url(#g)"/>
+    <g transform="translate(256 256) scale(0.82) translate(-256 -256)">
+      <g transform="translate(0 5)" opacity="0.055"><g transform="rotate(5 256 258)">
+      <rect x="172" y="48" width="32" height="424" rx="16" fill="#531B42"/>
+      <path d="M204 70 L452 152 L204 234 Z" fill="#531B42"/>
+      <rect x="140" y="446" width="120" height="30" rx="15" fill="#531B42"/>
+    </g></g><g transform="translate(0 9)" opacity="0.055"><g transform="rotate(5 256 258)">
+      <rect x="172" y="48" width="32" height="424" rx="16" fill="#531B42"/>
+      <path d="M204 70 L452 152 L204 234 Z" fill="#531B42"/>
+      <rect x="140" y="446" width="120" height="30" rx="15" fill="#531B42"/>
+    </g></g><g transform="translate(0 14)" opacity="0.055"><g transform="rotate(5 256 258)">
+      <rect x="172" y="48" width="32" height="424" rx="16" fill="#531B42"/>
+      <path d="M204 70 L452 152 L204 234 Z" fill="#531B42"/>
+      <rect x="140" y="446" width="120" height="30" rx="15" fill="#531B42"/>
+    </g></g><g transform="translate(0 20)" opacity="0.055"><g transform="rotate(5 256 258)">
+      <rect x="172" y="48" width="32" height="424" rx="16" fill="#531B42"/>
+      <path d="M204 70 L452 152 L204 234 Z" fill="#531B42"/>
+      <rect x="140" y="446" width="120" height="30" rx="15" fill="#531B42"/>
+    </g></g>
+      <g transform="rotate(5 256 258)">
+      <rect x="172" y="48" width="32" height="424" rx="16" fill="#7E2964"/>
+      <path d="M204 70 L452 152 L204 234 Z" fill="#FAF1F7"/>
+      <rect x="140" y="446" width="120" height="30" rx="15" fill="#FAF1F7"/>
+    </g>
+    </g>
+    <circle cx="256" cy="256" r="249" fill="none" stroke="#FFFFFF" stroke-width="10" opacity="0.11"/>
+  </g>
+</svg>

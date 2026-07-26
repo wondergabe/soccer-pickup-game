@@ -18,11 +18,10 @@ enum PaymentError: Error, Equatable {
 }
 
 /// The refund tier the server computed for a leave. Mirrors the edge function's
-/// `_shared/refund.ts` vocabulary (grace / full / half / none).
+/// `_shared/refund.ts` vocabulary (grace / full / none).
 enum RefundTier: String, Decodable, Equatable {
     case grace
     case full
-    case half
     case none
 }
 
@@ -36,8 +35,8 @@ protocol PaymentServicing {
     /// tier applied — for the confirmation dialog / undo affordance. Reads only.
     func previewRefund(matchId: UUID) async throws -> (amount: Decimal, tier: RefundTier)
 
-    /// Executes the leave: refunds per the server-computed tier, removes the
-    /// reservation, and promotes the waitlist. Returns the refunded amount.
+    /// Executes the leave: refunds per the server-computed tier and removes the
+    /// reservation. Returns the refunded amount.
     func leavePaidMatch(matchId: UUID) async throws -> Decimal
 
     /// Pays for a promoted `pending_payment` spot via the Apple Pay / PaymentSheet

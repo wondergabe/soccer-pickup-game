@@ -556,7 +556,8 @@ struct GamesViewModelTests {
         await vm.join(full, position: "cm", note: nil)
 
         #expect(payments.payAndJoinCallCount == 0)   // no charge to join a waitlist
-        #expect(matchSvc.joinCallCount == 1)         // free waitlist insert
+        #expect(matchSvc.joinWaitlistCallCount == 1) // server-ordered waitlist RPC
+        #expect(matchSvc.joinCallCount == 0)
     }
 
     // MARK: "Changed my mind" undo visibility
@@ -566,21 +567,21 @@ struct GamesViewModelTests {
         let now = Date()
         let session = MockSession(); session.userID = me
         let matchSvc = MockMatchService()
-        let fresh = Fixtures.match(startInHours: 5, confirmedUser: me,
+        let fresh = Fixtures.match(startInHours: 48, confirmedUser: me,
                                    joinedAt: now.addingTimeInterval(-120), basePrice: 180)
         matchSvc.openMatchesResult = .success([fresh])
         let vm = makeVM(match: matchSvc, session: session)
         await vm.load()
 
-        // Confirmed, joined 2 min ago, kickoff 5h away → undo shown.
+        // Confirmed, joined 2 min ago, kickoff 48h away → undo shown.
         #expect(vm.canUndoJoin(vm.matches.first!, now: now) == true)
 
         // Joined 20 min ago → past the 10-minute window.
-        let stale = Fixtures.match(startInHours: 5, confirmedUser: me,
+        let stale = Fixtures.match(startInHours: 48, confirmedUser: me,
                                    joinedAt: now.addingTimeInterval(-1200), basePrice: 180)
         #expect(vm.canUndoJoin(stale, now: now) == false)
 
-        // Fresh join but kickoff only 1h away → not >2h out.
+        // Fresh join but kickoff only 1h away → not >24h out.
         let soonKickoff = Fixtures.match(startInHours: 1, confirmedUser: me,
                                          joinedAt: now.addingTimeInterval(-60), basePrice: 180)
         #expect(vm.canUndoJoin(soonKickoff, now: now) == false)
@@ -591,8 +592,8 @@ struct GamesViewModelTests {
         let now = Date()
         let session = MockSession(); session.userID = me
         let match = MockMatchService()
-        // Joined 2 min ago, kickoff 5h away.
-        let fresh = Fixtures.match(startInHours: 5, confirmedUser: me,
+        // Joined 2 min ago, kickoff 48h away.
+        let fresh = Fixtures.match(startInHours: 48, confirmedUser: me,
                                    joinedAt: now.addingTimeInterval(-120), basePrice: 180)
         match.openMatchesResult = .success([fresh])
         let vm = makeVM(match: match, session: session)
@@ -603,7 +604,7 @@ struct GamesViewModelTests {
         #expect(vm.joinedAt(of: game) == now.addingTimeInterval(-120))
 
         // Joined 20 min ago → outside the 10-minute window.
-        let stale = Fixtures.match(startInHours: 5, confirmedUser: me,
+        let stale = Fixtures.match(startInHours: 48, confirmedUser: me,
                                    joinedAt: now.addingTimeInterval(-1200), basePrice: 180)
         #expect(vm.isInGraceWindow(stale, now: now) == false)
     }

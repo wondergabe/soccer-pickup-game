@@ -525,11 +525,10 @@ struct MatchDetailView: View {
         }
     }
 
-    /// Green/orange/red cue for how much you'd get back if you cancelled now.
+    /// Green/red cue for whether cancellation remains refundable.
     private static func refundColor(_ tier: RefundPolicy.Tier) -> Color {
         switch tier {
         case .full: Brand.primary
-        case .half: .orange
         case .none: .red
         }
     }
@@ -562,7 +561,8 @@ struct MatchDetailView: View {
     private func hostCard(_ match: Match) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 12) {
-                InitialsAvatar(name: name(for: match.hostId), imageURL: avatarURL(for: match.hostId), size: 44)
+                InitialsAvatar(name: name(for: match.hostId), imageURL: avatarURL(for: match.hostId),
+                               preset: avatarPreset(for: match.hostId), size: 44)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Your host").font(.caption).foregroundStyle(.secondary)
                     Text(name(for: match.hostId)).font(.headline)
@@ -642,7 +642,8 @@ struct MatchDetailView: View {
 
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
-                InitialsAvatar(name: name(for: id), imageURL: avatarURL(for: id), size: 32)
+                InitialsAvatar(name: name(for: id), imageURL: avatarURL(for: id),
+                               preset: avatarPreset(for: id), size: 32)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
                         Text(name(for: id))
@@ -924,8 +925,7 @@ struct MatchDetailView: View {
         let amount = pending.amount.formatted(.currency(code: "USD"))
         switch pending.tier {
         case .grace, .full: return "You'll get your \(amount) back."
-        case .half:         return "You'll get \(amount) back (50% of your fee)."
-        case .none:         return "This is past the refund window, so there's no refund."
+        case .none:         return "Kickoff is within 24 hours, so this cancellation is non-refundable."
         }
     }
 
@@ -970,10 +970,9 @@ struct MatchDetailView: View {
             let policy = RefundPolicy(kickoff: slot.startTime)
             VStack(alignment: .leading, spacing: 8) {
                 Text("Cancellation").font(.headline)
-                refundRow("Full refund within 10 minutes of joining", systemImage: "arrow.uturn.backward", tint: Brand.primary)
+                refundRow("10-minute undo when kickoff is more than 24 hours away", systemImage: "arrow.uturn.backward", tint: Brand.primary)
                 refundRow("Full refund until \(policy.fullUntil.formatted(date: .abbreviated, time: .shortened))", systemImage: "checkmark.circle", tint: Brand.primary)
-                refundRow("50% until \(policy.halfUntil.formatted(date: .abbreviated, time: .shortened))", systemImage: "circle.lefthalf.filled", tint: .orange)
-                refundRow("No refund after that", systemImage: "xmark.circle", tint: .red)
+                refundRow("No refund within 24 hours of kickoff", systemImage: "xmark.circle", tint: .red)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .card()
@@ -997,6 +996,8 @@ struct MatchDetailView: View {
     }
 
     private func avatarURL(for id: UUID?) -> String? { id.flatMap { viewModel.players[$0]?.avatarURL } }
+
+    private func avatarPreset(for id: UUID?) -> String? { id.flatMap { viewModel.players[$0]?.avatarPreset } }
 
     private func canRateHost(_ match: Match) -> Bool {
         match.isConfirmed(by: viewModel.currentUserId) && !match.isHosted(by: viewModel.currentUserId)

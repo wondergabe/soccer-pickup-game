@@ -409,7 +409,7 @@ final class GamesViewModel {
 
         do {
             if joiningWaitlist {
-                try await matchService.join(matchId: match.id, position: position, note: note)
+                try await matchService.joinWaitlist(matchId: match.id, position: position, note: note)
             } else if match.isPaid {
                 // Paid game: Apple Pay is the very next thing the player sees.
                 try await payments.payAndJoin(matchId: match.id, position: position, note: note)
@@ -471,7 +471,7 @@ final class GamesViewModel {
     // MARK: - "Changed my mind" undo
 
     /// Whether to show the quiet full-refund undo: the player is confirmed and still
-    /// inside the 10-minute grace window (and the game is >2h out).
+    /// inside the 10-minute grace window (and the game is >24h out).
     func canUndoJoin(_ match: Match, now: Date = Date()) -> Bool {
         match.isConfirmed(by: currentUserId) && match.isInGraceWindow(for: currentUserId, now: now)
     }
@@ -532,7 +532,7 @@ final class GamesViewModel {
         }
     }
 
-    /// Step 2: execute the staged paid leave — refund + remove + promote, server-side.
+    /// Step 2: execute the staged paid leave — refund + remove, server-side.
     /// Returns the refunded amount (nil if nothing was staged or the user backed out).
     @discardableResult
     func confirmLeave() async -> Decimal? {

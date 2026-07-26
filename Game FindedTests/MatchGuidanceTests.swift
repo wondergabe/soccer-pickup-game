@@ -84,7 +84,6 @@ struct MatchGuidanceTests {
     @Test func refund_cutoffsDerivedFromKickoff() {
         let p = policy()
         #expect(p.fullUntil == Self.kickoff.addingTimeInterval(-24 * 3600))
-        #expect(p.halfUntil == Self.kickoff.addingTimeInterval(-2 * 3600))
     }
 
     @Test func refund_fullTierWellBeforeCutoff() {
@@ -95,10 +94,9 @@ struct MatchGuidanceTests {
 
     @Test func refund_boundariesFlipOnExactCutoff() {
         let p = policy()
-        // Exactly at a cutoff you're already in the next, less-generous tier.
-        #expect(p.current(now: p.fullUntil) == .half)
-        #expect(p.current(now: p.halfUntil.addingTimeInterval(-1)) == .half)
-        #expect(p.current(now: p.halfUntil) == .none)
+        // Exactly 24 hours out is already non-refundable.
+        #expect(p.current(now: p.fullUntil) == .none)
+        #expect(p.current(now: p.fullUntil.addingTimeInterval(1)) == .none)
     }
 
     @Test func refund_noneTierAtAndAfterKickoff() {
@@ -110,7 +108,6 @@ struct MatchGuidanceTests {
     @Test func refund_playerFacingLabels() {
         // Drives the pre-join cost cue on the card + detail page.
         #expect(RefundPolicy.Tier.full.refundLabel == "Full refund")
-        #expect(RefundPolicy.Tier.half.refundLabel == "50% refund")
         #expect(RefundPolicy.Tier.none.refundLabel == "No refund")
     }
 

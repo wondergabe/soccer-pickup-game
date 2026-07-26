@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="g" cx="0.32" cy="0.22" r="0.98">
+      <stop offset="0" stop-color="#65917B"/>
+      <stop offset="0.55" stop-color="#2F6B4C"/>
+      <stop offset="1" stop-color="#24513A"/>
+    </radialGradient>
+    <clipPath id="c"><circle cx="256" cy="256" r="256"/></clipPath>
+  </defs>
+  <g clip-path="url(#c)">
+    <rect width="512" height="512" fill="url(#g)"/>
+    <g transform="translate(256 256) scale(0.82) translate(-256 -256)">
+      <g transform="translate(0 5)" opacity="0.055"><g stroke="#153022" fill="none" stroke-width="16" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="84" y="116" width="344" height="280" rx="22"/>
+      <path d="M256 116 L256 396"/>
+      <circle cx="256" cy="256" r="58"/>
+      <path d="M84 182 L154 182 L154 330 L84 330"/>
+      <path d="M428 182 L358 182 L358 330 L428 330"/>
+    </g>
+    <circle cx="256" cy="256" r="11" fill="#153022"/></g><g transform="translate(0 9)" opacity="0.055"><g stroke="#153022" fill="none" stroke-width="16" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="84" y="116" width="344" height="280" rx="22"/>
+      <path d="M256 116 L256 396"/>
+      <circle cx="256" cy="256" r="58"/>
+      <path d="M84 182 L154 182 L154 330 L84 330"/>
+      <path d="M428 182 L358 182 L358 330 L428 330"/>
+    </g>
+    <circle cx="256" cy="256" r="11" fill="#153022"/></g><g transform="translate(0 14)" opacity="0.055"><g stroke="#153022" fill="none" stroke-width="16" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="84" y="116" width="344" height="280" rx="22"/>
+      <path d="M256 116 L256 396"/>
+      <circle cx="256" cy="256" r="58"/>
+      <path d="M84 182 L154 182 L154 330 L84 330"/>
+      <path d="M428 182 L358 182 L358 330 L428 330"/>
+    </g>
+    <circle cx="256" cy="256" r="11" fill="#153022"/></g><g transform="translate(0 20)" opacity="0.055"><g stroke="#153022" fill="none" stroke-width="16" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="84" y="116" width="344" height="280" rx="22"/>
+      <path d="M256 116 L256 396"/>
+      <circle cx="256" cy="256" r="58"/>
+      <path d="M84 182 L154 182 L154 330 L84 330"/>
+      <path d="M428 182 L358 182 L358 330 L428 330"/>
+    </g>
+    <circle cx="256" cy="256" r="11" fill="#153022"/></g>
+      <g stroke="#F0F5F2" fill="none" stroke-width="16" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="84" y="116" width="344" height="280" rx="22"/>
+      <path d="M256 116 L256 396"/>
+      <circle cx="256" cy="256" r="58"/>
+      <path d="M84 182 L154 182 L154 330 L84 330"/>
+      <path d="M428 182 L358 182 L358 330 L428 330"/>
+    </g>
+    <circle cx="256" cy="256" r="11" fill="#F0F5F2"/>
+    </g>
+    <circle cx="256" cy="256" r="249" fill="none" stroke="#FFFFFF" stroke-width="10" opacity="0.11"/>
+  </g>
+</svg>

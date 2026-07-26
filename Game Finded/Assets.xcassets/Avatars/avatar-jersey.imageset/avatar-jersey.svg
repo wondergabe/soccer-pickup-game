@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="g" cx="0.32" cy="0.22" r="0.98">
+      <stop offset="0" stop-color="#867AE1"/>
+      <stop offset="0.55" stop-color="#5B4BD6"/>
+      <stop offset="1" stop-color="#4539A3"/>
+    </radialGradient>
+    <clipPath id="c"><circle cx="256" cy="256" r="256"/></clipPath>
+  </defs>
+  <g clip-path="url(#c)">
+    <rect width="512" height="512" fill="url(#g)"/>
+    <g transform="translate(256 256) scale(0.82) translate(-256 -256)">
+      <g transform="translate(0 5)" opacity="0.055"><path fill="#292260" fill-rule="evenodd" d="M190 106 L322 106 L428 166 L376 258 L342 236 L342 436 Q342 454 324 454 L188 454 Q170 454 170 436 L170 236 L136 258 L84 166 Z M202 106 L310 106 Q256 178 202 106 Z"/>
+    <g fill="#292260">
+      <rect x="230" y="158" width="24" height="296"/>
+      <rect x="278" y="158" width="24" height="296"/>
+    </g></g><g transform="translate(0 9)" opacity="0.055"><path fill="#292260" fill-rule="evenodd" d="M190 106 L322 106 L428 166 L376 258 L342 236 L342 436 Q342 454 324 454 L188 454 Q170 454 170 436 L170 236 L136 258 L84 166 Z M202 106 L310 106 Q256 178 202 106 Z"/>
+    <g fill="#292260">
+      <rect x="230" y="158" width="24" height="296"/>
+      <rect x="278" y="158" width="24" height="296"/>
+    </g></g><g transform="translate(0 14)" opacity="0.055"><path fill="#292260" fill-rule="evenodd" d="M190 106 L322 106 L428 166 L376 258 L342 236 L342 436 Q342 454 324 454 L188 454 Q170 454 170 436 L170 236 L136 258 L84 166 Z M202 106 L310 106 Q256 178 202 106 Z"/>
+    <g fill="#292260">
+      <rect x="230" y="158" width="24" height="296"/>
+      <rect x="278" y="158" width="24" height="296"/>
+    </g></g><g transform="translate(0 20)" opacity="0.055"><path fill="#292260" fill-rule="evenodd" d="M190 106 L322 106 L428 166 L376 258 L342 236 L342 436 Q342 454 324 454 L188 454 Q170 454 170 436 L170 236 L136 258 L84 166 Z M202 106 L310 106 Q256 178 202 106 Z"/>
+    <g fill="#292260">
+      <rect x="230" y="158" width="24" height="296"/>
+      <rect x="278" y="158" width="24" height="296"/>
+    </g></g>
+      <path fill="#F4F2FC" fill-rule="evenodd" d="M190 106 L322 106 L428 166 L376 258 L342 236 L342 436 Q342 454 324 454 L188 454 Q170 454 170 436 L170 236 L136 258 L84 166 Z M202 106 L310 106 Q256 178 202 106 Z"/>
+    <g fill="#3E3392">
+      <rect x="230" y="158" width="24" height="296"/>
+      <rect x="278" y="158" width="24" height="296"/>
+    </g>
+    </g>
+    <circle cx="256" cy="256" r="249" fill="none" stroke="#FFFFFF" stroke-width="10" opacity="0.11"/>
+  </g>
+</svg>

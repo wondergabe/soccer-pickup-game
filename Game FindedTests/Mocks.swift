@@ -203,6 +203,7 @@ final class MockMatchService: MatchServicing {
 
     private(set) var hostCallCount = 0
     private(set) var joinCallCount = 0
+    private(set) var joinWaitlistCallCount = 0
     private(set) var leaveCallCount = 0
     private(set) var cancelCallCount = 0
     private(set) var updateCallCount = 0
@@ -213,6 +214,9 @@ final class MockMatchService: MatchServicing {
     }
     func join(matchId: UUID, position: String, note: String?) async throws {
         if let mutationError { throw mutationError }; joinCallCount += 1
+    }
+    func joinWaitlist(matchId: UUID, position: String, note: String?) async throws {
+        if let mutationError { throw mutationError }; joinWaitlistCallCount += 1
     }
     func leave(matchId: UUID) async throws {
         if let mutationError { throw mutationError }; leaveCallCount += 1
@@ -397,6 +401,7 @@ final class MockProfileService: ProfileServicing {
     private(set) var fetchMyHostApplicationCallCount = 0
     private(set) var applyToHostDrafts: [HostApplicationDraft] = []
     private(set) var updatedProfiles: [(displayName: String, preferredPosition: String?)] = []
+    private(set) var updatedAvatarPresets: [String?] = []
     private(set) var updatedPrefs: [PlayerPrefs] = []
     private(set) var setOnboardingCompletedCallCount = 0
     private(set) var favoriteFacilityIdsCallCount = 0
@@ -437,14 +442,14 @@ final class MockProfileService: ProfileServicing {
         removedFavorites.append(facilityId)
     }
 
-    func updateProfile(displayName: String, preferredPosition: String?) async throws {
+    func updateProfile(displayName: String, preferredPosition: String?, avatarPreset: String?) async throws {
         if let mutationError { throw mutationError }
         updatedProfiles.append((displayName, preferredPosition))
+        updatedAvatarPresets.append(avatarPreset)
     }
 
     // Unused-by-these-tests stubs
     func fetchIsHost() async throws -> Bool { (try? myProfileResult.get().isHost) ?? false }
-    func uploadAvatar(_ data: Data) async throws -> String { "" }
     func fetchPlayers(ids: [UUID]) async throws -> [UUID: PlayerProfile] { [:] }
     func fetchProfile(id: UUID) async throws -> Profile { try myProfileResult.get() }
     func rateHost(matchId: UUID, hostId: UUID, stars: Int) async throws {}
@@ -531,5 +536,31 @@ extension Fixtures {
                                   claimedCount: claimedCount, filledCount: filledCount,
                                   selloutCount: selloutCount, grossCents: grossCents,
                                   unsoldCents: unsoldCents)
+    }
+}
+
+// MARK: - MockLegalService
+
+/// Records what was accepted, and can be told to fail — the two things the
+/// consent paths in `AuthViewModel` branch on.
+@MainActor
+final class MockLegalService: LegalServicing {
+    /// Every document passed to `recordAcceptance`, in order. Duplicates are kept
+    /// on purpose: the retry paths are only correct if they're idempotent
+    /// server-side, so a test that wants to see a retry needs to see both calls.
+    private(set) var recorded: [LegalDocument] = []
+    private(set) var recordCallCount = 0
+    /// Thrown by `recordAcceptance` when set.
+    var recordError: Error?
+    var acceptancesResult: Result<[TermsAcceptance], Error> = .success([])
+
+    func recordAcceptance(of document: LegalDocument) async throws {
+        recordCallCount += 1
+        if let recordError { throw recordError }
+        recorded.append(document)
+    }
+
+    func fetchAcceptances() async throws -> [TermsAcceptance] {
+        try acceptancesResult.get()
     }
 }

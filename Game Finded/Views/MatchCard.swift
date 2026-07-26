@@ -141,7 +141,8 @@ struct MatchCard: View {
     /// badge (rating → games hosted → "New host"). Reliability + experience only.
     private var hostRow: some View {
         HStack(spacing: 7) {
-            InitialsAvatar(name: hostName, imageURL: hostProfile?.avatarURL, size: 22)
+            InitialsAvatar(name: hostName, imageURL: hostProfile?.avatarURL,
+                           preset: hostProfile?.avatarPreset, size: 22)
             Text("Hosted by \(Text(hostFirstName).fontWeight(.semibold))")
                 .foregroundStyle(.secondary)
             Spacer(minLength: 8)

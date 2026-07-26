@@ -72,7 +72,7 @@ struct JoinGameSheet: View {
                     } header: {
                         Text("Cancellation policy")
                     } footer: {
-                        Text("Cancel early for the most credit — windows are based on kickoff time.")
+                        Text("Cancel more than 24 hours before kickoff for a full refund.")
                     }
                 }
 
@@ -83,7 +83,7 @@ struct JoinGameSheet: View {
                     }
                 } footer: {
                     if isWaitlist {
-                        Text("This game is full — you'll join the waitlist and be moved in automatically if a spot opens.")
+                        Text("No charge now. If a spot opens, you'll have 10 minutes to pay and claim it.")
                     }
                 }
             }
@@ -127,7 +127,7 @@ struct JoinGameSheet: View {
     /// Confirm CTA reflects free vs. paid and the waitlist state.
     private var confirmTitle: String {
         switch (match.isPaid, isWaitlist) {
-        case (true, true):  "Pay \(feeText) & Join Waitlist"
+        case (true, true):  "Join Waitlist"
         case (true, false): "Pay \(feeText) & Join"
         case (false, true): "Join Waitlist"
         case (false, false): "Confirm"
@@ -137,7 +137,7 @@ struct JoinGameSheet: View {
 
 // MARK: - Refund timeline
 
-/// A visual full → 50% → none refund timeline, with the tier that applies right
+/// A visual full → none refund timeline, with the tier that applies right
 /// now highlighted. Display-only: it sets expectations up front, where ambiguous
 /// cancellation terms would otherwise generate support tickets.
 private struct RefundTimelineView: View {
@@ -158,8 +158,7 @@ private struct RefundTimelineView: View {
 
             VStack(spacing: 10) {
                 tierRow(.full, window: "Until \(dateText(policy.fullUntil))")
-                tierRow(.half, window: "\(dateText(policy.fullUntil)) – \(dateText(policy.halfUntil))")
-                tierRow(.none, window: "After \(dateText(policy.halfUntil))")
+                tierRow(.none, window: "Within 24 hours")
             }
         }
     }
@@ -186,7 +185,6 @@ private struct RefundTimelineView: View {
     private static func color(_ tier: RefundPolicy.Tier) -> Color {
         switch tier {
         case .full: .green
-        case .half: .orange
         case .none: .red
         }
     }

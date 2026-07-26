@@ -38,7 +38,7 @@ struct MatchService: MatchServicing {
         let to = iso.string(from: now.addingTimeInterval(Self.futureHorizon))
         return try await client
             .from("matches")
-            .select("*, slot:slots!inner(*, field:fields(surface), facility:facilities(*)), reservations(player_id, status, created_at, position, note)")
+            .select("*, slot:slots!inner(*, field:fields(surface), facility:facilities(*)), reservations(player_id, status, created_at, position, note, payment_deadline)")
             .in("status", values: ["open", "full"])
             .gte("slot.start_time", value: from)
             .lte("slot.start_time", value: to)
@@ -77,6 +77,19 @@ struct MatchService: MatchServicing {
         try await client
             .from("reservations")
             .insert(NewReservation(match_id: matchId, player_id: userId, position: position, note: note))
+            .execute()
+    }
+
+    /// Joins a full game's waitlist at no charge. The RPC locks capacity and
+    /// rejects the request if a spot reopened, preventing a paid game from being
+    /// joined through the free reservation policy during a race.
+    func joinWaitlist(matchId: UUID, position: String, note: String?) async throws {
+        try await client
+            .rpc("join_match_waitlist", params: WaitlistParams(
+                p_match_id: matchId,
+                p_position: position,
+                p_note: note
+            ))
             .execute()
     }
 
@@ -156,6 +169,12 @@ struct MatchService: MatchServicing {
         let player_id: UUID
         let position: String
         let note: String?
+    }
+
+    private struct WaitlistParams: Encodable {
+        let p_match_id: UUID
+        let p_position: String
+        let p_note: String?
     }
 
     private struct CancelRequest: Encodable {

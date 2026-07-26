@@ -30,11 +30,13 @@ struct ProfileService: ProfileServicing {
         (try? await fetchMyProfile().isHost) ?? false
     }
 
-    func updateProfile(displayName: String, preferredPosition: String?) async throws {
+    func updateProfile(displayName: String, preferredPosition: String?, avatarPreset: String?) async throws {
         let userId = try await client.auth.session.user.id
         try await client
             .from("profiles")
-            .update(ProfileUpdate(display_name: displayName, preferred_position: preferredPosition))
+            .update(ProfileUpdate(display_name: displayName,
+                                  preferred_position: preferredPosition,
+                                  avatar_preset: avatarPreset))
             .eq("id", value: userId)
             .execute()
     }
@@ -96,34 +98,6 @@ struct ProfileService: ProfileServicing {
             .execute()
     }
 
-    // MARK: - Avatar (Supabase Storage)
-
-    /// Uploads JPEG avatar data, saves the public URL on the profile, returns it.
-    ///
-    /// The picked photo is downsampled and re-encoded before it leaves the device:
-    /// PhotosPicker hands back the untouched camera original, which is multi-megabyte,
-    /// often HEIC despite the `image/jpeg` content type below, and usually rotated via
-    /// an EXIF flag. See `AvatarImage`.
-    func uploadAvatar(_ data: Data) async throws -> String {
-        let userId = try await client.auth.session.user.id
-        guard let jpeg = AvatarImage.prepare(data) else { throw AvatarImageError.unreadable }
-        let path = "\(userId.uuidString).jpg"
-        try await client.storage
-            .from("avatars")
-            .upload(path, data: jpeg, options: FileOptions(contentType: "image/jpeg", upsert: true))
-
-        // Cache-bust so the freshly uploaded image displays immediately.
-        let base = try client.storage.from("avatars").getPublicURL(path: path).absoluteString
-        let url = base + "?t=\(Int(Date().timeIntervalSince1970))"
-
-        try await client
-            .from("profiles")
-            .update(["avatar_url": url])
-            .eq("id", value: userId)
-            .execute()
-        return url
-    }
-
     // MARK: - Other players
 
     /// Name + avatar for a set of user ids, for rosters/host cards.
@@ -131,7 +105,7 @@ struct ProfileService: ProfileServicing {
         guard !ids.isEmpty else { return [:] }
         let rows: [PlayerProfile] = try await client
             .from("profiles")
-            .select("id, display_name, avatar_url, skill_level, games_played, host_rating, host_rating_count, hosted_games_count")
+            .select("id, display_name, avatar_url, avatar_preset, skill_level, games_played, host_rating, host_rating_count, hosted_games_count")
             .in("id", values: ids.map(\.uuidString))
             .execute()
             .value
@@ -225,6 +199,7 @@ struct ProfileService: ProfileServicing {
     private struct ProfileUpdate: Encodable {
         let display_name: String
         let preferred_position: String?
+        let avatar_preset: String?
     }
 
     private struct PrefsUpdate: Encodable {

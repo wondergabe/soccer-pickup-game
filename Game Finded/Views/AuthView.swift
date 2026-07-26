@@ -17,6 +17,9 @@ struct AuthView: View {
     @State private var email = ""
     @State private var password = ""
     @State private var isPasswordVisible = false
+    /// Set once the player has tried to create an account, so the consent
+    /// requirement turns red only after they've had a chance to tick it.
+    @State private var attemptedSignUp = false
 
     var body: some View {
         // @Bindable lets the error text below re-render when the view model updates.
@@ -62,25 +65,60 @@ struct AuthView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
+                    // Clickwrap. Only on the sign-up side — this is where an
+                    // account gets created, and it's what the acceptance record
+                    // is evidence of.
+                    if isSignUp {
+                        LegalConsentCheckbox(
+                            consent: $auth.consent,
+                            showsRequirement: attemptedSignUp && !auth.consent.isComplete
+                        )
+                    }
+
                     primaryButton
                     toggleModeButton
                     dividerRow
-
-                    SignInWithAppleButton(isSignUp ? .signUp : .signIn) { request in
-                        auth.handleAppleRequest(request)
-                    } onCompletion: { result in
-                        Task { await auth.handleAppleCompletion(result) }
-                    }
-                    .signInWithAppleButtonStyle(.black)
-                    .frame(height: 50)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    appleButton
                 }
                 .padding()
+                .animation(Motion.snappy, value: attemptedSignUp)
             }
             .navigationBarTitleDisplayMode(.inline)
             .disabled(auth.isProcessing)
             .tint(Brand.primary)
         }
+    }
+
+    /// Sign in with Apple, gated on the sign-up side.
+    ///
+    /// The gate matters more here than it looks: Apple creates an account
+    /// silently, with no form to submit, so without this the consent step is
+    /// simply skippable. Rather than disable the button (which would leave the
+    /// player guessing), an overlay swallows the tap and points at the checkbox.
+    private var appleButton: some View {
+        SignInWithAppleButton(isSignUp ? .signUp : .signIn) { request in
+            auth.handleAppleRequest(request)
+        } onCompletion: { result in
+            Task { await auth.handleAppleCompletion(result) }
+        }
+        .signInWithAppleButtonStyle(.black)
+        .frame(height: 50)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay {
+            if isSignUp && !auth.consent.isComplete {
+                Color.black.opacity(0.001)      // hit-testable, invisible
+                    .contentShape(Rectangle())
+                    .onTapGesture { requireConsent() }
+                    .accessibilityLabel("Sign up with Apple. Agree to the Terms of Service and Privacy Policy first.")
+            }
+        }
+    }
+
+    /// Flags the consent row and nudges, without starting any network work.
+    private func requireConsent() {
+        attemptedSignUp = true
+        auth.errorMessage = SignupConsent.validationMessage
+        Haptics.warning()
     }
 
     // MARK: - Pieces
@@ -143,6 +181,7 @@ struct AuthView: View {
 
     private var primaryButton: some View {
         Button {
+            if isSignUp { attemptedSignUp = true }
             Task {
                 if isSignUp {
                     await auth.signUp(email: email, password: password, displayName: displayName)
@@ -164,7 +203,10 @@ struct AuthView: View {
 
     private var toggleModeButton: some View {
         Button {
-            withAnimation { isSignUp.toggle() }
+            withAnimation {
+                isSignUp.toggle()
+                attemptedSignUp = false
+            }
         } label: {
             Text(isSignUp
                  ? "Already have an account? Sign in"

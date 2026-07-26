@@ -117,17 +117,14 @@ enum WhatToBring {
 
 // MARK: - Refund / cancellation policy
 
-/// A transparent, time-based refund policy derived from kickoff. Display-only —
-/// the payment backend doesn't enforce refunds yet — but it sets the expectation
-/// up front on the booking sheet, where cancellation ambiguity usually bites.
+/// The player-facing mirror of the server-enforced refund policy.
 struct RefundPolicy: Hashable {
     enum Tier: Hashable {
-        case full, half, none
+        case full, none
 
         var label: String {
             switch self {
-            case .full: "Full credit"
-            case .half: "50% credit"
+            case .full: "Full refund"
             case .none: "No refund"
             }
         }
@@ -135,7 +132,6 @@ struct RefundPolicy: Hashable {
         var shortLabel: String {
             switch self {
             case .full: "Full"
-            case .half: "50%"
             case .none: "None"
             }
         }
@@ -145,34 +141,27 @@ struct RefundPolicy: Hashable {
         var refundLabel: String {
             switch self {
             case .full: "Full refund"
-            case .half: "50% refund"
             case .none: "No refund"
             }
         }
     }
 
     let kickoff: Date
-    /// Full credit applies while `now` is before this (kickoff − 24h).
+    /// Full refund applies while `now` is before this (kickoff − 24h).
     let fullUntil: Date
-    /// 50% credit applies while `now` is before this (kickoff − 2h).
-    let halfUntil: Date
 
     init(kickoff: Date) {
         self.kickoff = kickoff
         self.fullUntil = kickoff.addingTimeInterval(-24 * 3600)
-        self.halfUntil = kickoff.addingTimeInterval(-2 * 3600)
     }
 
-    /// The refund tier that applies at `now`. Boundaries flip on `<`: exactly at a
-    /// cutoff you're already in the next (less generous) tier.
+    /// Exactly 24 hours before kickoff is already non-refundable.
     func current(now: Date) -> Tier {
         if now < fullUntil { return .full }
-        if now < halfUntil { return .half }
         return .none
     }
 
-    /// The three tiers in order, for rendering the timeline.
-    static let orderedTiers: [Tier] = [.full, .half, .none]
+    static let orderedTiers: [Tier] = [.full, .none]
 }
 
 // MARK: - Tenure (light social proof)

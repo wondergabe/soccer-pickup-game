@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="g" cx="0.32" cy="0.22" r="0.98">
+      <stop offset="0" stop-color="#6F94E8"/>
+      <stop offset="0.55" stop-color="#3C6FE0"/>
+      <stop offset="1" stop-color="#2E54AA"/>
+    </radialGradient>
+    <clipPath id="c"><circle cx="256" cy="256" r="256"/></clipPath>
+  </defs>
+  <g clip-path="url(#c)">
+    <rect width="512" height="512" fill="url(#g)"/>
+    <g transform="translate(256 256) scale(0.82) translate(-256 -256)">
+      <g transform="translate(0 5)" opacity="0.055"><g transform="rotate(-10 256 268)">
+      <g fill="#1B3265">
+        <rect x="150" y="112" width="52" height="150" rx="26" transform="rotate(-7 176 187)"/>
+        <rect x="214" y="94" width="52" height="168" rx="26"/>
+        <rect x="278" y="106" width="52" height="156" rx="26" transform="rotate(6 304 184)"/>
+        <rect x="340" y="140" width="50" height="122" rx="25" transform="rotate(12 365 201)"/>
+        <rect x="62" y="266" width="124" height="60" rx="30" transform="rotate(-38 124 296)"/>
+        <rect x="150" y="216" width="244" height="192" rx="58"/>
+        <rect x="160" y="392" width="224" height="72" rx="30"/>
+      </g>
+      <rect x="160" y="414" width="224" height="28" rx="14" fill="#1B3265"/>
+    </g></g><g transform="translate(0 9)" opacity="0.055"><g transform="rotate(-10 256 268)">
+      <g fill="#1B3265">
+        <rect x="150" y="112" width="52" height="150" rx="26" transform="rotate(-7 176 187)"/>
+        <rect x="214" y="94" width="52" height="168" rx="26"/>
+        <rect x="278" y="106" width="52" height="156" rx="26" transform="rotate(6 304 184)"/>
+        <rect x="340" y="140" width="50" height="122" rx="25" transform="rotate(12 365 201)"/>
+        <rect x="62" y="266" width="124" height="60" rx="30" transform="rotate(-38 124 296)"/>
+        <rect x="150" y="216" width="244" height="192" rx="58"/>
+        <rect x="160" y="392" width="224" height="72" rx="30"/>
+      </g>
+      <rect x="160" y="414" width="224" height="28" rx="14" fill="#1B3265"/>
+    </g></g><g transform="translate(0 14)" opacity="0.055"><g transform="rotate(-10 256 268)">
+      <g fill="#1B3265">
+        <rect x="150" y="112" width="52" height="150" rx="26" transform="rotate(-7 176 187)"/>
+        <rect x="214" y="94" width="52" height="168" rx="26"/>
+        <rect x="278" y="106" width="52" height="156" rx="26" transform="rotate(6 304 184)"/>
+        <rect x="340" y="140" width="50" height="122" rx="25" transform="rotate(12 365 201)"/>
+        <rect x="62" y="266" width="124" height="60" rx="30" transform="rotate(-38 124 296)"/>
+        <rect x="150" y="216" width="244" height="192" rx="58"/>
+        <rect x="160" y="392" width="224" height="72" rx="30"/>
+      </g>
+      <rect x="160" y="414" width="224" height="28" rx="14" fill="#1B3265"/>
+    </g></g><g transform="translate(0 20)" opacity="0.055"><g transform="rotate(-10 256 268)">
+      <g fill="#1B3265">
+        <rect x="150" y="112" width="52" height="150" rx="26" transform="rotate(-7 176 187)"/>
+        <rect x="214" y="94" width="52" height="168" rx="26"/>
+        <rect x="278" y="106" width="52" height="156" rx="26" transform="rotate(6 304 184)"/>
+        <rect x="340" y="140" width="50" height="122" rx="25" transform="rotate(12 365 201)"/>
+        <rect x="62" y="266" width="124" height="60" rx="30" transform="rotate(-38 124 296)"/>
+        <rect x="150" y="216" width="244" height="192" rx="58"/>
+        <rect x="160" y="392" width="224" height="72" rx="30"/>
+      </g>
+      <rect x="160" y="414" width="224" height="28" rx="14" fill="#1B3265"/>
+    </g></g>
+      <g transform="rotate(-10 256 268)">
+      <g fill="#F1F5FD">
+        <rect x="150" y="112" width="52" height="150" rx="26" transform="rotate(-7 176 187)"/>
+        <rect x="214" y="94" width="52" height="168" rx="26"/>
+        <rect x="278" y="106" width="52" height="156" rx="26" transform="rotate(6 304 184)"/>
+        <rect x="340" y="140" width="50" height="122" rx="25" transform="rotate(12 365 201)"/>
+        <rect x="62" y="266" width="124" height="60" rx="30" transform="rotate(-38 124 296)"/>
+        <rect x="150" y="216" width="244" height="192" rx="58"/>
+        <rect x="160" y="392" width="224" height="72" rx="30"/>
+      </g>
+      <rect x="160" y="414" width="224" height="28" rx="14" fill="#294B98"/>
+    </g>
+    </g>
+    <circle cx="256" cy="256" r="249" fill="none" stroke="#FFFFFF" stroke-width="10" opacity="0.11"/>
+  </g>
+</svg>

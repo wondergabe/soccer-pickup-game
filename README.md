@@ -57,7 +57,7 @@ owners run an admin panel.
 | **HostApplication** | Player request to become a host: message + pending/approved/rejected |
 | **FacilityDashboard** | Operator metrics from `facility_dashboard` RPC: open slots, claimed matches, confirmed players 7d, fill rate 7d |
 | **FacilityDraft** / **FieldDraft** / **RuleDraft** | `Encodable` payload types mirroring `create_facility_full` jsonb; built by the onboarding wizard |
-| **MatchGuidance** | Pure detail-page logic: what-to-bring checklist, refund tiers (full >24h, 50% >2h, none), tenure badges |
+| **MatchGuidance** | Pure detail-page logic: what-to-bring checklist, refund tiers (full >24h, none within 24h), tenure badges |
 | **MatchRanker** | Pure feed relevance scoring: proximity, favorited facility, "all levels" openness, fill urgency, timing sweet spot, preferred weekdays/times, goalkeeper need. **Never scores on skill** |
 | **HostReputation** | Pure trust badges for hosts (games hosted, star rating, or "New host" fallback), ordered experience→rating; powers pre-payment confidence |
 | **PlayerStreaks** | Pure attendance-reward badges: weekly consecutive-week streak (1-week grace), games-played milestones, position/facility versatility, hat-trick/clean-sheet extras. Private to the player |
@@ -76,7 +76,8 @@ owners run an admin panel.
 - **FacilityService** (`FacilityServicing`) — operator CRUD for fields/rules/blackouts/slots; `generateSlots`; `createFacilityFull`, `publishFacility`, `updateFacility`, photo uploads, `updateSlotPrice`, `regenerateSlots`, `fetchDashboard` (all RPCs)
 - **PaymentService** (`PaymentServicing`) — `payAndJoin`: Edge fn `create-join-payment` → Stripe `PaymentSheet` → Edge fn `confirm-join`. `PaymentError.cancelled` is benign. Also fetches the payment ledger
 - **LocationService** (`LocationProviding`) — one-shot when-in-use location for distance sort; nil on missing key/denied
-- **NotificationService** (`NotificationScheduling`) — idempotent game reminder scheduling/cancel
+- **NotificationService** (`NotificationScheduling`) — local reminders plus APNs registration; device tokens are synced only to the authenticated Supabase account
+- **PushDeviceService** (`PushDeviceServicing`) — registers/unregisters the current APNs token through guarded Supabase RPCs; no token or customer record is bundled or persisted locally
 - **CalendarService** (`CalendarWriting`) — add game to Apple Calendar (write-only, iOS 17+)
 - **HealthManager** (`@Observable`) — weekly soccer workouts, calories, distance, resting HR, steps
 - **AdminService** — RLS-protected RPCs: `admin_set_host`, `admin_create_facility`, `admin_add_manager`, `admin_review_host_application`
@@ -126,7 +127,7 @@ owners run an admin panel.
 - **Config:** `SupabaseConfig` (project `xrduhifwueagtlwibhme`, anon key ships safely under RLS). `StripeConfig` (publishable key, merchant `merchant.Soccer.Game-Finded`, "kickr", US)
 - **Tables:** `facilities` (`status` enum), `fields` (`is_active`), `availability_rules`, `slots`, `matches`, `reservations`, `profiles`, `game_stats`, `field_blackouts`, `host_applications`, `payments`, `facility_managers`
 - **Key RPCs:** `host_match`, `cancel_match`, `generate_slots`, `admin_*`, `create_facility_full`, `publish_facility`, `update_slot_price`, `regenerate_slots`, `facility_dashboard` — all `SECURITY DEFINER` + `search_path=public`, guarded by `assert_can_manage_facility`. Boolean RLS helpers: `can_manage_facility`/`can_manage_field`/`is_admin`
-- **Edge Functions:** `create-join-payment` (Stripe PaymentIntent, per-head fee, pending payment row), `confirm-join` (verify + insert reservation), `stripe-webhook` (`payment_intent.succeeded` backstop, `--no-verify-jwt`), `_shared/` pricing + clients
+- **Edge Functions:** `create-join-payment` (Stripe PaymentIntent), `confirm-join` (verify + confirm reservation), `stripe-webhook` (payment backstop), `dispatch-push` (Vault-authenticated APNs outbox delivery), `_shared/` pricing, refunds, APNs, and clients
 - **Payment flow:** client `payAndJoin` → `create-join-payment` (server computes fee = basePrice/playerCap) → `PaymentSheet` → `confirm-join`. Webhook is the backstop if the app dies mid-flow
 
 ## Capabilities / Entitlements

@@ -14,8 +14,9 @@ protocol ProfileServicing {
     func fetchMyProfile() async throws -> Profile
     /// Whether the signed-in user is an approved host.
     func fetchIsHost() async throws -> Bool
-    /// Updates the signed-in user's name and preferred position.
-    func updateProfile(displayName: String, preferredPosition: String?) async throws
+    /// Updates the signed-in user's name, preferred position, and chosen avatar.
+    /// `avatarPreset` is a `PresetAvatar` slug, or nil to fall back to initials.
+    func updateProfile(displayName: String, preferredPosition: String?, avatarPreset: String?) async throws
     /// Persists the signed-in user's saved matchmaking preferences.
     func updatePrefs(_ prefs: PlayerPrefs) async throws
     /// Marks the signed-in user's first-run onboarding as complete.
@@ -26,8 +27,6 @@ protocol ProfileServicing {
     func addFavorite(facilityId: UUID) async throws
     /// Removes a facility from the signed-in user's favorites.
     func removeFavorite(facilityId: UUID) async throws
-    /// Uploads avatar JPEG data, persists the URL, and returns it.
-    func uploadAvatar(_ data: Data) async throws -> String
     /// Name + avatar for a set of user ids (rosters, host cards).
     func fetchPlayers(ids: [UUID]) async throws -> [UUID: PlayerProfile]
     /// A single user's profile by id.
