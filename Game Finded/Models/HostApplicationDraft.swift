@@ -131,6 +131,12 @@ struct HostApplicationDraft: Equatable {
 /// swapped for a lawyer-reviewed version without touching UI. Deliberately free of
 /// any refund language — refunds are handled in-app, never by the host.
 enum HostAgreements {
+    /// The current host wording is a counsel-review template, not an approved
+    /// publication. Release builds keep the host-application legal gate closed
+    /// until authoritative host-addendum records are published.
+    static let isPublicationReady = false
+    static let publicationBlocker =
+        "Host applications are paused until the Host Addendum, standards, compensation statement, insurance terms, and classification are approved and published."
 
     /// What a host is signing up to do — the expectations gate before applying.
     static let responsibilities: [String] = [

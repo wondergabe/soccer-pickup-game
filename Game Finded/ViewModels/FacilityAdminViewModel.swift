@@ -2,9 +2,9 @@
 //  FacilityAdminViewModel.swift
 //  Game Finded
 //
-//  Presentation state for one facility's operator dashboard: KPIs, earnings,
+//  Presentation state for one facility's operator dashboard: KPIs, player sales,
 //  utilization, and manager-approved weekly games. The dashboard read
-//  is authoritative (its failure fails the screen); earnings and utilization are
+//  is authoritative (its failure fails the screen); sales and utilization are
 //  best-effort secondary reads, so a partial backend hiccup still shows KPIs.
 //  All I/O is delegated to an injected FacilityAdminServicing for testability.
 //
@@ -34,7 +34,7 @@ final class FacilityAdminViewModel {
     /// One-off alert copy for a failed period switch (KPIs stay put).
     var actionError: String?
 
-    /// Selected earnings window. Changing it reloads earnings only.
+    /// Selected player-sales window. Changing it reloads that report only.
     private(set) var period: EarningsPeriod = .month
 
     private let facilityService: FacilityAdminServicing
@@ -75,14 +75,14 @@ final class FacilityAdminViewModel {
         }
     }
 
-    /// Switch the earnings window without disturbing the rest of the dashboard.
+    /// Switch the player-sales window without disturbing the rest of the dashboard.
     func selectPeriod(_ newPeriod: EarningsPeriod) async {
         guard newPeriod != period else { return }
         period = newPeriod
         do {
             earnings = try await facilityService.earnings(facilityId: facility.id, period: newPeriod)
         } catch {
-            actionError = "Couldn't load \(newPeriod.label.lowercased()) earnings. Try again."
+            actionError = "Couldn't load \(newPeriod.label.lowercased()) player sales. Try again."
         }
     }
 

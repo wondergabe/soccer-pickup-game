@@ -266,11 +266,14 @@ struct FacilityDashboardView: View {
         }
     }
 
-    // MARK: Earnings
+    // MARK: Player sales
 
     private var earningsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionHeader("EARNINGS")
+            sectionHeader("PLAYER SALES")
+            Text("Operational player charges shown here are not Facility compensation, an invoice balance, or a payout. Facility compensation follows the separate partner agreement.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             Picker("Period", selection: $selectedPeriod) {
                 ForEach(EarningsPeriod.allCases, id: \.self) { period in
                     Text(period.label).tag(period)
@@ -284,7 +287,7 @@ struct FacilityDashboardView: View {
 
             if let earnings = viewModel.earnings {
                 VStack(spacing: 0) {
-                    earningsRow("Gross (net of refunds)", earnings.grossText, emphasize: true)
+                    earningsRow("Player sales (net of refunds)", earnings.grossText, emphasize: true)
                     Divider().padding(.leading, 16)
                     earningsRow("Games run", "\(earnings.gamesRun)")
                     Divider().padding(.leading, 16)
@@ -298,7 +301,7 @@ struct FacilityDashboardView: View {
                 }
                 .card()
             } else {
-                unavailableCard("Earnings aren't available right now.")
+                unavailableCard("Player sales aren't available right now.")
             }
         }
     }

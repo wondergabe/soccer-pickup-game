@@ -50,14 +50,6 @@ final class AuthViewModel {
     /// next sign-up can't inherit someone else's assent.
     var consent = SignupConsent()
 
-    /// True when an account exists but nobody has agreed to the Terms for it yet.
-    ///
-    /// This is the Sign in with Apple hole: Apple silently *creates* an account
-    /// from the "Sign In" side of the screen, where no consent was collected. We
-    /// don't get to decide that hasn't happened, so instead the app blocks on a
-    /// consent gate before the player reaches the feed. `ContentView` routes on it.
-    private(set) var needsConsentGate = false
-
     // MARK: - Private
 
     private let client = SupabaseManager.shared.client
@@ -95,7 +87,6 @@ final class AuthViewModel {
                     }
                 case .signedOut:
                     self.sessionState = .signedOut
-                    self.needsConsentGate = false
                     self.acceptanceIsPending = false
                     self.consent = SignupConsent()
                 default:
@@ -132,19 +123,16 @@ final class AuthViewModel {
         errorMessage = nil
         infoMessage = nil
         defer { isProcessing = false }
+        guard await accountCreationPublicationIsReady() else { return }
+
         do {
-            // Passed as user metadata; the profiles trigger copies display_name
-            // into the profile. The legal fields ride along so the agreed-to
-            // versions are captured on the auth user even when no session comes
-            // back — the durable, IP-stamped record follows in `recordAcceptance`.
+            // Only profile metadata rides on auth. Legal evidence is written by
+            // the server-authoritative RPC after an authenticated session exists.
             let response = try await client.auth.signUp(
                 email: email,
                 password: password,
                 data: [
-                    "display_name": .string(displayName),
-                    "terms_version": .string(LegalDocument.termsOfService.version),
-                    "privacy_version": .string(LegalDocument.privacyPolicy.version),
-                    "terms_accepted_at": .string(ISO8601DateFormatter().string(from: Date()))
+                    "display_name": .string(displayName)
                 ]
             )
             // When "Confirm email" is on, Supabase creates the user but returns
@@ -167,41 +155,17 @@ final class AuthViewModel {
 
     // MARK: - Recording acceptance
 
-    /// Writes the acceptance log for the current user. Best-effort by design: a
-    /// player who has agreed shouldn't be bounced out of the app because the log
-    /// write failed, so a failure re-arms `acceptanceIsPending` and the next
-    /// authenticated session event tries again.
+    /// Writes the acceptance log for the current user. A failed write is retried
+    /// on the next authenticated session event; until evidence exists, the root
+    /// legal gate keeps normal app use unavailable.
     private func recordAcceptance() async {
         do {
-            try await legal.recordSignupAcceptance()
+            try await legal.recordCurrentRequiredAcceptances(
+                consentFlowVersion: LegalCenterViewModel.consentFlowVersion
+            )
             acceptanceIsPending = false
         } catch {
             acceptanceIsPending = true
-        }
-    }
-
-    /// Called by the consent gate once the player ticks the box. Returns false and
-    /// leaves the gate up if the acceptance couldn't be recorded — here, unlike the
-    /// best-effort path above, there is no earlier record to fall back on, so the
-    /// write has to succeed before we let them through.
-    @discardableResult
-    func acceptConsentGate() async -> Bool {
-        guard consent.isComplete else {
-            errorMessage = SignupConsent.validationMessage
-            Haptics.warning()
-            return false
-        }
-        isProcessing = true
-        errorMessage = nil
-        defer { isProcessing = false }
-        do {
-            try await legal.recordSignupAcceptance()
-            needsConsentGate = false
-            consent = SignupConsent()
-            return true
-        } catch {
-            errorMessage = Self.friendlyMessage(for: error)
-            return false
         }
     }
 
@@ -282,11 +246,20 @@ final class AuthViewModel {
                 errorMessage = "Sign in with Apple failed. Please try again."
                 return
             }
+            // Supabase's Apple identity-token exchange may create a first-time
+            // account even when the UI says "Sign in", so enforce clickwrap and
+            // publication readiness before that exchange can mutate auth state.
+            guard consent.isComplete else {
+                errorMessage = SignupConsent.validationMessage
+                Haptics.warning()
+                return
+            }
             // Apple only sends the name on the very first authorization — grab it now.
             let appleName = Self.appleDisplayName(from: credential.fullName)
             isProcessing = true
             infoMessage = nil
             defer { isProcessing = false }
+            guard await accountCreationPublicationIsReady() else { return }
             do {
                 let session = try await client.auth.signInWithIdToken(
                     credentials: .init(provider: .apple, idToken: idToken, nonce: nonce)
@@ -297,16 +270,8 @@ final class AuthViewModel {
                                      lastSignInAt: session.user.lastSignInAt) {
                     justSignedUp = true
                     pendingAppleName = appleName
-                    // Apple just created an account. If the player ticked the box
-                    // on the sign-up side of the screen, record it; if they came
-                    // through "Sign In", nobody has agreed to anything yet, so
-                    // block on the gate before they reach the feed.
-                    if consent.isComplete {
-                        await recordAcceptance()
-                        consent = SignupConsent()
-                    } else {
-                        needsConsentGate = true
-                    }
+                    await recordAcceptance()
+                    consent = SignupConsent()
                 }
             } catch {
                 errorMessage = Self.friendlyMessage(for: error)
@@ -315,6 +280,27 @@ final class AuthViewModel {
     }
 
     // MARK: - Helpers
+
+    /// Account creation can reference only a complete, approved publication set
+    /// whose versions and exact bytes match this app and the public website.
+    private func accountCreationPublicationIsReady() async -> Bool {
+        do {
+            let publications = try await legal.fetchCurrentPublications()
+            let decision = LegalAccessEvaluator.evaluate(
+                bundledDocuments: LegalDocument.bundledDescriptors,
+                publications: publications,
+                acceptances: []
+            )
+            guard decision.blockers.isEmpty else {
+                errorMessage = "Account creation is temporarily unavailable while required legal documents are finalized."
+                return false
+            }
+            return true
+        } catch {
+            errorMessage = "Account creation is temporarily unavailable because the approved legal documents could not be verified."
+            return false
+        }
+    }
 
     /// Runs an async auth call with shared loading + friendly error handling so
     /// each public method stays a one-liner.

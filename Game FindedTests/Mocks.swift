@@ -653,26 +653,46 @@ extension Fixtures {
 
 // MARK: - MockLegalService
 
-/// Records what was accepted, and can be told to fail — the two things the
-/// consent paths in `AuthViewModel` branch on.
+/// Recording legal lifecycle double.
 @MainActor
 final class MockLegalService: LegalServicing {
-    /// Every document passed to `recordAcceptance`, in order. Duplicates are kept
-    /// on purpose: the retry paths are only correct if they're idempotent
-    /// server-side, so a test that wants to see a retry needs to see both calls.
-    private(set) var recorded: [LegalDocument] = []
-    private(set) var recordCallCount = 0
-    /// Thrown by `recordAcceptance` when set.
-    var recordError: Error?
+    var publicationsResult: Result<[LegalDocumentPublication], Error> = .success([])
     var acceptancesResult: Result<[TermsAcceptance], Error> = .success([])
+    var deletionPolicyResult: Result<AccountDeletionPolicy, Error> = .failure(TestError.notStubbed)
+    var deletionRequestResult: Result<AccountDeletionRequest?, Error> = .success(nil)
+    var requestDeletionResult: Result<AccountDeletionRequest, Error> = .failure(TestError.notStubbed)
+    var recordError: Error?
 
-    func recordAcceptance(of document: LegalDocument) async throws {
-        recordCallCount += 1
-        if let recordError { throw recordError }
-        recorded.append(document)
+    private(set) var fetchPublicationsCallCount = 0
+    private(set) var fetchAcceptancesCallCount = 0
+    private(set) var recordRequiredCallCount = 0
+    private(set) var requestDeletionCallCount = 0
+
+    func fetchCurrentPublications() async throws -> [LegalDocumentPublication] {
+        fetchPublicationsCallCount += 1
+        return try publicationsResult.get()
     }
 
     func fetchAcceptances() async throws -> [TermsAcceptance] {
-        try acceptancesResult.get()
+        fetchAcceptancesCallCount += 1
+        return try acceptancesResult.get()
+    }
+
+    func recordCurrentRequiredAcceptances(consentFlowVersion: String) async throws {
+        recordRequiredCallCount += 1
+        if let recordError { throw recordError }
+    }
+
+    func fetchAccountDeletionPolicy() async throws -> AccountDeletionPolicy {
+        try deletionPolicyResult.get()
+    }
+
+    func fetchAccountDeletionRequest() async throws -> AccountDeletionRequest? {
+        try deletionRequestResult.get()
+    }
+
+    func requestAccountDeletion() async throws -> AccountDeletionRequest {
+        requestDeletionCallCount += 1
+        return try requestDeletionResult.get()
     }
 }

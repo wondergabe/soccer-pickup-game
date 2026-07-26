@@ -29,6 +29,9 @@ final class GamesViewModel {
     private(set) var isHost = false
     /// Name + avatar for everyone on any roster, so cards/detail can show them.
     private(set) var players: [UUID: PlayerProfile] = [:]
+    /// Personal boundaries loaded through a blocker-only RPC. This never contains
+    /// users who blocked the current player, so it cannot enumerate incoming blocks.
+    private(set) var blockedUserIds: Set<UUID> = []
     /// Post-game bookkeeping: which finished games the user has acted on.
     private(set) var loggedMatchIds: Set<UUID> = []
     private(set) var ratedMatchIds: Set<UUID> = []
@@ -78,6 +81,7 @@ final class GamesViewModel {
     private let location: LocationProviding
     private let payments: PaymentServicing
     private let reviewPrompt: ReviewPromptServicing
+    private let safetyService: SafetyServicing
 
     private var realtimeStarted = false
 
@@ -91,7 +95,8 @@ final class GamesViewModel {
         calendar: CalendarWriting = CalendarService(),
         location: LocationProviding = LocationService(),
         payments: PaymentServicing? = nil,
-        reviewPrompt: ReviewPromptServicing? = nil
+        reviewPrompt: ReviewPromptServicing? = nil,
+        safetyService: SafetyServicing? = nil
     ) {
         self.matchService = matchService
         self.slotService = slotService
@@ -105,6 +110,7 @@ final class GamesViewModel {
         // initializers are called from this main-actor-isolated init.
         self.payments = payments ?? PaymentService()
         self.reviewPrompt = reviewPrompt ?? ReviewPromptService()
+        self.safetyService = safetyService ?? SafetyService()
         restoreFilters()
     }
 
@@ -276,7 +282,33 @@ final class GamesViewModel {
                 && (genderFilter == nil || match.genderMix == genderFilter)
                 && (!spotsOnly || !match.isFull)
         }
-        return matches(base, within: radiusFilter)
+        let boundarySafe = SafetyVisibility.discoveryMatches(
+            base,
+            currentUserID: currentUserId,
+            blockedUserIDs: blockedUserIds
+        )
+        return matches(boundarySafe, within: radiusFilter)
+    }
+
+    /// Refreshes blocker-owned relationships independently from the primary feed.
+    /// Failure is intentionally nonfatal: game/payment state still loads, while the
+    /// previous block snapshot remains in force.
+    func loadSafetyBoundaries() async {
+        if let blocks = try? await safetyService.fetchMyBlocks() {
+            blockedUserIds = Set(blocks.map(\.blockedUserID))
+        }
+    }
+
+    func isBlocked(_ userId: UUID?) -> Bool {
+        userId.map(blockedUserIds.contains) ?? false
+    }
+
+    func hasSharedBlockConflict(_ match: Match) -> Bool {
+        SafetyVisibility.hasSharedGameConflict(
+            match,
+            currentUserID: currentUserId,
+            blockedUserIDs: blockedUserIds
+        )
     }
 
     var hasActiveFilters: Bool {

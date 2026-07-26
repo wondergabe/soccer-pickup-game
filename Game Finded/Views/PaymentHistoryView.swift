@@ -46,12 +46,31 @@ struct PaymentHistoryView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 12) {
-                        ForEach(records) { PaymentRow(record: $0) }
+                        ForEach(records) { record in
+                            NavigationLink {
+                                HelpSafetyView(
+                                    context: .payment(record),
+                                    initialCategory: paymentCategory(record)
+                                )
+                            } label: {
+                                PaymentRow(record: record)
+                            }
+                            .buttonStyle(PressableCardStyle())
+                            .accessibilityHint("Opens support with this payment attached")
+                        }
                     }
                     .padding()
                 }
                 .background(Brand.background)
             }
+        }
+    }
+
+    private func paymentCategory(_ record: PaymentRecord) -> SupportCategory {
+        switch record.outcome {
+        case .failed: .paymentFailed
+        case .refunded: .refundMissing
+        case .paid: .duplicateCharge
         }
     }
 }

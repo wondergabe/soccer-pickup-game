@@ -37,11 +37,12 @@ struct FacilityDashboard: Codable, Hashable {
     var fillRatePercent: Int { Int((fillRate7d * 100).rounded()) }
 }
 
-// MARK: - FacilityEarnings
+// MARK: - Player sales reporting
 
-/// A single row of dollarized period metrics, from
+/// A single row of player-sales period metrics, from
 /// `facility_earnings_summary(p_facility_id, p_period)`. `grossCents` is already
 /// net of refunds in the window; `refundedCents` is shown separately for context.
+/// These values are not Facility compensation, an invoice balance, or a payout.
 struct FacilityEarnings: Codable, Hashable {
     /// Start of the trailing window (period end is "now").
     let periodStart: Date

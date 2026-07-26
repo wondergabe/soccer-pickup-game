@@ -15,6 +15,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Environment(AuthViewModel.self) private var auth
+    @State private var legalCenter = LegalCenterViewModel()
 
     var body: some View {
         switch auth.sessionState {
@@ -22,17 +23,36 @@ struct ContentView: View {
             ProgressView("Loading…")
         case .signedOut:
             AuthView()
+                .onAppear { legalCenter.reset() }
         case .signedIn:
-            if auth.needsConsentGate {
-                NavigationStack { ConsentGateView() }
-            } else {
-                MainTabView()
-                    .task {
-                        // Returning players refresh their APNs token without seeing
-                        // another permission prompt. The token is then stored only
-                        // in their authenticated Supabase row.
-                        await NotificationService.registerWithAPNsIfAuthorized()
-                    }
+            signedInContent
+        }
+    }
+
+    @ViewBuilder
+    private var signedInContent: some View {
+        switch legalCenter.state {
+        case .loading:
+            ProgressView("Verifying legal documents…")
+                .task { await legalCenter.load() }
+        case .ready:
+            MainTabView()
+                .task {
+                    // Returning players refresh their APNs token without seeing
+                    // another permission prompt. The token is then stored only
+                    // in their authenticated Supabase row.
+                    await NotificationService.registerWithAPNsIfAuthorized()
+                }
+        case .consentRequired(let publications):
+            NavigationStack {
+                ConsentGateView(
+                    legalCenter: legalCenter,
+                    requiredPublications: publications
+                )
+            }
+        case .blocked(let blockers):
+            NavigationStack {
+                LegalWindDownView(blockers: blockers)
             }
         }
     }

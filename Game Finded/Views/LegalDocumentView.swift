@@ -14,10 +14,73 @@
 
 import SwiftUI
 
-struct LegalDocumentView: View {
+struct PublishedLegalDocumentView: View {
     let document: LegalDocument
+    @State private var viewModel: LegalDocumentReaderViewModel
+
+    init(
+        document: LegalDocument,
+        legalService: LegalServicing = LegalService()
+    ) {
+        self.document = document
+        _viewModel = State(
+            initialValue: LegalDocumentReaderViewModel(legalService: legalService)
+        )
+    }
 
     var body: some View {
+        switch viewModel.state {
+        case .loading:
+            ProgressView("Loading \(document.title)…")
+                .task { await viewModel.load(document: document) }
+        case .loaded(let publication):
+            LegalDocumentView(document: document, publication: publication)
+        case .unavailable:
+            ContentUnavailableView(
+                "Document unavailable",
+                systemImage: "doc.badge.clock",
+                description: Text("An effective approved version could not be verified.")
+            )
+            .navigationTitle(document.title)
+        }
+    }
+}
+
+struct LegalDocumentView: View {
+    let document: LegalDocument
+    var publication: LegalDocumentPublication?
+
+    var body: some View {
+        Group {
+            if mayRenderDocument {
+                documentBody
+            } else {
+                ContentUnavailableView(
+                    "Document not published",
+                    systemImage: "doc.badge.clock",
+                    description: Text(
+                        "This document is awaiting approved publication. Draft wording is not shown."
+                    )
+                )
+            }
+        }
+        .background(Brand.background)
+        .navigationTitle(document.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .tint(Brand.primary)
+        .toolbar {
+            if mayRenderDocument {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareLink(item: document.url) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel("Share \(document.title)")
+                }
+            }
+        }
+    }
+
+    private var documentBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 #if DEBUG
@@ -33,19 +96,26 @@ struct LegalDocumentView: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .textSelection(.enabled)
         }
-        .background(Brand.background)
-        .navigationTitle(document.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .tint(Brand.primary)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                ShareLink(item: document.url) {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .accessibilityLabel("Share \(document.title)")
-            }
-        }
+    }
+
+    private var mayRenderDocument: Bool {
+        #if DEBUG
+        true
+        #else
+        guard let publication else { return false }
+        return document.isReadyForPublicationRecord &&
+            publication.document == document &&
+            publication.version == document.version &&
+            publication.contentChecksum == document.contentChecksum &&
+            publication.appContentChecksum == document.contentChecksum &&
+            publication.webContentChecksum == document.contentChecksum &&
+            publication.approvalTimestamp != nil &&
+            publication.contactReady &&
+            publication.productControlsReady &&
+            publication.effectiveAt <= Date()
+        #endif
     }
 
     /// Version stamp, so a player reporting a problem can tell us which wording
@@ -53,14 +123,32 @@ struct LegalDocumentView: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 4) {
             Divider().padding(.vertical, 8)
-            Text("Version \(document.version) · Effective \(document.effectiveDate)")
+            Text("Version \(document.version) · Effective \(effectiveDateText)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Text("Last updated \(lastUpdatedText)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let contact = publication?.contactMethod, !contact.isEmpty {
+                Text("Contact: \(contact)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Text("Also available at \(document.url.host() ?? "getkickr.com")\(document.url.path())")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
         .padding(.bottom, 12)
+    }
+
+    private var effectiveDateText: String {
+        publication?.effectiveAt.formatted(date: .long, time: .omitted)
+            ?? document.effectiveDate
+    }
+
+    private var lastUpdatedText: String {
+        publication?.lastUpdatedAt.formatted(date: .long, time: .omitted)
+            ?? document.lastUpdatedDate
     }
 
     #if DEBUG

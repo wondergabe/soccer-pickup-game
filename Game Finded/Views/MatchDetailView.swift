@@ -72,6 +72,9 @@ struct MatchDetailView: View {
                         if match.isPendingPayment(by: viewModel.currentUserId) {
                             claimBanner(match)
                         }
+                        if viewModel.hasSharedBlockConflict(match) {
+                            sharedBlockWarning(match)
+                        }
                         if match.minPlayers > 0 { confidenceBar(match) }
                         infoGrid(match)
                         refundPolicySection(match)
@@ -98,6 +101,7 @@ struct MatchDetailView: View {
                             .buttonStyle(.bordered)
                         }
                         hostCard(match)
+                        helpSafetySection(match)
                         playersSection(match)
                         Color.clear.frame(height: 8)
                     }
@@ -565,24 +569,63 @@ struct MatchDetailView: View {
 
     // MARK: - Host
 
+    @ViewBuilder
     private func hostCard(_ match: Match) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        if let hostID = match.hostId,
+           hostID != viewModel.currentUserId,
+           let player = viewModel.players[hostID] {
+            NavigationLink {
+                PlayerSafetyProfileView(
+                    player: player,
+                    context: .host(
+                        userID: hostID,
+                        displayName: name(for: hostID),
+                        matchID: match.id
+                    ),
+                    sharedGameConflict: viewModel.hasSharedBlockConflict(match),
+                    initiallyBlocked: viewModel.isBlocked(hostID),
+                    onBoundaryChanged: { await viewModel.loadSafetyBoundaries() }
+                )
+            } label: {
+                hostCardContent(match)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens host profile with private report and block actions")
+        } else {
+            hostCardContent(match)
+        }
+    }
+
+    private func hostCardContent(_ match: Match) -> some View {
+        let hidden = viewModel.isBlocked(match.hostId)
+
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 12) {
-                InitialsAvatar(name: name(for: match.hostId), imageURL: avatarURL(for: match.hostId),
-                               preset: avatarPreset(for: match.hostId), size: 44)
+                if hidden {
+                    Image(systemName: "person.crop.circle.badge.xmark")
+                        .font(.system(size: 40))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .accessibilityHidden(true)
+                } else {
+                    InitialsAvatar(name: name(for: match.hostId), imageURL: avatarURL(for: match.hostId),
+                                   preset: avatarPreset(for: match.hostId), size: 44)
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Your host").font(.caption).foregroundStyle(.secondary)
-                    Text(name(for: match.hostId)).font(.headline)
-                    hostReputation
+                    Text(hidden ? "Blocked host" : name(for: match.hostId)).font(.headline)
+                    if !hidden {
+                        hostReputation
+                    }
                 }
                 Spacer()
-                if canRateHost(match) {
+                if canRateHost(match) && !hidden {
                     Button("Rate") { showRateHost = true }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                 }
             }
-            if let bio = hostProfile?.bio, !bio.isEmpty {
+            if !hidden, let bio = hostProfile?.bio, !bio.isEmpty {
                 Text(bio)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -642,18 +685,54 @@ struct MatchDetailView: View {
         .card()
     }
 
+    @ViewBuilder
     private func playerRow(_ entry: RosterEntry, match: Match) -> some View {
         let id = entry.playerId
+        if id != viewModel.currentUserId, let player = viewModel.players[id] {
+            NavigationLink {
+                PlayerSafetyProfileView(
+                    player: player,
+                    context: .user(
+                        userID: id,
+                        displayName: name(for: id),
+                        matchID: match.id,
+                        source: .roster
+                    ),
+                    sharedGameConflict: viewModel.hasSharedBlockConflict(match),
+                    initiallyBlocked: viewModel.isBlocked(id),
+                    onBoundaryChanged: { await viewModel.loadSafetyBoundaries() }
+                )
+            } label: {
+                playerRowContent(entry, match: match)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens player profile with private report and block actions")
+        } else {
+            playerRowContent(entry, match: match)
+        }
+    }
+
+    private func playerRowContent(_ entry: RosterEntry, match: Match) -> some View {
+        let id = entry.playerId
         let viewerIsHost = match.isHosted(by: viewModel.currentUserId)
+        let hidden = viewModel.isBlocked(id) && !viewerIsHost
         let gamesPlayed = viewModel.players[id]?.gamesPlayed
 
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
-                InitialsAvatar(name: name(for: id), imageURL: avatarURL(for: id),
-                               preset: avatarPreset(for: id), size: 32)
+                if hidden {
+                    Image(systemName: "person.crop.circle.badge.xmark")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                        .accessibilityHidden(true)
+                } else {
+                    InitialsAvatar(name: name(for: id), imageURL: avatarURL(for: id),
+                                   preset: avatarPreset(for: id), size: 32)
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
-                        Text(name(for: id))
+                        Text(hidden ? "Blocked player" : name(for: id))
                         if id == match.hostId {
                             Text("Host").font(.caption2.bold())
                                 .padding(.horizontal, 6).padding(.vertical, 2)
@@ -664,12 +743,14 @@ struct MatchDetailView: View {
                         }
                     }
                     // Light social proof: tenure, not a skill rating.
-                    Text(Tenure.badge(gamesPlayed: gamesPlayed))
-                        .font(.caption2)
-                        .foregroundStyle(Tenure.isNewcomer(gamesPlayed) ? Brand.primary : .secondary)
+                    if !hidden {
+                        Text(Tenure.badge(gamesPlayed: gamesPlayed))
+                            .font(.caption2)
+                            .foregroundStyle(Tenure.isNewcomer(gamesPlayed) ? Brand.primary : .secondary)
+                    }
                 }
                 Spacer()
-                if let position = entry.position, position != "any", !position.isEmpty {
+                if !hidden, let position = entry.position, position != "any", !position.isEmpty {
                     let isKeeper = position == "gk"
                     Text(position.uppercased())
                         .font(.caption2.bold())
@@ -807,6 +888,66 @@ struct MatchDetailView: View {
     }
 
     // MARK: - Sticky Join bar
+
+    private func helpSafetySection(_ match: Match) -> some View {
+        VStack(spacing: 10) {
+            NavigationLink {
+                HelpSafetyView(
+                    context: .match(match, currentUserID: viewModel.currentUserId),
+                    initialCategory: .cannotFindGame
+                )
+            } label: {
+                Label("Get help with this game", systemImage: "lifepreserver.fill")
+                    .frame(maxWidth: .infinity)
+            }
+
+            NavigationLink {
+                SafetyReportView(context: .game(match))
+            } label: {
+                Label("Report this game privately", systemImage: "exclamationmark.bubble")
+                    .frame(maxWidth: .infinity)
+            }
+
+            if let facility = match.slot?.facility {
+                NavigationLink {
+                    SafetyReportView(context: .facility(facility, matchID: match.id))
+                } label: {
+                    Label("Report a facility safety issue", systemImage: "building.2.crop.circle")
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .buttonStyle(.bordered)
+        .tint(Brand.primary)
+        .font(.subheadline.weight(.semibold))
+    }
+
+    private func sharedBlockWarning(_ match: Match) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Private safety notice", systemImage: "exclamationmark.shield.fill")
+                .font(.headline)
+                .foregroundStyle(.orange)
+            Text(
+                match.isPaid
+                    ? SafetyCopy.paidSharedGameWarning
+                    : "Someone you blocked is already in this game. Blocking does not remove either person. You can keep your place, leave under the normal policy, or ask kickr to review safe separation options."
+            )
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            NavigationLink {
+                HelpSafetyView(
+                    context: .match(match, currentUserID: viewModel.currentUserId),
+                    initialCategory: .otherSafety
+                )
+            } label: {
+                Label("Ask about safe separation", systemImage: "lifepreserver")
+            }
+            .buttonStyle(.bordered)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+        .accessibilityElement(children: .contain)
+    }
 
     private func joinBar(_ match: Match) -> some View {
         let userId = viewModel.currentUserId
@@ -1042,6 +1183,26 @@ struct MatchDetailView: View {
                     }
                     .buttonStyle(.bordered)
                 }
+            }
+
+            if !isHost, let hostID = match.hostId {
+                NavigationLink {
+                    SafetyReportView(
+                        context: SafetyReportContext(
+                            subjectType: .host,
+                            subjectID: hostID,
+                            subjectDisplayName: name(for: hostID),
+                            matchID: match.id,
+                            source: .postGame
+                        ),
+                        onBoundaryChanged: { await viewModel.loadSafetyBoundaries() }
+                    )
+                } label: {
+                    Label("Report host privately", systemImage: "exclamationmark.bubble")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
             }
 
             // Share the good vibes — a full-time recap card that also links the game

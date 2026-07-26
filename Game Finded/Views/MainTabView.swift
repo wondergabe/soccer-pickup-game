@@ -36,7 +36,9 @@ struct MainTabView: View {
                 .tag(3)
                 .tabItem { Label("Stats", systemImage: "chart.bar.fill") }
 
-            ProfileView()
+            ProfileView(onBoundaryChanged: {
+                await gamesViewModel.loadSafetyBoundaries()
+            })
                 .tag(4)
                 .tabItem { Label("Profile", systemImage: "person.crop.circle") }
         }
@@ -44,6 +46,7 @@ struct MainTabView: View {
         .sensoryFeedback(.selection, trigger: selection)
         .task {
             await gamesViewModel.load()
+            await gamesViewModel.loadSafetyBoundaries()
             gamesViewModel.startRealtime()
             await gamesViewModel.requestLocation()
         }
@@ -87,6 +90,7 @@ struct MainTabView: View {
 // MARK: - Profile
 
 private struct ProfileView: View {
+    let onBoundaryChanged: @MainActor @Sendable () async -> Void
     @Environment(AuthViewModel.self) private var auth
     @State private var viewModel = ProfileViewModel()
     @State private var showEdit = false
@@ -114,6 +118,21 @@ private struct ProfileView: View {
                             SettingsRowLabel(title: "Payment History", systemImage: "creditcard")
                         }
                         .buttonStyle(.plain)
+                        NavigationLink {
+                            HelpSafetyView(onBoundaryChanged: onBoundaryChanged)
+                        } label: {
+                            SettingsRowLabel(title: "Help & Safety", systemImage: "lifepreserver.fill")
+                        }
+                        .buttonStyle(.plain)
+                        NavigationLink {
+                            AccountDeletionView()
+                        } label: {
+                            SettingsRowLabel(
+                                title: "Account & Privacy",
+                                systemImage: "person.crop.circle.badge.minus"
+                            )
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     // Facility — live reporting + demand-backed weekly-game approval.
@@ -126,6 +145,15 @@ private struct ProfileView: View {
                                 } label: {
                                     SettingsRowLabel(title: viewModel.facilityRowTitle,
                                                      systemImage: "building.2.fill")
+                                }
+                                .buttonStyle(.plain)
+                                NavigationLink {
+                                    SupportOperationsView()
+                                } label: {
+                                    SettingsRowLabel(
+                                        title: "Support operations",
+                                        systemImage: "person.2.badge.gearshape.fill"
+                                    )
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -196,7 +224,7 @@ private struct ProfileView: View {
                         SettingsCard {
                             ForEach(LegalDocument.allCases) { document in
                                 NavigationLink {
-                                    LegalDocumentView(document: document)
+                                    PublishedLegalDocumentView(document: document)
                                 } label: {
                                     SettingsRowLabel(title: document.title,
                                                      systemImage: document.systemImage)

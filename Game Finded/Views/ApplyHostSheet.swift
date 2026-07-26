@@ -29,10 +29,16 @@ struct ApplyHostSheet: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                Brand.background.ignoresSafeArea()
-                form
-                if submitted { successOverlay.transition(.opacity) }
+            Group {
+                #if DEBUG
+                applicationContent
+                #else
+                ContentUnavailableView(
+                    "Host applications paused",
+                    systemImage: "doc.badge.clock",
+                    description: Text(HostAgreements.publicationBlocker)
+                )
+                #endif
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -47,6 +53,14 @@ struct ApplyHostSheet: View {
             } message: {
                 Text("Something went wrong sending your application. You may already have one pending — try again in a moment.")
             }
+        }
+    }
+
+    private var applicationContent: some View {
+        ZStack {
+            Brand.background.ignoresSafeArea()
+            form
+            if submitted { successOverlay.transition(.opacity) }
         }
     }
 

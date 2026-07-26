@@ -63,21 +63,24 @@ struct LegalDocumentTests {
         #expect(!document.title.isEmpty)
         #expect(!document.version.isEmpty)
         #expect(!document.effectiveDate.isEmpty)
-        #expect(document.body.count > 4_000)
+        #expect(document.body.count > 500)
         #expect(document.url.host() == "getkickr.com")
+        #expect(LegalSemanticVersion.isValid(document.version))
     }
 
     @Test(arguments: LegalDocument.allCases)
     func parsesIntoBlocksStartingWithItsTitle(_ document: LegalDocument) {
         let blocks = document.blocks
-        #expect(blocks.count > 40)
+        #expect(blocks.count > 5)
         #expect(blocks.first == .heading(level: 1, text: "kickr \(document.title)"))
     }
 
     @Test(arguments: LegalDocument.allCases)
     func namesTheOperatingEntity(_ document: LegalDocument) {
         #expect(document.body.contains(AppLegal.entityName))
-        #expect(document.body.contains(AppLegal.formationState))
+        if SignupConsent.documents.contains(document) {
+            #expect(document.body.contains(AppLegal.formationState))
+        }
     }
 
     @Test func documentsAreDistinct() {
@@ -119,6 +122,7 @@ struct LegalDocumentTests {
         #expect(privacy.contains("do **not** collect background location"))
         // HealthManager makes no network calls.
         #expect(privacy.contains("never transmitted to our servers"))
+        #expect(!privacy.contains("pay out Host and Facility amounts"))
     }
 
     @Test func termsDisclaimScreeningTheAppDoesNotDo() {
@@ -135,17 +139,36 @@ struct LegalDocumentTests {
         // from this test — which is the point: nothing gets resolved silently,
         // and nothing new gets added without showing up in a diff.
         #expect(LegalDocument.termsOfService.unresolvedDecisions == [
-            "PAYOUT PROCESSOR",
-            "PAYOUT SCHEDULE",
+            "COUNSEL-APPROVED OPERATING-MODEL CHARACTERIZATION, INCLUDING WHETHER KICKR IS THE SELLER, ORGANIZER, OPERATOR, PROMOTER, SPONSOR, OR FIELD LESSEE",
+            "COUNSEL- AND FINANCE-APPROVED TAX TREATMENT FOR THE ALL-IN PLAYER PRICE",
             "EARLY-STOPPAGE REFUND RULE",
             "HOST INSURANCE MINIMUM",
-            "FACILITY INSURANCE MINIMUM",
+            "COUNSEL-APPROVED FACILITY INSURANCE AND COMMERCIAL AGREEMENT REQUIREMENTS",
             "DMCA AGENT NAME AND ADDRESS",
             "NOTICE MAILING ADDRESS"
         ])
         #expect(LegalDocument.privacyPolicy.unresolvedDecisions == [
-            "LOG RETENTION PERIOD",
-            "ACCOUNT DELETION CONTROL"
+            "COUNSEL-APPROVED OPERATING-MODEL CHARACTERIZATION",
+            "APPROVED PROFILE DELETION OR DE-IDENTIFICATION PERIOD",
+            "APPROVED BOOKING RETENTION PERIOD AND PURPOSE",
+            "APPROVED FINANCIAL RETENTION PERIOD AND LEGAL BASIS",
+            "APPROVED USER-CONTENT RETENTION AND DE-IDENTIFICATION RULE",
+            "APPROVED SAFETY RETENTION AND LEGAL-HOLD RULE",
+            "APPROVED LOG RETENTION PERIOD",
+            "COUNSEL-APPROVED PRIVACY-REQUEST AND ACCOUNT-DELETION COMPLETION TIMING",
+            "COUNSEL-APPROVED PRIVACY APPEAL ROUTE, WINDOW, AND RESPONSE TIMING"
+        ])
+        #expect(LegalDocument.refundPolicy.unresolvedDecisions == [
+            "EARLY-STOPPAGE REFUND RULE",
+            "MONITORED REFUND SUPPORT ROUTE AND OWNER"
+        ])
+        #expect(LegalDocument.communityStandards.unresolvedDecisions == [
+            "COUNSEL-APPROVED ENFORCEMENT, APPEAL, AND REPORTER-PRIVACY LANGUAGE",
+            "MONITORED COMMUNITY-STANDARDS ROUTE AND OWNER"
+        ])
+        #expect(LegalDocument.safetyGuidelines.unresolvedDecisions == [
+            "COUNSEL-APPROVED SAFETY, INCIDENT, INSURANCE, AND CONTACT LANGUAGE",
+            "MONITORED SAFETY ROUTE AND OWNER"
         ])
         #expect(LegalDocument.allCases.allSatisfy { !$0.isReadyToPublish })
     }

@@ -2,8 +2,7 @@
 //  LegalDocument.swift
 //  Game Finded
 //
-//  The two agreements a player accepts to use kickr — the Terms of Service and
-//  the Privacy Policy — as addressable, versioned values.
+//  The player-facing legal-document set as addressable, versioned values.
 //
 //  Two things matter here beyond display:
 //
@@ -18,6 +17,7 @@
 //  Pure and side-effect-free; the body text lives in `LegalDocumentText`.
 //
 
+import CryptoKit
 import Foundation
 
 // MARK: - Document
@@ -25,6 +25,9 @@ import Foundation
 enum LegalDocument: String, CaseIterable, Identifiable, Codable {
     case termsOfService = "terms_of_service"
     case privacyPolicy = "privacy_policy"
+    case refundPolicy = "refund_policy"
+    case communityStandards = "community_standards"
+    case safetyGuidelines = "safety_guidelines"
 
     var id: String { rawValue }
 
@@ -33,6 +36,9 @@ enum LegalDocument: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .termsOfService: "Terms of Service"
         case .privacyPolicy: "Privacy Policy"
+        case .refundPolicy: "Refund Policy"
+        case .communityStandards: "Community Standards"
+        case .safetyGuidelines: "Safety Guidelines"
         }
     }
 
@@ -41,25 +47,34 @@ enum LegalDocument: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .termsOfService: "doc.text"
         case .privacyPolicy: "hand.raised"
+        case .refundPolicy: "arrow.uturn.backward.circle"
+        case .communityStandards: "person.3"
+        case .safetyGuidelines: "cross.case"
         }
     }
 
-    /// The wording identifier recorded with every acceptance. Date-stamped so a
-    /// support ticket can be matched to a document without a lookup table.
+    /// Semantic wording identifier. These are deliberately pre-release versions:
+    /// every body remains a counsel-review draft and cannot be published.
     var version: String {
         switch self {
-        case .termsOfService: "2026-07-26"
-        case .privacyPolicy: "2026-07-23"
+        case .termsOfService: "0.2.0-draft.1"
+        case .privacyPolicy: "0.2.0-draft.1"
+        case .refundPolicy: "0.1.0-draft.1"
+        case .communityStandards: "0.1.0-draft.1"
+        case .safetyGuidelines: "0.1.0-draft.1"
         }
     }
 
     /// Human-readable effective date shown at the top of the document.
     var effectiveDate: String {
         switch self {
-        case .termsOfService: "July 26, 2026"
-        case .privacyPolicy: "July 23, 2026"
+        case .termsOfService, .privacyPolicy, .refundPolicy,
+             .communityStandards, .safetyGuidelines:
+            "Not yet effective"
         }
     }
+
+    var lastUpdatedDate: String { "July 26, 2026" }
 
     /// Canonical web copy. The in-app reader is the primary surface, but the URL
     /// is what we link from emails, App Store Connect, and share sheets — and
@@ -68,6 +83,9 @@ enum LegalDocument: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .termsOfService: URL(string: "https://getkickr.com/terms")!
         case .privacyPolicy: URL(string: "https://getkickr.com/privacy")!
+        case .refundPolicy: URL(string: "https://getkickr.com/refunds")!
+        case .communityStandards: URL(string: "https://getkickr.com/community")!
+        case .safetyGuidelines: URL(string: "https://getkickr.com/safety")!
         }
     }
 
@@ -76,11 +94,35 @@ enum LegalDocument: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .termsOfService: LegalDocumentText.termsOfService
         case .privacyPolicy: LegalDocumentText.privacyPolicy
+        case .refundPolicy: LegalDocumentText.refundPolicy
+        case .communityStandards: LegalDocumentText.communityStandards
+        case .safetyGuidelines: LegalDocumentText.safetyGuidelines
         }
     }
 
     /// Parsed blocks, ready to render.
     var blocks: [LegalBlock] { LegalMarkdown.parse(body) }
+
+    /// SHA-256 of the exact bundled UTF-8 body. Publication records pin this
+    /// value for app/web parity and immutable acceptance evidence.
+    var contentChecksum: String {
+        SHA256.hash(data: Data(body.utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
+    }
+
+    var bundledDescriptor: BundledLegalDocument {
+        BundledLegalDocument(
+            document: self,
+            version: version,
+            contentChecksum: contentChecksum,
+            hasUnresolvedDecisions: !unresolvedDecisions.isEmpty
+        )
+    }
+
+    static var bundledDescriptors: [BundledLegalDocument] {
+        allCases.map(\.bundledDescriptor)
+    }
 
     // MARK: Pre-launch checks
 
@@ -90,8 +132,15 @@ enum LegalDocument: String, CaseIterable, Identifiable, Codable {
     /// Markdown links (`[text](url)`) are not decisions, so they're excluded.
     var unresolvedDecisions: [String] { Self.unresolvedDecisions(in: body) }
 
-    /// Whether this document is safe to present as final.
-    var isReadyToPublish: Bool { unresolvedDecisions.isEmpty }
+    /// A bundle alone never authorizes production display. It must be complete
+    /// and match an effective, approved server publication.
+    var isReadyForPublicationRecord: Bool {
+        unresolvedDecisions.isEmpty && LegalSemanticVersion.isValid(version)
+    }
+
+    /// Draft-level readiness retained for diagnostics. Production presentation
+    /// additionally requires a compatible `LegalDocumentPublication`.
+    var isReadyToPublish: Bool { isReadyForPublicationRecord }
 
     /// Scans Markdown for `[…]` spans that aren't link labels. Left non-private
     /// so it can be unit-tested directly against small inputs.
@@ -184,11 +233,36 @@ struct SignupConsent: Equatable {
 /// address the client chose is worth nothing as evidence.
 struct TermsAcceptance: Codable, Identifiable, Hashable {
     let id: UUID
-    let userId: UUID
+    let userId: UUID?
     let document: LegalDocument
     let version: String
     let acceptedAt: Date
     let platform: String?
+    let legalDocumentId: UUID?
+    let documentChecksum: String?
+    let consentFlowVersion: String?
+
+    init(
+        id: UUID,
+        userId: UUID?,
+        document: LegalDocument,
+        version: String,
+        acceptedAt: Date,
+        platform: String?,
+        legalDocumentId: UUID? = nil,
+        documentChecksum: String? = nil,
+        consentFlowVersion: String? = nil
+    ) {
+        self.id = id
+        self.userId = userId
+        self.document = document
+        self.version = version
+        self.acceptedAt = acceptedAt
+        self.platform = platform
+        self.legalDocumentId = legalDocumentId
+        self.documentChecksum = documentChecksum
+        self.consentFlowVersion = consentFlowVersion
+    }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -197,5 +271,8 @@ struct TermsAcceptance: Codable, Identifiable, Hashable {
         case version
         case acceptedAt = "accepted_at"
         case platform
+        case legalDocumentId = "legal_document_id"
+        case documentChecksum = "document_checksum"
+        case consentFlowVersion = "consent_flow_version"
     }
 }
