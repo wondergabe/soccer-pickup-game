@@ -12,6 +12,10 @@ should have appropriate haptic + motion feedback.
 **Design principle:** the app matches players on **reliability and logistics, never skill level** —
 ranking, badges, and host trust signals deliberately avoid surfacing player skill.
 
+**Product authority:** render the owner-provided legal and policy documents directly in the app.
+Do not invent counsel approval workflows, publication gates, or legal-review blockers unless the
+owner explicitly requests that exact behavior.
+
 ---
 
 ## Tech Stack

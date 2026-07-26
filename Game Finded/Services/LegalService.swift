@@ -2,7 +2,8 @@
 //  LegalService.swift
 //  Game Finded
 //
-//  Supabase-backed legal publication, acceptance, and deletion lifecycle.
+//  Records signup acceptance for the documents bundled in the app and handles
+//  account-deletion requests. Document display itself is entirely local.
 //
 
 import Foundation
@@ -11,73 +12,40 @@ import Supabase
 struct LegalService: LegalServicing {
     private let client = SupabaseManager.shared.client
 
-    func fetchCurrentPublications() async throws -> [LegalDocumentPublication] {
-        if AppLegal.usesPrelaunchLegalFixtures {
-            return try await PrelaunchLegalService.shared.fetchCurrentPublications()
-        }
-        return try await client
-            .from("current_legal_documents")
-            .select("""
-                id, document_identifier, title, version, effective_at,
-                published_at, last_updated_at, content_checksum,
-                app_content_checksum, web_content_checksum,
-                requires_acceptance, requires_reconsent, contact_method,
-                approval_timestamp, contact_ready, product_controls_ready
-                """)
-            .order("document_identifier")
-            .execute()
-            .value
-    }
-
     func fetchAcceptances() async throws -> [TermsAcceptance] {
-        if AppLegal.usesPrelaunchLegalFixtures {
-            return try await PrelaunchLegalService.shared.fetchAcceptances()
-        }
-        return try await client
+        try await client
             .from("terms_acceptances")
-            .select("""
-                id, user_id, document, version, accepted_at, platform,
-                legal_document_id, document_checksum, consent_flow_version
-                """)
+            .select("id, user_id, document, version, accepted_at, platform")
             .order("accepted_at", ascending: false)
             .execute()
             .value
     }
 
-    func recordCurrentRequiredAcceptances(consentFlowVersion: String) async throws {
-        if AppLegal.usesPrelaunchLegalFixtures {
-            try await PrelaunchLegalService.shared.recordCurrentRequiredAcceptances(
-                consentFlowVersion: consentFlowVersion
-            )
-            return
-        }
-        try await client
-            .rpc(
-                "record_required_legal_acceptances",
-                params: ConsentParams(
-                    p_platform: "ios",
-                    p_consent_flow_version: consentFlowVersion
+    func recordSignupAcceptance() async throws {
+        for document in SignupConsent.documents {
+            try await client
+                .rpc(
+                    "record_terms_acceptance",
+                    params: AcceptanceParams(
+                        p_document: document.rawValue,
+                        p_version: document.version,
+                        p_platform: "ios"
+                    )
                 )
-            )
-            .execute()
+                .execute()
+        }
     }
 
     func fetchAccountDeletionPolicy() async throws -> AccountDeletionPolicy {
-        if AppLegal.usesPrelaunchLegalFixtures {
-            return try await PrelaunchLegalService.shared.fetchAccountDeletionPolicy()
-        }
-        return try await client
-            .from("account_deletion_policy")
-            .select()
-            .single()
-            .execute()
-            .value
+        .init(
+            deletionSummary: "Your kickr profile and directly associated personal information are deleted.",
+            retentionSummary: "Payment, fraud-prevention, dispute, and safety records may be retained when needed to operate the service.",
+            reservationSummary: "Future paid reservations must be cancelled or completed before deletion can finish.",
+            completionTiming: "You can track the request status on this screen."
+        )
     }
 
     func fetchAccountDeletionRequest() async throws -> AccountDeletionRequest? {
-        if AppLegal.usesPrelaunchLegalFixtures {
-            return try await PrelaunchLegalService.shared.fetchAccountDeletionRequest()
-        }
         let rows: [AccountDeletionRequest] = try await client
             .from("account_deletion_requests")
             .select("id, status, requested_at, updated_at, user_visible_status")
@@ -89,17 +57,15 @@ struct LegalService: LegalServicing {
     }
 
     func requestAccountDeletion() async throws -> AccountDeletionRequest {
-        if AppLegal.usesPrelaunchLegalFixtures {
-            return try await PrelaunchLegalService.shared.requestAccountDeletion()
-        }
-        return try await client
+        try await client
             .rpc("request_account_deletion")
             .execute()
             .value
     }
 
-    private struct ConsentParams: Encodable {
+    private struct AcceptanceParams: Encodable {
+        let p_document: String
+        let p_version: String
         let p_platform: String
-        let p_consent_flow_version: String
     }
 }

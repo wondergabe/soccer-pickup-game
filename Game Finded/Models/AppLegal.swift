@@ -13,26 +13,6 @@ import Foundation
 
 enum AppLegal {
 
-    // MARK: - Rollout control
-
-    enum LegalLifecycleMode {
-        case prelaunchSimulation
-        case productionDisabled
-        case production
-    }
-
-    /// Pre-launch builds exercise the complete legal UX against isolated,
-    /// in-memory fixtures without writing test data to Supabase.
-    static let legalLifecycleMode: LegalLifecycleMode = .prelaunchSimulation
-
-    static var enforcesLegalPublicationLifecycle: Bool {
-        legalLifecycleMode != .productionDisabled
-    }
-
-    static var usesPrelaunchLegalFixtures: Bool {
-        legalLifecycleMode == .prelaunchSimulation
-    }
-
     // MARK: - Identity
 
     /// Consumer-facing brand. Lowercase on purpose — it's a wordmark.

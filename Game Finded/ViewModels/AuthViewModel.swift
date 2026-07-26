@@ -123,9 +123,6 @@ final class AuthViewModel {
         errorMessage = nil
         infoMessage = nil
         defer { isProcessing = false }
-        if AppLegal.enforcesLegalPublicationLifecycle {
-            guard await accountCreationPublicationIsReady() else { return }
-        }
 
         do {
             // Only profile metadata rides on auth. Legal evidence is written by
@@ -158,13 +155,10 @@ final class AuthViewModel {
     // MARK: - Recording acceptance
 
     /// Writes the acceptance log for the current user. A failed write is retried
-    /// on the next authenticated session event; until evidence exists, the root
-    /// legal gate keeps normal app use unavailable.
+    /// on the next authenticated session event without blocking app access.
     private func recordAcceptance() async {
         do {
-            try await legal.recordCurrentRequiredAcceptances(
-                consentFlowVersion: LegalCenterViewModel.consentFlowVersion
-            )
+            try await legal.recordSignupAcceptance()
             acceptanceIsPending = false
         } catch {
             acceptanceIsPending = true
@@ -249,8 +243,8 @@ final class AuthViewModel {
                 return
             }
             // Supabase's Apple identity-token exchange may create a first-time
-            // account even when the UI says "Sign in", so enforce clickwrap and
-            // publication readiness before that exchange can mutate auth state.
+            // account even when the UI says "Sign in", so collect clickwrap
+            // consent before that exchange can mutate auth state.
             guard consent.isComplete else {
                 errorMessage = SignupConsent.validationMessage
                 Haptics.warning()
@@ -261,9 +255,6 @@ final class AuthViewModel {
             isProcessing = true
             infoMessage = nil
             defer { isProcessing = false }
-            if AppLegal.enforcesLegalPublicationLifecycle {
-                guard await accountCreationPublicationIsReady() else { return }
-            }
             do {
                 let session = try await client.auth.signInWithIdToken(
                     credentials: .init(provider: .apple, idToken: idToken, nonce: nonce)
@@ -284,27 +275,6 @@ final class AuthViewModel {
     }
 
     // MARK: - Helpers
-
-    /// Account creation can reference only a complete, approved publication set
-    /// whose versions and exact bytes match this app and the public website.
-    private func accountCreationPublicationIsReady() async -> Bool {
-        do {
-            let publications = try await legal.fetchCurrentPublications()
-            let decision = LegalAccessEvaluator.evaluate(
-                bundledDocuments: LegalDocument.bundledDescriptors,
-                publications: publications,
-                acceptances: []
-            )
-            guard decision.blockers.isEmpty else {
-                errorMessage = "Account creation is temporarily unavailable while required legal documents are finalized."
-                return false
-            }
-            return true
-        } catch {
-            errorMessage = "Account creation is temporarily unavailable because the approved legal documents could not be verified."
-            return false
-        }
-    }
 
     /// Runs an async auth call with shared loading + friendly error handling so
     /// each public method stays a one-liner.

@@ -224,7 +224,7 @@ private struct ProfileView: View {
                         SettingsCard {
                             ForEach(LegalDocument.allCases) { document in
                                 NavigationLink {
-                                    PublishedLegalDocumentView(document: document)
+                                    LegalDocumentView(document: document)
                                 } label: {
                                     SettingsRowLabel(title: document.title,
                                                      systemImage: document.systemImage)

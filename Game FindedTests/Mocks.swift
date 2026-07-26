@@ -696,33 +696,26 @@ extension Fixtures {
 
 // MARK: - MockLegalService
 
-/// Recording legal lifecycle double.
+/// Recording legal-service double.
 @MainActor
 final class MockLegalService: LegalServicing {
-    var publicationsResult: Result<[LegalDocumentPublication], Error> = .success([])
     var acceptancesResult: Result<[TermsAcceptance], Error> = .success([])
     var deletionPolicyResult: Result<AccountDeletionPolicy, Error> = .failure(TestError.notStubbed)
     var deletionRequestResult: Result<AccountDeletionRequest?, Error> = .success(nil)
     var requestDeletionResult: Result<AccountDeletionRequest, Error> = .failure(TestError.notStubbed)
     var recordError: Error?
 
-    private(set) var fetchPublicationsCallCount = 0
     private(set) var fetchAcceptancesCallCount = 0
-    private(set) var recordRequiredCallCount = 0
+    private(set) var recordSignupCallCount = 0
     private(set) var requestDeletionCallCount = 0
-
-    func fetchCurrentPublications() async throws -> [LegalDocumentPublication] {
-        fetchPublicationsCallCount += 1
-        return try publicationsResult.get()
-    }
 
     func fetchAcceptances() async throws -> [TermsAcceptance] {
         fetchAcceptancesCallCount += 1
         return try acceptancesResult.get()
     }
 
-    func recordCurrentRequiredAcceptances(consentFlowVersion: String) async throws {
-        recordRequiredCallCount += 1
+    func recordSignupAcceptance() async throws {
+        recordSignupCallCount += 1
         if let recordError { throw recordError }
     }
 

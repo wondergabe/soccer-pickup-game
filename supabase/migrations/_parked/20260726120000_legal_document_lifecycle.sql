@@ -1,3 +1,4 @@
+-- PARKED: superseded by app-bundled documents with no publication gate.
 -- Feature 2: counsel-gated legal publication, immutable acceptance evidence,
 -- material re-consent, and account-deletion request status.
 --

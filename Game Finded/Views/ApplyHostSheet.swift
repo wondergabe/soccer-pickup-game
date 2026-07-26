@@ -29,17 +29,7 @@ struct ApplyHostSheet: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                #if DEBUG
-                applicationContent
-                #else
-                ContentUnavailableView(
-                    "Host applications paused",
-                    systemImage: "doc.badge.clock",
-                    description: Text(HostAgreements.publicationBlocker)
-                )
-                #endif
-            }
+            applicationContent
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !submitted {

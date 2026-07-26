@@ -131,13 +131,6 @@ struct HostApplicationDraft: Equatable {
 /// swapped for a lawyer-reviewed version without touching UI. Deliberately free of
 /// any refund language — refunds are handled in-app, never by the host.
 enum HostAgreements {
-    /// The current host wording is a counsel-review template, not an approved
-    /// publication. Release builds keep the host-application legal gate closed
-    /// until authoritative host-addendum records are published.
-    static let isPublicationReady = false
-    static let publicationBlocker =
-        "Host applications are paused until the Host Addendum, standards, compensation statement, insurance terms, and classification are approved and published."
-
     /// What a host is signing up to do — the expectations gate before applying.
     static let responsibilities: [String] = [
         "Show up on time and run every game you claim — no last-minute no-shows.",
@@ -165,8 +158,7 @@ enum HostAgreements {
     privileges being revoked.
     """
 
-    /// Basic liability waiver template. This is a starting template and should be
-    /// reviewed by legal counsel before launch — it is not legal advice.
+    /// Liability waiver displayed with the host application.
     static let liabilityWaiver = """
     I understand that participating in and organizing soccer games involves inherent \
     risks, including the risk of physical injury. As a host, I voluntarily assume \

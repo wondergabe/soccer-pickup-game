@@ -14,68 +14,21 @@
 
 import SwiftUI
 
-struct PublishedLegalDocumentView: View {
-    let document: LegalDocument
-    @State private var viewModel: LegalDocumentReaderViewModel
-
-    init(
-        document: LegalDocument,
-        legalService: LegalServicing = LegalService()
-    ) {
-        self.document = document
-        _viewModel = State(
-            initialValue: LegalDocumentReaderViewModel(legalService: legalService)
-        )
-    }
-
-    var body: some View {
-        switch viewModel.state {
-        case .loading:
-            ProgressView("Loading \(document.title)…")
-                .task { await viewModel.load(document: document) }
-        case .loaded(let publication):
-            LegalDocumentView(document: document, publication: publication)
-        case .unavailable:
-            ContentUnavailableView(
-                "Document unavailable",
-                systemImage: "doc.badge.clock",
-                description: Text("An effective approved version could not be verified.")
-            )
-            .navigationTitle(document.title)
-        }
-    }
-}
-
 struct LegalDocumentView: View {
     let document: LegalDocument
-    var publication: LegalDocumentPublication?
 
     var body: some View {
-        Group {
-            if mayRenderDocument {
-                documentBody
-            } else {
-                ContentUnavailableView(
-                    "Document not published",
-                    systemImage: "doc.badge.clock",
-                    description: Text(
-                        "This document is awaiting approved publication. Draft wording is not shown."
-                    )
-                )
-            }
-        }
+        documentBody
         .background(Brand.background)
         .navigationTitle(document.title)
         .navigationBarTitleDisplayMode(.inline)
         .tint(Brand.primary)
         .toolbar {
-            if mayRenderDocument {
-                ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(item: document.url) {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                    .accessibilityLabel("Share \(document.title)")
+            ToolbarItem(placement: .topBarTrailing) {
+                ShareLink(item: document.url) {
+                    Image(systemName: "square.and.arrow.up")
                 }
+                .accessibilityLabel("Share \(document.title)")
             }
         }
     }
@@ -83,14 +36,6 @@ struct LegalDocumentView: View {
     private var documentBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if AppLegal.usesPrelaunchLegalFixtures {
-                    simulationBanner
-                }
-
-                #if DEBUG
-                if !document.isReadyToPublish { unresolvedBanner }
-                #endif
-
                 ForEach(Array(document.blocks.enumerated()), id: \.offset) { _, block in
                     LegalBlockView(block: block)
                 }
@@ -104,99 +49,23 @@ struct LegalDocumentView: View {
         }
     }
 
-    private var mayRenderDocument: Bool {
-        if AppLegal.usesPrelaunchLegalFixtures {
-            guard let publication else { return false }
-            return publication.document == document &&
-                publication.version == document.version &&
-                publication.contentChecksum == document.contentChecksum
-        }
-        #if DEBUG
-        return true
-        #else
-        guard let publication else { return false }
-        return document.isReadyForPublicationRecord &&
-            publication.document == document &&
-            publication.version == document.version &&
-            publication.contentChecksum == document.contentChecksum &&
-            publication.appContentChecksum == document.contentChecksum &&
-            publication.webContentChecksum == document.contentChecksum &&
-            publication.approvalTimestamp != nil &&
-            publication.contactReady &&
-            publication.productControlsReady &&
-            publication.effectiveAt <= Date()
-        #endif
-    }
-
-    private var simulationBanner: some View {
-        Label(
-            "PRE-LAUNCH TEST MODE",
-            systemImage: "testtube.2"
-        )
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(Brand.warning)
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            Brand.warning.opacity(0.12),
-            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-        )
-        .accessibilityLabel(
-            "Pre-launch test mode."
-        )
-    }
-
     /// Version stamp, so a player reporting a problem can tell us which wording
     /// they read — and so it matches what we recorded them accepting.
     private var footer: some View {
         VStack(alignment: .leading, spacing: 4) {
             Divider().padding(.vertical, 8)
-            Text("Version \(document.version) · Effective \(effectiveDateText)")
+            Text("Version \(document.version) · Effective \(document.effectiveDate)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text("Last updated \(lastUpdatedText)")
+            Text("Last updated \(document.lastUpdatedDate)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            if let contact = publication?.contactMethod, !contact.isEmpty {
-                Text("Contact: \(contact)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
             Text("Also available at \(document.url.host() ?? "getkickr.com")\(document.url.path())")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
         .padding(.bottom, 12)
     }
-
-    private var effectiveDateText: String {
-        publication?.effectiveAt.formatted(date: .long, time: .omitted)
-            ?? document.effectiveDate
-    }
-
-    private var lastUpdatedText: String {
-        publication?.lastUpdatedAt.formatted(date: .long, time: .omitted)
-            ?? document.lastUpdatedDate
-    }
-
-    #if DEBUG
-    /// Debug-only, and deliberately loud: this document still contains bracketed
-    /// business decisions and must not ship to the App Store as-is.
-    private var unresolvedBanner: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label("Not ready to publish", systemImage: "exclamationmark.triangle.fill")
-                .font(.subheadline.weight(.bold))
-            Text("\(document.unresolvedDecisions.count) unresolved decision(s): "
-                 + document.unresolvedDecisions.joined(separator: ", "))
-                .font(.caption)
-        }
-        .foregroundStyle(Brand.warning)
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.warning.opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-    #endif
 }
 
 // MARK: - Block rendering

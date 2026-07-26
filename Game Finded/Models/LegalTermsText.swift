@@ -8,9 +8,6 @@
 //
 //  • The drafter's commentary ("DRAFTING NOTES", "CONFIRM this…") is **not**
 //    part of the agreement and has been removed. Don't paste it back in.
-//  • Anything still wrapped in `[brackets]` is an unresolved business decision.
-//    `LegalDocument.unresolvedDecisions` finds them and `LegalDocumentTests`
-//    pins the exact set, so adding or resolving one is a deliberate, visible act.
 //  • Section 7's refund windows mirror `MatchGuidance.RefundPolicy` exactly
 //    (full > 24h, none inside 24h). If one changes, change
 //    both — a published policy the app doesn't enforce is worse than neither.
@@ -322,7 +319,7 @@ enum LegalDocumentText {
 
     ### 20.1 Changes to these Terms
 
-    We may modify these Terms. Each published body has a new semantic version, effective date, checksum, and approval record. When a change requires re-consent, normal app use remains blocked until you review the complete document and affirmatively accept it. If you decline, you retain access to required wind-down actions such as receipts, eligible booking cancellation, account deletion, and approved contact routes.
+    We may modify these Terms. Updated terms will show a new version and effective date in the app. When we ask you to review an update, the complete document remains available in Profile under About.
 
     ### 20.2 Governing law
 
