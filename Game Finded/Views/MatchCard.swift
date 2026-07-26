@@ -79,9 +79,10 @@ struct MatchCard: View {
         }
     }
 
-    /// "City · 3.2 mi" — collapses gracefully when either piece is missing.
+    /// "Weekly · City · 3.2 mi" — collapses gracefully when pieces are missing.
     private var subtitle: String? {
         var parts: [String] = []
+        if match.slot?.isResidency == true { parts.append("Weekly") }
         if let city = match.slot?.facility?.city { parts.append(city) }
         if let distanceMiles { parts.append(Self.mileText(distanceMiles)) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -190,9 +191,12 @@ struct MatchCard: View {
             TagChip(text: match.vibe.chipLabel)
             TagChip(text: match.genderLabel)
             // Cost up front, so it isn't a surprise at the Join sheet.
-            TagChip(text: match.isPaid ? match.perHeadFee.formatted(.currency(code: "USD")) : "Free",
+            TagChip(text: match.perHeadFeeText,
                     systemImage: match.isPaid ? "creditcard.fill" : nil,
                     tint: match.isPaid ? Brand.primary : .secondary)
+            if let promotion = match.pricingPromotionLabel {
+                TagChip(text: promotion, systemImage: "tag.fill", tint: Brand.teal)
+            }
         }
     }
 

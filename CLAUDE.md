@@ -45,10 +45,11 @@ Game Finded/Game Finded/
   Config/        SupabaseConfig.swift, StripeConfig.swift
   Models/        Facility (+FacilityStatus), Field, Slot, Match, Profile, GameStat, FieldBlackout,
                  HostApplication, MatchGuidance, FacilityDashboard, FacilityDraft (+FieldDraft/RuleDraft),
-                 MatchRanker, HostReputation, PlayerStreaks, RebookSuggestion, PaymentRecord, DeepLink
+                 MatchRanker, HostReputation, PlayerStreaks, RebookSuggestion, PaymentRecord,
+                 ReconciliationFinding, DeepLink
   Services/      *Service.swift + *Servicing.swift protocols, SupabaseManager, SessionProvider, HealthManager, AdminService
   ViewModels/    Auth, Games, Profile, Stats, FacilityHome, FacilityHub, FacilityOnboarding,
-                 PlayerOnboarding, PaymentHistory
+                 PlayerOnboarding, PaymentHistory, Reconciliation
   Views/         feature screens + shared components
   Theme.swift    design system   Haptics.swift  BrandMark.swift  ConfettiView.swift
 Game Finded/Game FindedTests/   Swift Testing specs + Mocks.swift + Fixtures
@@ -75,7 +76,7 @@ seed_facilities.sql, seed_games.sql   local seed data
 | **FacilityDashboard** | Operator metrics row from the `facility_dashboard` RPC: `upcomingOpenSlots`, `claimedMatchesUpcoming`, `confirmedPlayers7d`, `fillRate7d`. |
 | **FacilityDraft** / **FieldDraft** / **RuleDraft** | `Encodable` value types mirroring the `create_facility_full` jsonb payload (facility basics + nav aids + nested fields + rules). Built up by the onboarding wizard. |
 | **Slot** | Bookable field time window: start/end, `fieldSize`, `basePrice` (total field fee), `status` open/claimed/cancelled. Embeds `facility`. |
-| **Match** | The core game entity — a host claims a slot and sets `skillLevel`, `genderMix`, `playerCap`, `minPlayers`, `description`, `status`. Embeds `slot` + `reservations` ([`RosterEntry`]). Rich computed roster math: `joinedCount`, `waitlistCount`, `spotsLeft`, `isFull`, `meetsMinimum`, `perHeadFee` (= basePrice/playerCap), `isPaid`, plus `isJoined/isConfirmed/isWaitlisted/isHosted(by:)` and `waitlistPosition(of:)`. |
+| **Match** | The core game entity — a host claims a slot and sets `skillLevel`, `genderMix`, `playerCap`, `minPlayers`, `description`, `status`. Embeds `slot` + `reservations` ([`RosterEntry`]). Player price is the immutable server snapshot (`pricePerPlayerCents`, snapshot ID/version); the app never derives retail from slot wholesale. Rich computed roster math includes `joinedCount`, `waitlistCount`, `spotsLeft`, `isFull`, `meetsMinimum`, `isPaid`, and reservation helpers. |
 | **RosterEntry** | One RSVP: `playerId`, `status` confirmed/waitlist, `createdAt`, `position` any/goalkeeper/outfield, `note`. |
 | **Profile** / **PlayerProfile** | Current user (name, position, `avatarPreset`, legacy `avatarURL`, skill, `isHost`, `hostRating`, `isAdmin`, `bio`, `gamesPlayed`) vs. lightweight roster view of others. |
 | **PresetAvatar** | The curated avatar catalog — 10 emblems, one hue each, each an SVG imageset under `Assets.xcassets/Avatars/`. Pure and side-effect-free: `all`, `resolve(slug)`, `assetName`. **The slug set is a published contract** shared by three places — `PresetAvatar.all`, the `profiles.avatar_preset` CHECK constraint, and the kickr-web renderer. Changing it means changing all three; `PresetAvatarTests` pins the set so a change shows up as a visible test diff. |
@@ -88,6 +89,7 @@ seed_facilities.sql, seed_games.sql   local seed data
 | **PlayerStreaks** | Pure attendance-reward badges/streaks: weekly consecutive-weeks streak (one-week grace), games-played milestones (1/5/10/25), position/facility versatility, hat-trick/clean-sheet extras. Private to the player; powers the Stats hub. |
 | **RebookSuggestion** | Pure "same time next week?" matcher — given a finished match, finds the soonest future joinable game with identical facility, weekday, clock time, and field size; nil hides the CTA. |
 | **PaymentRecord** | Ledger row (id, amount, currency, status, refund) + embedded game ref (facility name + kickoff only); computes paid/refunded/failed `outcome` + display labels for `PaymentHistoryView`. |
+| **ReconciliationFinding** | Admin-safe Stripe ↔ Supabase exception projection. Customer, ledger, and PaymentIntent identifiers remain server-side; the app selects only operational display fields. |
 | **DeepLink** | Parses universal links (`https://getkickr.com/match/{id}`) and custom scheme (`kickr://match/{id}`) into a `.match(UUID)` case; also generates canonical shareable match URLs. Side-effect-free. |
 
 ---
@@ -101,10 +103,11 @@ All behind protocols for DI.
 - **ProfileService** (`ProfileServicing`) — profile read/write (name, position, `avatarPreset`), batch `fetchPlayers`, `rateHost`, host applications. **There is no avatar upload.** Players pick from `PresetAvatar`; the Storage write policy on the `avatars` bucket is revoked server-side, so no player image can land at all.
 - **StatsService** (`StatsServicing`) — fetch/upsert per-game stat lines; `fetchLoggedMatchIds`.
 - **FacilityService** (`FacilityServicing`) — operator CRUD for fields/rules/blackouts/slots; `generateSlots` (RPC `generate_slots`, 14-day lookahead). Facility-hub additions: `createFacilityFull` (RPC), `publishFacility` (RPC), `updateFacility`, `uploadFacilityPhoto`/`uploadEntrancePhoto` (Storage `facility-photos` bucket, cache-busted URL), `updateField`, `setFieldActive`, `updateSlotPrice` (RPC), `regenerateSlots` (RPC), `fetchDashboard` (RPC).
-- **PaymentService** (`PaymentServicing`) — `payAndJoin`: Edge fn `create-join-payment` → Stripe `PaymentSheet` (Apple Pay) → Edge fn `confirm-join`. `PaymentError.cancelled` is benign. Also fetches the payment ledger for history.
+- **PaymentService** (`PaymentServicing`) — `payAndJoin`: sends the last-displayed snapshot ID/version/cents → `create-join-payment` verifies the immutable server quote → Stripe `PaymentSheet` (Apple Pay) → `confirm-join`. Stale quotes require refresh; `PaymentError.cancelled` is benign. Also fetches the payment ledger for history.
 - **LocationService** (`LocationProviding`) — one-shot when-in-use location for distance sort; nil on missing key/denied.
 - **NotificationService** (`NotificationScheduling`) — local reminders plus APNs registration; returning authorized users refresh their token without another prompt.
 - **PushDeviceService** (`PushDeviceServicing`) — sends the current opaque APNs token to authenticated Supabase RPCs and disables it before sign-out. Tokens are memory-only on device.
+- **ReconciliationService** (`ReconciliationServicing`) — admin-only exception reads plus the narrow `resolve_reconciliation_finding` RPC.
 - **CalendarService** (`CalendarWriting`) — add game to Apple Calendar (write-only on iOS 17+).
 - **HealthManager** (`@Observable`) — weekly soccer workouts, calories, distance, resting HR, steps.
 - **AdminService** — RLS-protected RPCs: `admin_set_host`, `admin_create_facility`, `admin_add_manager`, `admin_review_host_application`.
@@ -123,6 +126,7 @@ All behind protocols for DI.
 - **FacilityOnboardingViewModel** — 5-step create-facility wizard: step gating + submit payload/failure.
 - **PlayerOnboardingViewModel** — first-run setup (welcome→name/avatar→position→permissions→done): step-gated validation, `avatarPreset` selection (no I/O), best-effort location/notification priming (skippable), persists profile + prefs + onboarding flag; haptics on validation error/success.
 - **PaymentHistoryViewModel** — loads the signed-in player's payment ledger (loading/loaded/error).
+- **ReconciliationViewModel** — open/all exception filters, revenue-assurance counts, and resolve/reopen mutations.
 
 ---
 
@@ -136,6 +140,7 @@ All behind protocols for DI.
 - **Profile:** profile card in `MainTabView`, `ProfileEditView` (name/position/avatar via `AvatarPickerGrid`), `PaymentHistoryView` (ledger card list: facility, date, amount, status tinted by outcome; loading/error/empty states; reached from Profile → Payment History).
 - **Facility mgmt (operators):** `FacilityHomeView` (facilities you manage + role-gated "Add facility") → **`FacilityHubView`** (the single home for one facility: overview dashboard, fields, playtimes, pricing w/ inline slot price override, blackouts, details/photos, admin-only managers) driven by **`FacilityHubViewModel`**; **`FacilityOnboardingWizard`** (5-step create flow: basics→location→fields→playtimes→review, publish → celebration + confetti) driven by **`FacilityOnboardingViewModel`**. Shared input sheets `AddFieldSheet`/`RuleSheet`/`AddBlackoutSheet`/`AddSlotSheet` live in `FacilityManagerSheets.swift`. `RuleSummaryFormatter` (pure) turns rules into "Mon–Fri 6–10pm" lines. (Replaced the old `FacilityManageView`/`FieldManageView`.)
 - **Admin (owners):** `AdminView` (review host apps, grant host, create facility, assign manager).
+- **Admin operations:** `ReconciliationView` (Stripe ↔ Supabase exception queue with open, critical, and auto-recovered summaries).
 - **Stats:** `StatsView` (week + all-time aggregates, streaks/badges, recent games), `StatsLogSheet`.
 - **Post-game:** `RateHostSheet` (1–5 stars).
 
@@ -155,13 +160,16 @@ Realtime: `GamesViewModel` subscribes to `reservations` changes → reloads → 
 ## Backend (Supabase)
 
 - **Config:** `SupabaseConfig` (project URL `xrduhifwueagtlwibhme`, anon key — safe to ship, protected by RLS). `StripeConfig` (publishable key, merchant `merchant.Soccer.Game-Finded`, display name "kickr", US).
-- **Tables:** `profiles` (+ `avatar_preset`, CHECK-constrained to the 10 `PresetAvatar` slugs), `facilities` (+ `status` `facility_status` enum), `fields` (+ `is_active`), `availability_rules`, `slots`, `matches`, `reservations`, `profiles`, `game_stats`, `field_blackouts`, `host_applications`, `payments` (ledger), `facility_managers` (`user_id`,`facility_id` — who manages what).
+- **Tables:** `profiles` (+ `avatar_preset`, CHECK-constrained to the 10 `PresetAvatar` slugs), `facilities` (+ `status` `facility_status` enum), `fields` (+ `is_active`), `availability_rules`, `slots`, `matches`, `reservations`, `profiles`, `game_stats`, `field_blackouts`, `host_applications`, `payments` (ledger), `reconciliation_log` (admin-only payment exceptions), `facility_managers` (`user_id`,`facility_id` — who manages what).
 - **Key RPCs:** `host_match`, `cancel_match`, `generate_slots`, the `admin_*` functions, and the facility-hub set: `create_facility_full(payload jsonb)`, `publish_facility(id)`, `update_slot_price(p_slot_id,p_new_price)`, `regenerate_slots(p_field_id)`, `facility_dashboard(p_facility_id)` — all `SECURITY DEFINER` + `search_path=public`, guarded by `assert_can_manage_facility` (manager-or-admin). `can_manage_facility`/`can_manage_field`/`is_admin` are non-raising boolean helpers used in RLS policies.
 - **Migrations** (`supabase/migrations/`): `..._payments.sql` (payments ledger + RLS; reservations insert restricted to free games; `match_is_free()`), `..._detail_context.sql` (facility nav columns, profile `bio`/`gamesPlayed`, `recompute_games_played()` via pg_cron + trigger), `..._facility_field_lifecycle.sql` (`facilities.status` enum + `fields.is_active`, backfill active), `..._slot_management_functions.sql` (`update_slot_price` + `regenerate_slots` + `assert_can_manage_facility`), `..._facility_provisioning.sql` (`create_facility_full` + `publish_facility`), `..._facility_dashboard.sql` (`facility_dashboard`), `..._preset_avatars.sql` (`profiles.avatar_preset` + CHECK; **revokes INSERT/UPDATE on the `avatars` Storage bucket** so no player image can be uploaded — SELECT is left intact so pre-existing photos keep rendering; `facility-photos` policies untouched), `..._facility_manager_rls.sql` (manager UPDATE on facilities/fields/slots, INSERT/UPDATE/DELETE on rules/blackouts, admins full; slots editable only while open+unreserved; payments/reservations policies untouched).
-- **Edge Functions** (`supabase/functions/`): `create-join-payment` (Stripe PaymentIntent), `confirm-join` (verify + confirm reservation), `stripe-webhook` (payment lifecycle backstop), `dispatch-push` (Vault-authenticated APNs outbox delivery), `_shared/` pricing, refunds, APNs, and clients.
+- **Edge Functions** (`supabase/functions/`): `create-join-payment` (Stripe PaymentIntent), `confirm-join` (verify + confirm reservation), `stripe-webhook` (payment lifecycle backstop), `reconcile-payments` (nightly Stripe ↔ ledger audit and safe reservation recovery), `dispatch-push` (Vault-authenticated APNs outbox delivery), `_shared/` pricing, refunds, reconciliation, APNs, and clients.
 
 ### Payment flow
-Client `payAndJoin` → `create-join-payment` (server computes fee = basePrice/playerCap, makes PaymentIntent) → `PaymentSheet` (Apple Pay/card) → `confirm-join` (verify, insert reservation). Webhook is the backstop if the app dies mid-flow.
+Client `payAndJoin` → `create-join-payment` (server reads the immutable retail
+snapshot and rejects stale client expectations) → `PaymentSheet` (Apple Pay/card)
+→ `confirm-join` (verify amount/snapshot and confirm the reserved spot). The
+webhook is the backstop if the app dies mid-flow.
 
 ---
 

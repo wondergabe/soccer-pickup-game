@@ -44,6 +44,12 @@ struct Match: Codable, Identifiable, Hashable {
     let minPlayers: Int        // 0 = no minimum
     let description: String?
     let status: String         // "open" | "full" | "cancelled"
+    /// Immutable, server-owned all-in retail amount in integer cents. A missing
+    /// value is unavailable—not free—and must never fall back to slot wholesale.
+    var pricePerPlayerCents: Int? = nil
+    var pricingSnapshotId: UUID? = nil
+    var pricingVersion: Int? = nil
+    var pricingPromotionLabel: String? = nil
     let slot: Slot?
     let reservations: [RosterEntry]
 
@@ -57,6 +63,10 @@ struct Match: Codable, Identifiable, Hashable {
         case minPlayers = "min_players"
         case description
         case status
+        case pricePerPlayerCents = "price_per_player"
+        case pricingSnapshotId = "pricing_snapshot_id"
+        case pricingVersion = "pricing_version"
+        case pricingPromotionLabel = "pricing_promotion_label"
         case slot
         case reservations
     }
@@ -84,20 +94,23 @@ struct Match: Codable, Identifiable, Hashable {
 
     // MARK: - Join fee
 
-    /// Per-head join fee in dollars, splitting the field fee across the cap.
-    /// Mirrors the server-side split in `create-join-payment`; 0 means free.
-    var perHeadFee: Double {
-        guard let base = slot?.basePrice, base > 0, playerCap > 0 else { return 0 }
-        return base / Double(playerCap)
-    }
+    /// The exact retail price represented in dollars for SwiftUI formatting.
+    var perHeadFee: Decimal { Decimal(pricePerPlayerCents ?? 0) / 100 }
 
     /// True when joining this game costs money (drives the Apple Pay path).
-    var isPaid: Bool { perHeadFee > 0 }
+    var isPaid: Bool { hasAuthoritativePrice && (pricePerPlayerCents ?? 0) > 0 }
 
-    /// The per-head fee formatted as currency, e.g. "$10.00" (empty-string-safe).
-    /// This is all a player ever sees — never the field fee or the per-player split,
-    /// so pricing/markup stays private.
-    var perHeadFeeText: String { perHeadFee.formatted(.currency(code: "USD")) }
+    /// Both free and paid games require a versioned server quote after launch.
+    var hasAuthoritativePrice: Bool {
+        pricePerPlayerCents != nil && pricingSnapshotId != nil && pricingVersion != nil
+    }
+
+    /// The same all-in label is reused by feed, detail, join, and checkout copy.
+    var perHeadFeeText: String {
+        guard hasAuthoritativePrice else { return "Price unavailable" }
+        guard let cents = pricePerPlayerCents, cents > 0 else { return "Free" }
+        return "\(CurrencyFormat.string(cents: cents)) total"
+    }
 
     func myStatus(_ userId: UUID?) -> String? {
         guard let userId else { return nil }

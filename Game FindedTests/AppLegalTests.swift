@@ -78,4 +78,9 @@ struct AppLegalTests {
         #expect(!HostAgreements.liabilityWaiver.contains("Game Finded"))
         #expect(HostAgreements.codeOfConduct.contains("kickr"))
     }
+
+    @Test func unapprovedHostTemplateKeepsProductionApplicationClosed() {
+        #expect(HostAgreements.isPublicationReady == false)
+        #expect(HostAgreements.publicationBlocker.contains("Host Addendum"))
+    }
 }

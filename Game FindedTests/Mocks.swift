@@ -77,6 +77,29 @@ enum Fixtures {
         )
     }
 
+    static func reconciliationFinding(
+        id: UUID = UUID(),
+        kind: String = "refund_mismatch",
+        severity: String = "error",
+        stripeAmountCents: Int? = 1_500,
+        ledgerAmountCents: Int? = 0,
+        resolved: Bool = false
+    ) -> ReconciliationFinding {
+        ReconciliationFinding(
+            id: id,
+            runDate: "2026-07-25",
+            kind: kind,
+            severity: severity,
+            stripeAmountCents: stripeAmountCents,
+            ledgerAmountCents: ledgerAmountCents,
+            detail: "Refunded amount differs between Stripe and the Supabase ledger.",
+            resolved: resolved,
+            resolutionNote: nil,
+            createdAt: Date(timeIntervalSince1970: 1_700_000_000),
+            lastSeenAt: Date(timeIntervalSince1970: 1_700_000_100)
+        )
+    }
+
     /// A logged stat line with an embedded match (slot start + facility + the
     /// player's own roster entry) so streak/badge logic can read everything it needs.
     static func gameStat(playerId: UUID = UUID(), start: Date = Date(),
@@ -162,6 +185,7 @@ enum Fixtures {
                       joinedAt: Date? = nil, paymentDeadline: Date? = nil,
                       latitude: Double? = nil, longitude: Double? = nil,
                       basePrice: Double = 0, skillLevel: String = "all",
+                      pricePerPlayerCents: Int? = nil,
                       facilityId: UUID = UUID(), fieldSize: String = "6v6",
                       surface: String? = nil,
                       status: String = "open") -> Match {
@@ -189,8 +213,23 @@ enum Fixtures {
                                       createdAt: joinedAt ?? Date(), position: "cm", note: nil,
                                       paymentDeadline: nil))
         }
-        return Match(id: id, slotId: slot.id, hostId: UUID(), skillLevel: skillLevel, genderMix: "coed",
-                     playerCap: 12, minPlayers: 0, description: nil, status: status, slot: slot, reservations: roster)
+        let retailCents = pricePerPlayerCents ?? (basePrice > 0 ? 1_499 : 0)
+        return Match(
+            id: id,
+            slotId: slot.id,
+            hostId: UUID(),
+            skillLevel: skillLevel,
+            genderMix: "coed",
+            playerCap: 12,
+            minPlayers: 0,
+            description: nil,
+            status: status,
+            pricePerPlayerCents: retailCents,
+            pricingSnapshotId: UUID(),
+            pricingVersion: 1,
+            slot: slot,
+            reservations: roster
+        )
     }
 }
 
@@ -249,7 +288,13 @@ final class MockPaymentService: PaymentServicing {
     var historyResult: Result<[PaymentRecord], Error> = .success([])
 
     private(set) var payAndJoinCallCount = 0
-    private(set) var lastArgs: (matchId: UUID, position: String, note: String?)?
+    private(set) var lastArgs: (
+        matchId: UUID,
+        expectedPriceCents: Int,
+        pricingVersion: Int,
+        position: String,
+        note: String?
+    )?
     private(set) var previewRefundCallCount = 0
     private(set) var leavePaidMatchCallCount = 0
     private(set) var payForClaimCallCount = 0
@@ -259,10 +304,10 @@ final class MockPaymentService: PaymentServicing {
     /// Ordered log of calls, so tests can assert e.g. preview precedes leave.
     private(set) var callLog: [String] = []
 
-    func payAndJoin(matchId: UUID, position: String, note: String?) async throws {
+    func payAndJoin(matchId: UUID, quote: PaymentQuote, position: String, note: String?) async throws {
         if let payError { throw payError }
         payAndJoinCallCount += 1
-        lastArgs = (matchId, position, note)
+        lastArgs = (matchId, quote.amountCents, quote.version, position, note)
         callLog.append("join")
     }
 
@@ -282,7 +327,7 @@ final class MockPaymentService: PaymentServicing {
         return leaveRefund
     }
 
-    func payForClaim(matchId: UUID) async throws {
+    func payForClaim(matchId: UUID, quote: PaymentQuote) async throws {
         if let claimError { throw claimError }
         payForClaimCallCount += 1
         lastClaimMatchId = matchId
@@ -467,13 +512,20 @@ final class MockFacilityAdminService: FacilityAdminServicing {
     var dashboardResult: Result<FacilityDashboard, Error> = .failure(TestError.notStubbed)
     var earningsResult: Result<FacilityEarnings, Error> = .failure(TestError.notStubbed)
     var utilizationResult: Result<[FacilityUtilizationBucket], Error> = .success([])
+    var residencyCandidatesResult: Result<[ResidencyCandidate], Error> = .success([])
+    var recurringSeriesResult: Result<[RecurringGameSeries], Error> = .success([])
+    var residencyMutationError: Error?
 
     private(set) var managedCallCount = 0
     private(set) var dashboardCallCount = 0
     private(set) var earningsCallCount = 0
     private(set) var utilizationCallCount = 0
+    private(set) var candidatesCallCount = 0
+    private(set) var seriesCallCount = 0
     private(set) var requestedPeriods: [EarningsPeriod] = []
     private(set) var lastUtilizationWeeks: Int?
+    private(set) var approvalCalls: [(facilityId: UUID, sourceMatchId: UUID)] = []
+    private(set) var endedResidencyIds: [UUID] = []
 
     func managedFacilities() async throws -> [Facility] {
         managedCallCount += 1
@@ -492,6 +544,42 @@ final class MockFacilityAdminService: FacilityAdminServicing {
         utilizationCallCount += 1
         lastUtilizationWeeks = weeks
         return try utilizationResult.get()
+    }
+    func residencyCandidates(facilityId: UUID) async throws -> [ResidencyCandidate] {
+        candidatesCallCount += 1
+        return try residencyCandidatesResult.get()
+    }
+    func recurringGameSeries(facilityId: UUID) async throws -> [RecurringGameSeries] {
+        seriesCallCount += 1
+        return try recurringSeriesResult.get()
+    }
+    func approveResidency(facilityId: UUID, sourceMatchId: UUID) async throws {
+        if let residencyMutationError { throw residencyMutationError }
+        approvalCalls.append((facilityId, sourceMatchId))
+    }
+    func endResidency(id: UUID) async throws {
+        if let residencyMutationError { throw residencyMutationError }
+        endedResidencyIds.append(id)
+    }
+}
+
+// MARK: - MockReconciliationService
+
+@MainActor
+final class MockReconciliationService: ReconciliationServicing {
+    var findingsResult: Result<[ReconciliationFinding], Error> = .success([])
+    var mutationError: Error?
+    private(set) var fetchCallCount = 0
+    private(set) var resolutionCalls: [(resolved: Bool, id: UUID, note: String?)] = []
+
+    func fetchFindings() async throws -> [ReconciliationFinding] {
+        fetchCallCount += 1
+        return try findingsResult.get()
+    }
+
+    func setResolved(_ resolved: Bool, findingId: UUID, note: String?) async throws {
+        if let mutationError { throw mutationError }
+        resolutionCalls.append((resolved, findingId, note))
     }
 }
 
@@ -537,30 +625,74 @@ extension Fixtures {
                                   selloutCount: selloutCount, grossCents: grossCents,
                                   unsoldCents: unsoldCents)
     }
+
+    static func residencyCandidate(
+        sourceMatchId: UUID = UUID(),
+        streakLength: Int = 3,
+        avgFill: Double = 0.96
+    ) -> ResidencyCandidate {
+        ResidencyCandidate(
+            hostId: UUID(), hostName: "Gabe", fieldId: UUID(), fieldName: "Pod 1",
+            weekday: 2, startMinute: 1_200, durationMinutes: 90, playerCap: 12,
+            streakLength: streakLength, avgFill: avgFill, netRevenueCents: 42_000,
+            sourceMatchId: sourceMatchId
+        )
+    }
+
+    static func recurringSeries(
+        id: UUID = UUID(),
+        status: String = "active"
+    ) -> RecurringGameSeries {
+        RecurringGameSeries(
+            id: id, hostName: "Gabe", fieldName: "Pod 1", weekday: 2,
+            startMinute: 1_200, playerCap: 12, status: status,
+            nextGameAt: Date(timeIntervalSince1970: 1_800_000_000)
+        )
+    }
 }
 
 // MARK: - MockLegalService
 
-/// Records what was accepted, and can be told to fail — the two things the
-/// consent paths in `AuthViewModel` branch on.
+/// Recording legal lifecycle double.
 @MainActor
 final class MockLegalService: LegalServicing {
-    /// Every document passed to `recordAcceptance`, in order. Duplicates are kept
-    /// on purpose: the retry paths are only correct if they're idempotent
-    /// server-side, so a test that wants to see a retry needs to see both calls.
-    private(set) var recorded: [LegalDocument] = []
-    private(set) var recordCallCount = 0
-    /// Thrown by `recordAcceptance` when set.
-    var recordError: Error?
+    var publicationsResult: Result<[LegalDocumentPublication], Error> = .success([])
     var acceptancesResult: Result<[TermsAcceptance], Error> = .success([])
+    var deletionPolicyResult: Result<AccountDeletionPolicy, Error> = .failure(TestError.notStubbed)
+    var deletionRequestResult: Result<AccountDeletionRequest?, Error> = .success(nil)
+    var requestDeletionResult: Result<AccountDeletionRequest, Error> = .failure(TestError.notStubbed)
+    var recordError: Error?
 
-    func recordAcceptance(of document: LegalDocument) async throws {
-        recordCallCount += 1
-        if let recordError { throw recordError }
-        recorded.append(document)
+    private(set) var fetchPublicationsCallCount = 0
+    private(set) var fetchAcceptancesCallCount = 0
+    private(set) var recordRequiredCallCount = 0
+    private(set) var requestDeletionCallCount = 0
+
+    func fetchCurrentPublications() async throws -> [LegalDocumentPublication] {
+        fetchPublicationsCallCount += 1
+        return try publicationsResult.get()
     }
 
     func fetchAcceptances() async throws -> [TermsAcceptance] {
-        try acceptancesResult.get()
+        fetchAcceptancesCallCount += 1
+        return try acceptancesResult.get()
+    }
+
+    func recordCurrentRequiredAcceptances(consentFlowVersion: String) async throws {
+        recordRequiredCallCount += 1
+        if let recordError { throw recordError }
+    }
+
+    func fetchAccountDeletionPolicy() async throws -> AccountDeletionPolicy {
+        try deletionPolicyResult.get()
+    }
+
+    func fetchAccountDeletionRequest() async throws -> AccountDeletionRequest? {
+        try deletionRequestResult.get()
+    }
+
+    func requestAccountDeletion() async throws -> AccountDeletionRequest {
+        requestDeletionCallCount += 1
+        return try requestDeletionResult.get()
     }
 }

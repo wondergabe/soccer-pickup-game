@@ -32,7 +32,10 @@ struct JoinGameSheet: View {
                         LabeledContent("Where", value: slot.facility?.name ?? "—")
                         LabeledContent("When", value: slot.startTime.formatted(date: .abbreviated, time: .shortened))
                         LabeledContent("Format", value: "\(slot.fieldSize) · \(genderLabel)")
-                        LabeledContent("Cost", value: match.isPaid ? feeText : "Free")
+                        LabeledContent("Cost", value: feeText)
+                        if let promotion = match.pricingPromotionLabel {
+                            LabeledContent("Price offer", value: promotion)
+                        }
                     }
                 } header: {
                     Text("Game")
@@ -106,7 +109,7 @@ struct JoinGameSheet: View {
                             dismiss()
                         }
                     }
-                    .disabled(!agreed || isSubmitting)
+                    .disabled(!agreed || isSubmitting || !match.hasAuthoritativePrice)
                 }
             }
         }
@@ -121,7 +124,7 @@ struct JoinGameSheet: View {
     }
 
     private var feeText: String {
-        match.perHeadFee.formatted(.currency(code: "USD"))
+        match.perHeadFeeText
     }
 
     /// Confirm CTA reflects free vs. paid and the waitlist state.
@@ -130,7 +133,7 @@ struct JoinGameSheet: View {
         case (true, true):  "Join Waitlist"
         case (true, false): "Pay \(feeText) & Join"
         case (false, true): "Join Waitlist"
-        case (false, false): "Confirm"
+        case (false, false): match.hasAuthoritativePrice ? "Confirm" : "Refresh Price"
         }
     }
 }

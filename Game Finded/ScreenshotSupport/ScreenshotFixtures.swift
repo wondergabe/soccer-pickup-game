@@ -102,6 +102,8 @@ struct DemoData {
                 id: UUID(), slotId: slot.id, hostId: host?.id,
                 skillLevel: vibe.storedSkillLevel, genderMix: gender,
                 playerCap: cap, minPlayers: min, description: desc, status: "open",
+                pricePerPlayerCents: price > 0 ? 1_499 : 0,
+                pricingSnapshotId: UUID(), pricingVersion: 1,
                 slot: slot, reservations: roster
             )
             builtSlots.append(slot)
@@ -216,7 +218,8 @@ struct DemoData {
             let match = Match(
                 id: UUID(), slotId: slot.id, hostId: nil,
                 skillLevel: "all", genderMix: "coed", playerCap: 12, minPlayers: 8,
-                description: nil, status: "open", slot: slot,
+                description: nil, status: "open", pricePerPlayerCents: 0,
+                pricingSnapshotId: UUID(), pricingVersion: 1, slot: slot,
                 reservations: [RosterEntry.confirmed(me, at: start, position: position)]
             )
             return GameStat(id: UUID(), matchId: match.id, playerId: me, goals: goals,

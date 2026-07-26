@@ -6,8 +6,9 @@
 //  the SECURITY DEFINER reporting RPCs — `facility_dashboard`,
 //  `facility_earnings_summary`, and `facility_utilization` — that the shared
 //  Supabase backend exposes to facility managers (the same data the getkickr.com
-//  portal reads). The app never writes facility data; those flows live in the
-//  portal. Money arrives as integer cents (bigint); fill rate as a 0–1 numeric.
+//  portal reads). General facility configuration stays in the portal; the app has
+//  only a narrow recurring-game approval action. Money arrives as integer cents
+//  (bigint); fill rate as a 0–1 numeric.
 //
 
 import Foundation
@@ -36,11 +37,12 @@ struct FacilityDashboard: Codable, Hashable {
     var fillRatePercent: Int { Int((fillRate7d * 100).rounded()) }
 }
 
-// MARK: - FacilityEarnings
+// MARK: - Player sales reporting
 
-/// A single row of dollarized period metrics, from
+/// A single row of player-sales period metrics, from
 /// `facility_earnings_summary(p_facility_id, p_period)`. `grossCents` is already
 /// net of refunds in the window; `refundedCents` is shown separately for context.
+/// These values are not Facility compensation, an invoice balance, or a payout.
 struct FacilityEarnings: Codable, Hashable {
     /// Start of the trailing window (period end is "now").
     let periodStart: Date

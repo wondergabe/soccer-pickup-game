@@ -29,6 +29,9 @@ final class GamesViewModel {
     private(set) var isHost = false
     /// Name + avatar for everyone on any roster, so cards/detail can show them.
     private(set) var players: [UUID: PlayerProfile] = [:]
+    /// Personal boundaries loaded through a blocker-only RPC. This never contains
+    /// users who blocked the current player, so it cannot enumerate incoming blocks.
+    private(set) var blockedUserIds: Set<UUID> = []
     /// Post-game bookkeeping: which finished games the user has acted on.
     private(set) var loggedMatchIds: Set<UUID> = []
     private(set) var ratedMatchIds: Set<UUID> = []
@@ -78,6 +81,7 @@ final class GamesViewModel {
     private let location: LocationProviding
     private let payments: PaymentServicing
     private let reviewPrompt: ReviewPromptServicing
+    private let safetyService: SafetyServicing
 
     private var realtimeStarted = false
 
@@ -91,7 +95,8 @@ final class GamesViewModel {
         calendar: CalendarWriting = CalendarService(),
         location: LocationProviding = LocationService(),
         payments: PaymentServicing? = nil,
-        reviewPrompt: ReviewPromptServicing? = nil
+        reviewPrompt: ReviewPromptServicing? = nil,
+        safetyService: SafetyServicing? = nil
     ) {
         self.matchService = matchService
         self.slotService = slotService
@@ -105,6 +110,7 @@ final class GamesViewModel {
         // initializers are called from this main-actor-isolated init.
         self.payments = payments ?? PaymentService()
         self.reviewPrompt = reviewPrompt ?? ReviewPromptService()
+        self.safetyService = safetyService ?? SafetyService()
         restoreFilters()
     }
 
@@ -276,7 +282,33 @@ final class GamesViewModel {
                 && (genderFilter == nil || match.genderMix == genderFilter)
                 && (!spotsOnly || !match.isFull)
         }
-        return matches(base, within: radiusFilter)
+        let boundarySafe = SafetyVisibility.discoveryMatches(
+            base,
+            currentUserID: currentUserId,
+            blockedUserIDs: blockedUserIds
+        )
+        return matches(boundarySafe, within: radiusFilter)
+    }
+
+    /// Refreshes blocker-owned relationships independently from the primary feed.
+    /// Failure is intentionally nonfatal: game/payment state still loads, while the
+    /// previous block snapshot remains in force.
+    func loadSafetyBoundaries() async {
+        if let blocks = try? await safetyService.fetchMyBlocks() {
+            blockedUserIds = Set(blocks.map(\.blockedUserID))
+        }
+    }
+
+    func isBlocked(_ userId: UUID?) -> Bool {
+        userId.map(blockedUserIds.contains) ?? false
+    }
+
+    func hasSharedBlockConflict(_ match: Match) -> Bool {
+        SafetyVisibility.hasSharedGameConflict(
+            match,
+            currentUserID: currentUserId,
+            blockedUserIDs: blockedUserIds
+        )
     }
 
     var hasActiveFilters: Bool {
@@ -406,13 +438,24 @@ final class GamesViewModel {
             actionError = "Payments are temporarily unavailable. Please try again soon."
             return
         }
+        if !joiningWaitlist, !match.hasAuthoritativePrice {
+            Haptics.warning()
+            actionError = "The price for this game is unavailable. Refresh before joining."
+            return
+        }
 
         do {
             if joiningWaitlist {
                 try await matchService.joinWaitlist(matchId: match.id, position: position, note: note)
             } else if match.isPaid {
                 // Paid game: Apple Pay is the very next thing the player sees.
-                try await payments.payAndJoin(matchId: match.id, position: position, note: note)
+                guard let quote = PaymentQuote(match: match) else { throw PaymentError.priceChanged }
+                try await payments.payAndJoin(
+                    matchId: match.id,
+                    quote: quote,
+                    position: position,
+                    note: note
+                )
             } else {
                 try await matchService.join(matchId: match.id, position: position, note: note)
             }
@@ -426,6 +469,9 @@ final class GamesViewModel {
         } catch PaymentError.cancelled {
             // User backed out of Apple Pay — not an error, just a gentle tap.
             Haptics.tap()
+        } catch PaymentError.priceChanged {
+            Haptics.warning()
+            actionError = "The price changed. Refresh the game and confirm the current total."
         } catch {
             Haptics.warning()
             actionError = Self.friendly(error)
@@ -439,6 +485,7 @@ final class GamesViewModel {
     /// and already-joined players are excluded.
     func quickJoinEligible(_ match: Match) -> Bool {
         guard !(prefs.defaultPosition ?? "").isEmpty else { return false }
+        guard match.hasAuthoritativePrice else { return false }
         // Paid games aren't quick-joinable while the kill-switch is off.
         if match.isPaid, !paymentsEnabled { return false }
         return match.spotsLeft > 0
@@ -600,10 +647,14 @@ final class GamesViewModel {
             return
         }
         do {
-            try await payments.payForClaim(matchId: match.id)
+            guard let quote = PaymentQuote(match: match) else { throw PaymentError.priceChanged }
+            try await payments.payForClaim(matchId: match.id, quote: quote)
             await load()
         } catch PaymentError.cancelled {
             Haptics.tap()
+        } catch PaymentError.priceChanged {
+            Haptics.warning()
+            actionError = "The price changed. Refresh the game and confirm the current total."
         } catch {
             Haptics.warning()
             actionError = Self.friendly(error)

@@ -36,8 +36,8 @@ extension LegalDocumentText {
 
     **\(AppLegal.entityName)** ("kickr," "we," "us," or "our")
 
-    **Effective Date:** July 23, 2026
-    **Last Updated:** July 23, 2026
+    **Effective Date:** Not yet effective
+    **Last Updated:** July 26, 2026
 
     ---
 
@@ -45,7 +45,10 @@ extension LegalDocumentText {
 
     \(AppLegal.entityName) is a \(AppLegal.formationState) limited liability company. We operate the kickr website at getkickr.com, the kickr mobile application, and the related booking, roster, and payment services (collectively, the **"Services"**).
 
-    kickr is a marketplace. We connect three groups of people:
+    kickr procures or contracts for field time, schedules game inventory, sets
+    the all-in player price, collects player payments, and coordinates Players,
+    Hosts, and Facilities. The precise legal characterization of that role is
+    subject to [COUNSEL-APPROVED OPERATING-MODEL CHARACTERIZATION].
 
     - **Players**, who find and reserve spots in pickup soccer games;
     - **Hosts**, who organize and run those games; and
@@ -74,7 +77,7 @@ extension LegalDocumentText {
     | Do you store my card number? | No. Payments run through Stripe and Apple Pay. We receive a confirmation and the last four digits, not the full card number. |
     | Do you read my Apple Health data? | Only with your permission, only to show you your own stats, and only on your device. It is never uploaded. |
     | Can children use kickr? | No. The Services are for users 18 and older. |
-    | How do I delete my data? | Email privacy@getkickr.com. See Section 12. |
+    | How do I request deletion? | In the app, open Profile → Account & Privacy → Delete Account. See Section 12. |
 
     ## 3. Personal Information We Collect
 
@@ -106,7 +109,7 @@ extension LegalDocumentText {
 
     ### 3.3 Information from third parties
 
-    - **Stripe**, our payment processor: transaction outcomes, fraud signals, chargeback notices, and payout status. We do not receive your full card number.
+    - **Stripe**, our player-payment processor: transaction outcomes, fraud signals, refund status, and chargeback notices. We do not receive your full card number.
     - **Apple**: if you use Sign in with Apple, we receive your name and either your email address or an Apple private relay address, based on the choice you make at sign-in. If you use Apple Pay, we receive a device-specific token and transaction confirmation.
     - **Facilities and Hosts**: attendance confirmations, incident reports, and venue-level details relevant to a game you joined.
     - **Other Players**: if someone shares a game link with you, we receive the fact that you arrived from that link.
@@ -116,7 +119,7 @@ extension LegalDocumentText {
     We use personal information for the following purposes:
 
     1. **To provide the Services** — create your account, show you nearby games, reserve your spot, run rosters and waitlists, apply the minimum-to-play threshold, cancel games that do not fill, and issue refunds.
-    2. **To process payments** — charge you when you claim a spot, calculate and pay out Host and Facility amounts, and handle refunds, reversals, and chargebacks.
+    2. **To process player payments** — charge the disclosed all-in price, handle refunds, reversals, and chargebacks, and reconcile the consumer ledger. Facility invoices are handled under separate partner agreements; the standard Host benefit is a complimentary playing spot rather than a cash payout.
     3. **To send you booking messages** — confirmations, reminders, roster changes, and cancellation notices.
     4. **To keep games reliable and safe** — apply our no-show, late-cancellation, and conduct policies; investigate reports; and suspend or remove accounts that violate our Terms.
     5. **To provide support** — respond to your questions, troubleshoot, and resolve disputes.
@@ -133,14 +136,14 @@ extension LegalDocumentText {
 
     | Data | Retention |
     |---|---|
-    | Account profile | For the life of your account, then 30 days after deletion to allow recovery, then deleted or de-identified |
-    | Booking and game history | 7 years, for tax, accounting, dispute, and chargeback purposes |
-    | Payment records | 7 years, as required for financial recordkeeping |
+    | Account profile | [APPROVED PROFILE DELETION OR DE-IDENTIFICATION PERIOD] |
+    | Booking and game history | [APPROVED BOOKING RETENTION PERIOD AND PURPOSE] |
+    | Payment records | [APPROVED FINANCIAL RETENTION PERIOD AND LEGAL BASIS] |
     | Precise location data | Not retained. Coordinates are used in memory on your device and discarded; they are never stored on our servers |
     | Apple Health data | Not retained. Read on your device for display only |
-    | Notes, ratings, and reviews | Until account deletion, except where needed to enforce our Terms |
-    | Safety, conduct, and incident reports | As long as necessary to enforce our Terms and defend claims, up to the applicable statute of limitations |
-    | Server and security logs | [LOG RETENTION PERIOD] |
+    | Notes, ratings, and reviews | [APPROVED USER-CONTENT RETENTION AND DE-IDENTIFICATION RULE] |
+    | Safety, conduct, and incident reports | [APPROVED SAFETY RETENTION AND LEGAL-HOLD RULE] |
+    | Server and security logs | [APPROVED LOG RETENTION PERIOD] |
 
     ## 6. How We Share Personal Information
 
@@ -162,7 +165,7 @@ extension LegalDocumentText {
     | Category | Purpose | Vendor |
     |---|---|---|
     | Backend, database, authentication, file storage | Storing account and booking data, signing you in, hosting profile and venue photos | Supabase |
-    | Payment processing | Charges, refunds, payouts, fraud screening | Stripe |
+    | Player payment processing | Charges, refunds, disputes, fraud screening | Stripe |
     | Payments and sign-in on Apple devices | Apple Pay transactions, Sign in with Apple | Apple |
     | Push notifications | Game reminders and roster updates | Apple Push Notification service |
     | Maps and directions | Showing venue locations and distances | Apple Maps |
@@ -251,14 +254,14 @@ extension LegalDocumentText {
 
     ### 12.2 How to exercise your rights
 
-    - **In the app:** [ACCOUNT DELETION CONTROL]
+    - **In the app:** Profile → Account & Privacy → Delete Account. The screen records a durable request and displays its status.
     - **By email:** privacy@getkickr.com
 
-    We will verify your identity before acting, typically by confirming control of the email address on your account. We respond within **45 days**, and may extend once by an additional 45 days where reasonably necessary, with notice to you.
+    We verify identity before acting. [COUNSEL-APPROVED PRIVACY-REQUEST AND ACCOUNT-DELETION COMPLETION TIMING]
 
     **Authorized agents.** You may designate an authorized agent to make a request on your behalf. We may require written authorization signed by you and may still verify your identity directly.
 
-    **Appeals.** If we decline your request, you may appeal by emailing privacy@getkickr.com with the subject line "Privacy Appeal." We will respond within **45 days** with our decision and the reasons for it. If we deny the appeal, we will provide a method for you to contact your state attorney general.
+    **Appeals.** [COUNSEL-APPROVED PRIVACY APPEAL ROUTE, WINDOW, AND RESPONSE TIMING]
 
     ## 13. Marketing Communications and Notifications
 

@@ -16,8 +16,6 @@ struct HostGameForm: View {
 
     @State private var vibe: Vibe = .allLevels
     @State private var gender = "coed"
-    @State private var cap = 12
-    @State private var minPlayers = 8
     @State private var details = ""
     @State private var isSubmitting = false
 
@@ -25,8 +23,9 @@ struct HostGameForm: View {
         Form {
             Section("Field") {
                 LabeledContent("Facility", value: slot.facility?.name ?? "—")
-                LabeledContent("Field size", value: slot.fieldSize)
-                LabeledContent("Fee", value: slot.basePrice.formatted(.currency(code: "USD")))
+                LabeledContent("Field", value: slot.fieldSize)
+                LabeledContent("Duration", value: "\(durationMinutes) minutes")
+                LabeledContent("Player price", value: "Server-approved all-in total")
             }
 
             Section("Match settings") {
@@ -38,8 +37,7 @@ struct HostGameForm: View {
                     Text("Men's").tag("mens")
                     Text("Women's").tag("womens")
                 }
-                Stepper("Player cap: \(cap)", value: $cap, in: 2...30)
-                Stepper("Minimum to play: \(minPlayers)", value: $minPlayers, in: 0...cap)
+                LabeledContent("Format", value: launchFormat?.title ?? "Unsupported")
             }
 
             Section("Details (optional)") {
@@ -48,30 +46,55 @@ struct HostGameForm: View {
             }
 
             Section {
-                Text("You'll be added as the first player. \(cap - 1) more can join."
-                     + (minPlayers > 0 ? " The game runs once \(minPlayers) confirm." : ""))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                if let format = launchFormat {
+                    Text("Your host spot is complimentary and counts toward the "
+                         + "\(format.minimumAttendance)-player minimum. "
+                         + "\(format.minimumPaidPlayers) paid players are required.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("This slot cannot publish: launch inventory must be configured as 7v7 or 8v8.")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+                if durationMinutes != 60 {
+                    Text("This slot cannot publish: launch games must be exactly 60 minutes.")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
             }
         }
         .navigationTitle("Host Game")
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: vibe)
         .sensoryFeedback(.selection, trigger: gender)
-        .sensoryFeedback(.selection, trigger: cap)
-        .sensoryFeedback(.selection, trigger: minPlayers)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Host") {
                     Task {
+                        guard let format = launchFormat else { return }
                         isSubmitting = true
                         let trimmed = details.trimmingCharacters(in: .whitespacesAndNewlines)
-                        await onHost(vibe.storedSkillLevel, gender, cap, minPlayers, trimmed.isEmpty ? nil : trimmed)
+                        await onHost(
+                            vibe.storedSkillLevel,
+                            gender,
+                            format.capacity,
+                            format.minimumAttendance,
+                            trimmed.isEmpty ? nil : trimmed
+                        )
                         isSubmitting = false
                     }
                 }
-                .disabled(isSubmitting)
+                .disabled(isSubmitting || durationMinutes != 60 || launchFormat == nil)
             }
         }
+    }
+
+    private var launchFormat: GameFormat? {
+        GameFormat(rawValue: slot.fieldSize)
+    }
+
+    private var durationMinutes: Int {
+        Int(slot.endTime.timeIntervalSince(slot.startTime) / 60)
     }
 }

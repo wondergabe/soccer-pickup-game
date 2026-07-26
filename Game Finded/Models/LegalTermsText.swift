@@ -30,7 +30,7 @@ enum LegalDocumentText {
 
     **\(AppLegal.entityName)**
 
-    **Effective Date:** July 26, 2026
+    **Effective Date:** Not yet effective
     **Last Updated:** July 26, 2026
 
     ---
@@ -51,7 +51,7 @@ enum LegalDocumentText {
 
     - **"Player"** — a user who reserves a spot in a Game.
     - **"Host"** — a user who creates, organizes, and runs a Game.
-    - **"Facility"** — a venue owner or operator that lists field availability on the Platform.
+    - **"Facility"** — a venue owner or operator whose inventory or services are governed by a separate partner agreement.
     - **"Game"** — a pickup soccer session listed on the Platform.
     - **"Spot"** — a single reserved participant place in a Game.
     - **"Minimum to Play"** — the participant threshold a Game must reach in order to run.
@@ -60,16 +60,16 @@ enum LegalDocumentText {
 
     ## 3. What kickr Is — and What It Is Not
 
-    kickr is a technology platform that connects Players, Hosts, and Facilities. kickr is a marketplace and booking engine. kickr is **not**:
+    kickr procures or contracts for indoor field time, allocates inventory to
+    games, sets the all-in player price, schedules games, collects player
+    payments, and administers refunds under the published policy.
 
-    - an organizer, operator, promoter, or sponsor of any Game;
-    - an owner, lessee, operator, or inspector of any field, pitch, venue, or facility;
-    - a sports league, club, team, association, or sanctioning body;
-    - an employer, agent, partner, or joint venturer of any Host, Player, or Facility;
-    - a provider of coaching, refereeing, training, supervision, medical care, first aid, or athletic instruction;
-    - an insurer of any User or activity.
+    [COUNSEL-APPROVED OPERATING-MODEL CHARACTERIZATION, INCLUDING WHETHER KICKR IS THE SELLER, ORGANIZER, OPERATOR, PROMOTER, SPONSOR, OR FIELD LESSEE]
 
-    Hosts and Facilities are **independent third parties**. They control their own Games, venues, rules of play, supervision, and safety practices. kickr does not direct or control the manner in which any Game is conducted.
+    A Facility's commercial relationship with kickr is governed by a separate
+    partner agreement. A Host performs the game-day responsibilities described
+    in the approved Host Addendum. Neither relationship should be characterized
+    beyond the executed agreements and counsel-approved classification.
 
     **Screening.** kickr does not conduct background checks, identity verification, or criminal-record screening on Players, Hosts, or Facilities. Reliability indicators and ratings shown on the Platform reflect Platform activity only — whether games ran, whether people showed up — and are **not** a representation about any person's character, fitness, skill, or safety. Where the Platform describes a Game as reliable, that refers to roster mechanics and refunds, not to supervision or participant safety.
 
@@ -111,7 +111,7 @@ enum LegalDocumentText {
 
     ### 6.1 Prices
 
-    The price of a Spot is displayed before you confirm, and it is the total you pay. It is the Facility's field cost for that Game divided across the Game's player capacity. **No additional booking fee, service fee, or processing fee is added at checkout.** If we introduce a separate service fee in future, it will be shown in the displayed price before you confirm.
+    The price of a Spot is displayed before you confirm, and it is the total charged by kickr, including every mandatory player-facing fee. The price is not represented as a pass-through division of a Facility invoice or of kickr's wholesale cost. A lower promotional price may be funded by kickr, a Facility, a sponsor, or another approved budget.
 
     ### 6.2 Payment authorization
 
@@ -119,11 +119,13 @@ enum LegalDocumentText {
 
     ### 6.3 Taxes
 
-    Displayed prices include any sales, admissions, or amusement tax we are required to collect on the Spot fee. Where a Facility or Host is responsible for collecting a tax directly, that is stated on the Game listing.
+    [COUNSEL- AND FINANCE-APPROVED TAX TREATMENT FOR THE ALL-IN PLAYER PRICE]
 
-    ### 6.4 Host and Facility payouts
+    ### 6.4 Host benefit and Facility compensation
 
-    Payouts are made to Hosts and Facilities through [PAYOUT PROCESSOR] on a [PAYOUT SCHEDULE] schedule, net of any refunds, chargebacks, or adjustments. Hosts and Facilities are independent contractors, are responsible for their own taxes, and must provide a valid W-9 or W-8. kickr will issue Forms 1099-K or 1099-NEC as required by law.
+    The standard Host benefit is one complimentary playing spot. kickr does not promise a cash Host payment unless a separate written compensation arrangement is approved and documented.
+
+    Facility compensation is governed by a separate partner agreement and its invoice or payment process. It is not automatically calculated as a split of each player transaction, and kickr does not describe a Facility invoice as a consumer-payment payout.
 
     ### 6.5 Chargebacks
 
@@ -148,8 +150,8 @@ enum LegalDocumentText {
 
     If you create Games, you additionally agree that you:
 
-    1. are an independent contractor, not an employee or agent of kickr;
-    2. will secure the right to use the venue for the Game and comply with all Facility rules;
+    1. accept the role and classification stated in the counsel-approved Host Addendum;
+    2. will use only the venue inventory assigned by kickr and comply with all Facility rules;
     3. will run Games as described in your listing and communicate promptly with Players;
     4. will comply with all applicable laws, including any local permit, license, or insurance requirements;
     5. will not discriminate against any Player on the basis of race, color, religion, national origin, sex, gender identity, sexual orientation, disability, age, or any other characteristic protected by federal, state, or local law — including the Colorado Anti-Discrimination Act, which applies to places of public accommodation;
@@ -160,14 +162,12 @@ enum LegalDocumentText {
 
     ## 9. Facility Terms
 
-    If you list a venue, you additionally represent that you:
+    Facility inventory, access, cancellation, compensation, insurance, data
+    sharing, and other commercial obligations belong in the separately executed
+    Facility Partner Agreement, rate card, or order form. The player app does not
+    present those B2B terms as consumer clickwrap.
 
-    1. own or have the right to license the venue and to accept bookings for the times you list;
-    2. will keep the field in a condition reasonably safe for the advertised activity, and will inspect and maintain it consistent with industry practice;
-    3. maintain commercial general liability insurance of at least [FACILITY INSURANCE MINIMUM] and will provide a certificate of insurance on request;
-    4. will honor confirmed bookings and give as much notice as possible of any conflict;
-    5. hold all permits, licenses, and approvals required to operate;
-    6. will comply with the Americans with Disabilities Act and applicable state accessibility law.
+    [COUNSEL-APPROVED FACILITY INSURANCE AND COMMERCIAL AGREEMENT REQUIREMENTS]
 
     ## 10. Code of Conduct
 
@@ -183,7 +183,7 @@ enum LegalDocumentText {
     - upload unlawful, infringing, or sexually explicit Content;
     - use the Platform for any unlawful purpose, or in violation of any Facility's rules.
 
-    **Enforcement.** We may warn, restrict, suspend, or terminate any account, remove any Content, cancel any Game, and withhold payouts where we reasonably believe these Terms have been violated.
+    **Enforcement.** We may warn, restrict, suspend, or terminate an account, remove Content, or cancel a Game where the approved policy permits. Restrictions do not silently erase a paid reservation; affected future bookings require an explicit attendance, transfer-with-consent, or refund outcome.
 
     ## 11. Content and Licenses
 
@@ -274,7 +274,7 @@ enum LegalDocumentText {
 
     These Terms apply while you use the Platform. You may stop using the Platform and delete your account at any time. We may suspend or terminate your access at any time, with or without notice, including for violation of these Terms or where necessary to protect the Platform or its users.
 
-    On termination: confirmed Spots will be honored or refunded; outstanding payouts will be paid, less any amounts owed; and Sections 3, 11.1, 11.3, 12, 15, 16, 17, 19, and 20 survive.
+    On termination: confirmed paid Spots will receive an explicit attendance or refund outcome under the approved policy. Facility invoices remain governed by the separate partner agreement. Sections 3, 11.1, 11.3, 12, 15, 16, 17, 19, and 20 survive.
 
     ## 19. Dispute Resolution and Arbitration
 
@@ -322,7 +322,7 @@ enum LegalDocumentText {
 
     ### 20.1 Changes to these Terms
 
-    We may modify these Terms. We will post the updated version with a new "Last Updated" date and, for material changes, notify you by email and in-app notice at least 10 days before they take effect. Continued use after the effective date constitutes acceptance. If you do not agree, stop using the Platform and delete your account.
+    We may modify these Terms. Each published body has a new semantic version, effective date, checksum, and approval record. When a change requires re-consent, normal app use remains blocked until you review the complete document and affirmatively accept it. If you decline, you retain access to required wind-down actions such as receipts, eligible booking cancellation, account deletion, and approved contact routes.
 
     ### 20.2 Governing law
 
