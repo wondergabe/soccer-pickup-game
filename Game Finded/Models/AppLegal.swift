@@ -13,6 +13,14 @@ import Foundation
 
 enum AppLegal {
 
+    // MARK: - Rollout control
+
+    /// Emergency production gate for the server-backed legal publication
+    /// lifecycle. Keep disabled until migration 20260726120000 is deployed and
+    /// the complete approved document set is published. Authentication and
+    /// existing app access must not depend on an unavailable backend contract.
+    static let enforcesLegalPublicationLifecycle = false
+
     // MARK: - Identity
 
     /// Consumer-facing brand. Lowercase on purpose — it's a wordmark.

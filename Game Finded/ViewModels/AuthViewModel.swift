@@ -123,7 +123,9 @@ final class AuthViewModel {
         errorMessage = nil
         infoMessage = nil
         defer { isProcessing = false }
-        guard await accountCreationPublicationIsReady() else { return }
+        if AppLegal.enforcesLegalPublicationLifecycle {
+            guard await accountCreationPublicationIsReady() else { return }
+        }
 
         do {
             // Only profile metadata rides on auth. Legal evidence is written by
@@ -259,7 +261,9 @@ final class AuthViewModel {
             isProcessing = true
             infoMessage = nil
             defer { isProcessing = false }
-            guard await accountCreationPublicationIsReady() else { return }
+            if AppLegal.enforcesLegalPublicationLifecycle {
+                guard await accountCreationPublicationIsReady() else { return }
+            }
             do {
                 let session = try await client.auth.signInWithIdToken(
                     credentials: .init(provider: .apple, idToken: idToken, nonce: nonce)

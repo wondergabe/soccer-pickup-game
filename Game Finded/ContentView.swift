@@ -25,7 +25,11 @@ struct ContentView: View {
             AuthView()
                 .onAppear { legalCenter.reset() }
         case .signedIn:
-            signedInContent
+            if AppLegal.enforcesLegalPublicationLifecycle {
+                signedInContent
+            } else {
+                mainAppContent
+            }
         }
     }
 
@@ -36,13 +40,7 @@ struct ContentView: View {
             ProgressView("Verifying legal documents…")
                 .task { await legalCenter.load() }
         case .ready:
-            MainTabView()
-                .task {
-                    // Returning players refresh their APNs token without seeing
-                    // another permission prompt. The token is then stored only
-                    // in their authenticated Supabase row.
-                    await NotificationService.registerWithAPNsIfAuthorized()
-                }
+            mainAppContent
         case .consentRequired(let publications):
             NavigationStack {
                 ConsentGateView(
@@ -55,5 +53,15 @@ struct ContentView: View {
                 LegalWindDownView(blockers: blockers)
             }
         }
+    }
+
+    private var mainAppContent: some View {
+        MainTabView()
+            .task {
+                // Returning players refresh their APNs token without seeing
+                // another permission prompt. The token is then stored only
+                // in their authenticated Supabase row.
+                await NotificationService.registerWithAPNsIfAuthorized()
+            }
     }
 }
