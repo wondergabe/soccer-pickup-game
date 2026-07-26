@@ -12,7 +12,7 @@ struct LegalService: LegalServicing {
     private let client = SupabaseManager.shared.client
 
     func fetchCurrentPublications() async throws -> [LegalDocumentPublication] {
-        if AppLegal.usesSimulatedCounselApproval {
+        if AppLegal.usesPrelaunchLegalFixtures {
             return try await PrelaunchLegalService.shared.fetchCurrentPublications()
         }
         return try await client
@@ -30,7 +30,7 @@ struct LegalService: LegalServicing {
     }
 
     func fetchAcceptances() async throws -> [TermsAcceptance] {
-        if AppLegal.usesSimulatedCounselApproval {
+        if AppLegal.usesPrelaunchLegalFixtures {
             return try await PrelaunchLegalService.shared.fetchAcceptances()
         }
         return try await client
@@ -45,7 +45,7 @@ struct LegalService: LegalServicing {
     }
 
     func recordCurrentRequiredAcceptances(consentFlowVersion: String) async throws {
-        if AppLegal.usesSimulatedCounselApproval {
+        if AppLegal.usesPrelaunchLegalFixtures {
             try await PrelaunchLegalService.shared.recordCurrentRequiredAcceptances(
                 consentFlowVersion: consentFlowVersion
             )
@@ -63,7 +63,7 @@ struct LegalService: LegalServicing {
     }
 
     func fetchAccountDeletionPolicy() async throws -> AccountDeletionPolicy {
-        if AppLegal.usesSimulatedCounselApproval {
+        if AppLegal.usesPrelaunchLegalFixtures {
             return try await PrelaunchLegalService.shared.fetchAccountDeletionPolicy()
         }
         return try await client
@@ -75,7 +75,7 @@ struct LegalService: LegalServicing {
     }
 
     func fetchAccountDeletionRequest() async throws -> AccountDeletionRequest? {
-        if AppLegal.usesSimulatedCounselApproval {
+        if AppLegal.usesPrelaunchLegalFixtures {
             return try await PrelaunchLegalService.shared.fetchAccountDeletionRequest()
         }
         let rows: [AccountDeletionRequest] = try await client
@@ -89,7 +89,7 @@ struct LegalService: LegalServicing {
     }
 
     func requestAccountDeletion() async throws -> AccountDeletionRequest {
-        if AppLegal.usesSimulatedCounselApproval {
+        if AppLegal.usesPrelaunchLegalFixtures {
             return try await PrelaunchLegalService.shared.requestAccountDeletion()
         }
         return try await client

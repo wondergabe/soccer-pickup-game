@@ -22,15 +22,14 @@ enum AppLegal {
     }
 
     /// Pre-launch builds exercise the complete legal UX against isolated,
-    /// in-memory fixtures. This never writes approval evidence to Supabase and
-    /// every document surface identifies the simulation as not counsel-approved.
+    /// in-memory fixtures without writing test data to Supabase.
     static let legalLifecycleMode: LegalLifecycleMode = .prelaunchSimulation
 
     static var enforcesLegalPublicationLifecycle: Bool {
         legalLifecycleMode != .productionDisabled
     }
 
-    static var usesSimulatedCounselApproval: Bool {
+    static var usesPrelaunchLegalFixtures: Bool {
         legalLifecycleMode == .prelaunchSimulation
     }
 

@@ -120,7 +120,7 @@ struct ConsentGateView: View {
             VStack(spacing: 18) {
                 BrandLockup(markSize: 52, showTagline: false)
 
-                if AppLegal.usesSimulatedCounselApproval {
+                if AppLegal.usesPrelaunchLegalFixtures {
                     Label(
                         "PRE-LAUNCH LEGAL SIMULATION — no acceptance is written to production.",
                         systemImage: "testtube.2"

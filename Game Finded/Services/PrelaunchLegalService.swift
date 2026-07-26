@@ -91,7 +91,7 @@ actor PrelaunchLegalService: LegalServicing {
             webContentChecksum: document.contentChecksum,
             requiresAcceptance: requiredDocuments.contains(document),
             requiresReconsent: true,
-            contactMethod: "PRE-LAUNCH SIMULATION — no production legal contact",
+            contactMethod: "Pre-launch test contact",
             approvalTimestamp: effectiveDate,
             contactReady: true,
             productControlsReady: true

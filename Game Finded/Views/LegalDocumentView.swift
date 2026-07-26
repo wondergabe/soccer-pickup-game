@@ -83,7 +83,7 @@ struct LegalDocumentView: View {
     private var documentBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if AppLegal.usesSimulatedCounselApproval {
+                if AppLegal.usesPrelaunchLegalFixtures {
                     simulationBanner
                 }
 
@@ -105,7 +105,7 @@ struct LegalDocumentView: View {
     }
 
     private var mayRenderDocument: Bool {
-        if AppLegal.usesSimulatedCounselApproval {
+        if AppLegal.usesPrelaunchLegalFixtures {
             guard let publication else { return false }
             return publication.document == document &&
                 publication.version == document.version &&
@@ -130,7 +130,7 @@ struct LegalDocumentView: View {
 
     private var simulationBanner: some View {
         Label(
-            "PRE-LAUNCH SIMULATION — this document has not been approved by counsel and is not effective.",
+            "PRE-LAUNCH TEST MODE",
             systemImage: "testtube.2"
         )
         .font(.footnote.weight(.semibold))
@@ -142,7 +142,7 @@ struct LegalDocumentView: View {
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
         .accessibilityLabel(
-            "Pre-launch simulation. This document has not been approved by counsel and is not effective."
+            "Pre-launch test mode."
         )
     }
 
