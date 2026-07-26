@@ -3,7 +3,6 @@ import SwiftUI
 struct HelpSafetyView: View {
     @State private var viewModel: SupportCenterViewModel
     @State private var formRoute: SupportFormRoute?
-    @State private var showsEmergencyGuidance = false
 
     let context: SupportCaseContext
     let onBoundaryChanged: @MainActor @Sendable () async -> Void
@@ -26,7 +25,6 @@ struct HelpSafetyView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                safetyNotice
                 quickActions
                 caseHistory
             }
@@ -42,9 +40,6 @@ struct HelpSafetyView: View {
                 viewModel.caseWasCreated(supportCase)
             }
         }
-        .sheet(isPresented: $showsEmergencyGuidance) {
-            EmergencyGuidanceView()
-        }
         .alert("Couldn't complete that action", isPresented: Binding(
             get: { viewModel.actionError != nil },
             set: { if !$0 { viewModel.actionError = nil } }
@@ -53,23 +48,6 @@ struct HelpSafetyView: View {
         } message: {
             Text(viewModel.actionError ?? "")
         }
-    }
-
-    private var safetyNotice: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("Immediate danger?", systemImage: "shield.lefthalf.filled.trianglebadge.exclamationmark")
-                .font(.headline)
-                .foregroundStyle(.red)
-            Text("kickr support does not dispatch emergency responders. If anyone is in immediate danger or needs urgent medical help, contact 911 or the appropriate local emergency service first.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Button("View emergency guidance") {
-                showsEmergencyGuidance = true
-            }
-            .font(.subheadline.weight(.semibold))
-            .accessibilityHint("Explains how to contact emergency services before documenting an incident")
-        }
-        .card()
     }
 
     private var quickActions: some View {
