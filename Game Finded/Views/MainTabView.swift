@@ -132,6 +132,26 @@ private struct ProfileView: View {
                         }
                     }
 
+                    // Revenue assurance is intentionally administrator-only. The
+                    // screen fetches its operational projection from Supabase after
+                    // RLS verifies the signed-in account; no findings ship in-app.
+                    if viewModel.profile?.isAdmin == true {
+                        VStack(alignment: .leading, spacing: 10) {
+                            sectionLabel("OPERATIONS")
+                            SettingsCard {
+                                NavigationLink {
+                                    ReconciliationView()
+                                } label: {
+                                    SettingsRowLabel(
+                                        title: "Revenue assurance",
+                                        systemImage: "checkmark.shield.fill"
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
                     // Hosting
                     if viewModel.profile != nil && !viewModel.isHost {
                         VStack(alignment: .leading, spacing: 10) {

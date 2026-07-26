@@ -77,6 +77,29 @@ enum Fixtures {
         )
     }
 
+    static func reconciliationFinding(
+        id: UUID = UUID(),
+        kind: String = "refund_mismatch",
+        severity: String = "error",
+        stripeAmountCents: Int? = 1_500,
+        ledgerAmountCents: Int? = 0,
+        resolved: Bool = false
+    ) -> ReconciliationFinding {
+        ReconciliationFinding(
+            id: id,
+            runDate: "2026-07-25",
+            kind: kind,
+            severity: severity,
+            stripeAmountCents: stripeAmountCents,
+            ledgerAmountCents: ledgerAmountCents,
+            detail: "Refunded amount differs between Stripe and the Supabase ledger.",
+            resolved: resolved,
+            resolutionNote: nil,
+            createdAt: Date(timeIntervalSince1970: 1_700_000_000),
+            lastSeenAt: Date(timeIntervalSince1970: 1_700_000_100)
+        )
+    }
+
     /// A logged stat line with an embedded match (slot start + facility + the
     /// player's own roster entry) so streak/badge logic can read everything it needs.
     static func gameStat(playerId: UUID = UUID(), start: Date = Date(),
@@ -492,6 +515,26 @@ final class MockFacilityAdminService: FacilityAdminServicing {
         utilizationCallCount += 1
         lastUtilizationWeeks = weeks
         return try utilizationResult.get()
+    }
+}
+
+// MARK: - MockReconciliationService
+
+@MainActor
+final class MockReconciliationService: ReconciliationServicing {
+    var findingsResult: Result<[ReconciliationFinding], Error> = .success([])
+    var mutationError: Error?
+    private(set) var fetchCallCount = 0
+    private(set) var resolutionCalls: [(resolved: Bool, id: UUID, note: String?)] = []
+
+    func fetchFindings() async throws -> [ReconciliationFinding] {
+        fetchCallCount += 1
+        return try findingsResult.get()
+    }
+
+    func setResolved(_ resolved: Bool, findingId: UUID, note: String?) async throws {
+        if let mutationError { throw mutationError }
+        resolutionCalls.append((resolved, findingId, note))
     }
 }
 
