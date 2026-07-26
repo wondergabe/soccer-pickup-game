@@ -1,31 +1,32 @@
 # Feature 1 pricing deployment
 
 The migration and functions implement server-authoritative, all-in game pricing
-for 60-minute 7v7 and 8v8 games. New publication is intentionally fail-closed:
-no new match can publish until an administrator activates an approved pricing
-policy and configures the slot's purchased block, partition, allocated cost, and
-retail plan.
+for 60-minute 7v7 and 8v8 games. The migration installs an active launch default,
+so there is no separate finance or policy-activation step that can disable
+hosting. Publication fails closed only when a slot lacks its inventory allocation
+or its actual economics do not clear the active guardrail.
 
-## Decisions required before production activation
+## Launch defaults
 
-Product/finance must record:
+`launch-default-v1` is active immediately with:
 
-- the final minimum contribution cents and contribution-margin basis points;
-- who may approve subsidies and the permitted budgets;
-- whether the reference 2.9% + $0.30 processing model is still correct;
-- whether the $10.00 operating reserve is approved;
-- the funded conditions under which $12.99 may be used.
+- $25.00 minimum contribution;
+- 15% minimum contribution margin;
+- 2.9% + $0.30 modeled processing per player transaction;
+- $10.00 operating reserve;
+- $12.99 / $13.99 / $14.99 / $15.99 approved price ladder.
 
-`launch-reference-requires-approval` is seeded **inactive**. Its $25.00 / 15%
-guardrail exists only to reproduce automated reference tests; it is not a
-business approval.
+The owner can later draft a differently named policy with
+`upsert_pricing_policy(...)` and switch to it with
+`approve_pricing_policy(policy_id, reason)`. Approval replaces the active policy
+atomically; updating the active row in place is refused, so publication never
+passes through a no-policy window.
 
 ## Deployment order
 
 1. Back up the database and apply migrations through
    `20260726070000_sustainable_game_pricing.sql`.
-2. Create the approved policy with `upsert_pricing_policy(...)`, then activate it
-   with `approve_pricing_policy(policy_id, reason)`.
+2. Confirm `launch-default-v1` is active. No activation call is required.
 3. For each purchased 60-minute field block, call
    `create_field_booking_block(...)`.
 4. Create one open slot per playable partition and call
@@ -74,9 +75,8 @@ business approval.
 
 Existing matches and payments receive version-1 legacy snapshots so paid
 obligations and refunds remain stable. They are marked `legacy_backfill = true`
-and are not represented as having passed the new guardrail. Finance must audit
-future legacy games before launch; all newly inserted matches are subject to the
-publication trigger.
+and are not represented as having passed the new guardrail. All newly inserted
+matches are subject to the publication trigger.
 
 ## Operational caveats
 

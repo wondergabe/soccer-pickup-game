@@ -37,9 +37,9 @@ supabase functions deploy stripe-webhook --no-verify-jwt
 deno test supabase/functions/_shared/pricing.test.ts
 ```
 
-Feature 1 has a coordinated activation gate; follow
-[`PRICING_DEPLOYMENT.md`](PRICING_DEPLOYMENT.md) before enabling paid launch
-inventory.
+Feature 1 installs an immediately active conservative launch policy. Follow
+[`PRICING_DEPLOYMENT.md`](PRICING_DEPLOYMENT.md) to configure purchased blocks
+and paid launch inventory; no separate finance activation step is required.
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` are injected
 automatically into deployed functions — no need to set them.

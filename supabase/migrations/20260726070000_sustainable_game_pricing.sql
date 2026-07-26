@@ -2,9 +2,10 @@
 --
 -- New money is integer cents. Player charges come only from an immutable match
 -- pricing snapshot; slots.base_price remains a legacy wholesale-dollar column for
--- backward-compatible facility tooling. New publication fails closed unless an
--- administrator has configured the slot allocation and activated an approved
--- pricing policy.
+-- backward-compatible facility tooling. The migration installs a conservative
+-- active launch default, so publication never depends on a hidden activation
+-- step. New policies are drafted separately and replace the active policy
+-- atomically only after the owner approves them.
 
 -- 1. Policy, inventory, allocation, and immutable snapshots ----------------
 
@@ -22,23 +23,24 @@ create table if not exists public.pricing_policies (
     approved_at                         timestamptz,
     created_at                          timestamptz not null default now(),
     check (array_length(approved_price_ladder_cents, 1) > 0),
-    check ((active and approved_by is not null and approved_at is not null) or not active)
+    check ((active and approved_at is not null) or not active)
 );
 
 create unique index if not exists one_active_pricing_policy
     on public.pricing_policies ((active)) where active;
 
--- Reference values reproduce the specification examples, but the contribution
--- targets are an unresolved launch decision. This row is deliberately inactive;
--- an administrator must approve and activate a policy before new games publish.
+-- Conservative launch defaults reproduce the specification reference outcomes.
+-- They are active immediately so a deploy cannot disable game publication merely
+-- because an owner missed an out-of-band policy activation step. Later changes use
+-- the audited draft + atomic approval RPC below.
 insert into public.pricing_policies (
     name, percentage_processing_fee_bps, fixed_processing_fee_cents,
     operating_reserve_cents, target_contribution_cents, target_margin_bps,
-    approved_price_ladder_cents, active
+    approved_price_ladder_cents, active, approved_at
 )
 values (
-    'launch-reference-requires-approval', 290, 30, 1000, 2500, 1500,
-    array[1299, 1399, 1499, 1599], false
+    'launch-default-v1', 290, 30, 1000, 2500, 1500,
+    array[1299, 1399, 1499, 1599], true, now()
 )
 on conflict (name) do nothing;
 
@@ -473,6 +475,12 @@ declare
 begin
     if not public.is_admin() then raise exception 'Administrator access required.'; end if;
     if nullif(btrim(p_name), '') is null then raise exception 'Policy name is required.'; end if;
+    if exists (
+        select 1 from public.pricing_policies
+         where name = p_name and active
+    ) then
+        raise exception 'Active policies are immutable. Create a new named policy, then approve it atomically.';
+    end if;
     if p_percentage_processing_fee_bps not between 0 and 9999
        or p_target_margin_bps not between 0 and 9999
        or p_fixed_processing_fee_cents < 0 or p_operating_reserve_cents < 0
@@ -495,10 +503,7 @@ begin
         operating_reserve_cents = excluded.operating_reserve_cents,
         target_contribution_cents = excluded.target_contribution_cents,
         target_margin_bps = excluded.target_margin_bps,
-        approved_price_ladder_cents = excluded.approved_price_ladder_cents,
-        active = false,
-        approved_by = null,
-        approved_at = null
+        approved_price_ladder_cents = excluded.approved_price_ladder_cents
     returning id into v_id;
     return v_id;
 end;
