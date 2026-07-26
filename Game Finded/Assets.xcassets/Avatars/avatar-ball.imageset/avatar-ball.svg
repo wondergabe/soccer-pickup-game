@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="g" cx="0.32" cy="0.22" r="0.98">
+      <stop offset="0" stop-color="#59C791"/>
+      <stop offset="0.55" stop-color="#1FB36B"/>
+      <stop offset="1" stop-color="#188851"/>
+    </radialGradient>
+    <clipPath id="c"><circle cx="256" cy="256" r="256"/></clipPath>
+  </defs>
+  <g clip-path="url(#c)">
+    <rect width="512" height="512" fill="url(#g)"/>
+    <g transform="translate(256 256) scale(0.82) translate(-256 -256)">
+      <g transform="translate(0 5)" opacity="0.055"><circle cx="256" cy="256" r="186" fill="#0E5130"/>
+    <g stroke="#0E5130" stroke-width="22" stroke-linecap="round" fill="none"><path d="M256.0 182.0 L256.0 73.7"/><path d="M326.4 233.1 L429.4 199.7"/><path d="M299.5 315.9 L363.1 403.5"/><path d="M212.5 315.9 L148.9 403.5"/><path d="M185.6 233.1 L82.6 199.7"/></g>
+    <polygon points="256.0,182.0 326.4,233.1 299.5,315.9 212.5,315.9 185.6,233.1" fill="#0E5130"/></g><g transform="translate(0 9)" opacity="0.055"><circle cx="256" cy="256" r="186" fill="#0E5130"/>
+    <g stroke="#0E5130" stroke-width="22" stroke-linecap="round" fill="none"><path d="M256.0 182.0 L256.0 73.7"/><path d="M326.4 233.1 L429.4 199.7"/><path d="M299.5 315.9 L363.1 403.5"/><path d="M212.5 315.9 L148.9 403.5"/><path d="M185.6 233.1 L82.6 199.7"/></g>
+    <polygon points="256.0,182.0 326.4,233.1 299.5,315.9 212.5,315.9 185.6,233.1" fill="#0E5130"/></g><g transform="translate(0 14)" opacity="0.055"><circle cx="256" cy="256" r="186" fill="#0E5130"/>
+    <g stroke="#0E5130" stroke-width="22" stroke-linecap="round" fill="none"><path d="M256.0 182.0 L256.0 73.7"/><path d="M326.4 233.1 L429.4 199.7"/><path d="M299.5 315.9 L363.1 403.5"/><path d="M212.5 315.9 L148.9 403.5"/><path d="M185.6 233.1 L82.6 199.7"/></g>
+    <polygon points="256.0,182.0 326.4,233.1 299.5,315.9 212.5,315.9 185.6,233.1" fill="#0E5130"/></g><g transform="translate(0 20)" opacity="0.055"><circle cx="256" cy="256" r="186" fill="#0E5130"/>
+    <g stroke="#0E5130" stroke-width="22" stroke-linecap="round" fill="none"><path d="M256.0 182.0 L256.0 73.7"/><path d="M326.4 233.1 L429.4 199.7"/><path d="M299.5 315.9 L363.1 403.5"/><path d="M212.5 315.9 L148.9 403.5"/><path d="M185.6 233.1 L82.6 199.7"/></g>
+    <polygon points="256.0,182.0 326.4,233.1 299.5,315.9 212.5,315.9 185.6,233.1" fill="#0E5130"/></g>
+      <circle cx="256" cy="256" r="186" fill="#EFFAF5"/>
+    <g stroke="#157A49" stroke-width="22" stroke-linecap="round" fill="none"><path d="M256.0 182.0 L256.0 73.7"/><path d="M326.4 233.1 L429.4 199.7"/><path d="M299.5 315.9 L363.1 403.5"/><path d="M212.5 315.9 L148.9 403.5"/><path d="M185.6 233.1 L82.6 199.7"/></g>
+    <polygon points="256.0,182.0 326.4,233.1 299.5,315.9 212.5,315.9 185.6,233.1" fill="#157A49"/>
+    </g>
+    <circle cx="256" cy="256" r="249" fill="none" stroke="#FFFFFF" stroke-width="10" opacity="0.11"/>
+  </g>
+</svg>

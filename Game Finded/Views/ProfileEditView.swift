@@ -2,12 +2,11 @@
 //  ProfileEditView.swift
 //  Game Finded
 //
-//  Edit your name, preferred position, and avatar photo. The photo uploads to
-//  Supabase Storage; name/position save to the profiles row.
+//  Edit your name, preferred position, and avatar. The avatar is a slug from the
+//  curated PresetAvatar catalog; name/position/avatar all save to the profiles row.
 //
 
 import SwiftUI
-import PhotosUI
 
 struct ProfileEditView: View {
     @State var profile: Profile
@@ -18,9 +17,7 @@ struct ProfileEditView: View {
 
     @State private var name: String
     @State private var position: String?
-    @State private var avatarURL: String?
-    @State private var photoItem: PhotosPickerItem?
-    @State private var isUploading = false
+    @State private var avatarPreset: String?
     @State private var isSaving = false
     @State private var errorMessage: String?
 
@@ -32,7 +29,7 @@ struct ProfileEditView: View {
         self.onSaved = onSaved
         _name = State(initialValue: profile.displayName ?? "")
         _position = State(initialValue: profile.preferredPosition)
-        _avatarURL = State(initialValue: profile.avatarURL)
+        _avatarPreset = State(initialValue: profile.avatarPreset)
     }
 
     var body: some View {
@@ -48,16 +45,17 @@ struct ProfileEditView: View {
                 Section {
                     HStack {
                         Spacer()
-                        VStack(spacing: 12) {
-                            InitialsAvatar(name: name.isEmpty ? "?" : name, imageURL: avatarURL, size: 92)
-                                .overlay(alignment: .bottomTrailing) {
-                                    if isUploading { ProgressView() }
-                                }
-                            PhotosPicker("Change photo", selection: $photoItem, matching: .images)
-                                .font(.subheadline)
-                        }
+                        InitialsAvatar(name: name.isEmpty ? "?" : name,
+                                       imageURL: profile.avatarURL,
+                                       preset: avatarPreset,
+                                       size: 92)
                         Spacer()
                     }
+                }
+
+                Section("Avatar") {
+                    AvatarPickerGrid(name: name, selection: $avatarPreset)
+                        .padding(.vertical, 4)
                 }
 
                 Section("Name") {
@@ -88,9 +86,6 @@ struct ProfileEditView: View {
                         .disabled(isSaving || name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            .onChange(of: photoItem) { _, newItem in
-                Task { await upload(newItem) }
-            }
             .alert("Something went wrong", isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
@@ -102,33 +97,17 @@ struct ProfileEditView: View {
         }
     }
 
-    private func upload(_ item: PhotosPickerItem?) async {
-        guard let item else { return }
-        isUploading = true
-        defer { isUploading = false }
-        do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
-                errorMessage = "Couldn't read that photo. Try another."
-                Haptics.warning()
-                return
-            }
-            avatarURL = try await service.uploadAvatar(data)
-            Haptics.success()
-        } catch {
-            errorMessage = "Couldn't upload your photo. Please try again."
-            Haptics.warning()
-        }
-    }
-
     private func save() async {
         isSaving = true
         defer { isSaving = false }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            try await service.updateProfile(displayName: trimmed, preferredPosition: position)
+            try await service.updateProfile(displayName: trimmed,
+                                            preferredPosition: position,
+                                            avatarPreset: avatarPreset)
             profile.displayName = trimmed
             profile.preferredPosition = position
-            profile.avatarURL = avatarURL
+            profile.avatarPreset = avatarPreset
             Haptics.success()
             onSaved(profile)
             dismiss()

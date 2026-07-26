@@ -13,7 +13,6 @@
 //
 
 import SwiftUI
-import PhotosUI
 
 struct OnboardingFlowView: View {
     /// Called once the flow finishes (or the celebration completes) so the host can
@@ -28,7 +27,6 @@ struct OnboardingFlowView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var viewModel = PlayerOnboardingViewModel()
-    @State private var photoItem: PhotosPickerItem?
     @State private var showConfetti = false
     @State private var welcomeAppeared = false
     @State private var didSeedName = false
@@ -61,14 +59,6 @@ struct OnboardingFlowView: View {
             if showConfetti {
                 ConfettiView { onFinished() }
                     .ignoresSafeArea()
-            }
-        }
-        .onChange(of: photoItem) { _, item in
-            Task {
-                guard let item,
-                      let data = try? await item.loadTransferable(type: Data.self) else { return }
-                viewModel.avatarData = data
-                await viewModel.uploadAvatar()
             }
         }
         .onChange(of: viewModel.currentStep) { _, step in
@@ -179,28 +169,17 @@ struct OnboardingFlowView: View {
         @Bindable var viewModel = viewModel
         return stepScaffold(
             title: "Who are you?",
-            subtitle: "Your name and photo help teammates recognize you on rosters.",
+            subtitle: "Your name and avatar help teammates recognize you on rosters.",
             primaryTitle: "Continue",
             primaryEnabled: viewModel.canAdvance,
             primaryAction: { advance() }
         ) {
             VStack(spacing: 20) {
-                PhotosPicker(selection: $photoItem, matching: .images) {
-                    InitialsAvatar(
-                        name: viewModel.displayName.isEmpty ? "?" : viewModel.displayName,
-                        imageURL: viewModel.avatarURL,
-                        size: 104
-                    )
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: viewModel.isUploadingAvatar ? "arrow.triangle.2.circlepath" : "camera.fill")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 32, height: 32)
-                            .background(Brand.primary, in: Circle())
-                            .overlay(Circle().stroke(Brand.card, lineWidth: 2))
-                    }
-                }
-                .buttonStyle(.plain)
+                InitialsAvatar(
+                    name: viewModel.displayName.isEmpty ? "?" : viewModel.displayName,
+                    preset: viewModel.avatarPreset,
+                    size: 104
+                )
 
                 TextField("Your name", text: $viewModel.displayName)
                     .textContentType(.name)
@@ -210,6 +189,8 @@ struct OnboardingFlowView: View {
                     .frame(maxWidth: .infinity)
                     .background(Brand.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .softCardShadow()
+
+                AvatarPickerGrid(name: viewModel.displayName, selection: $viewModel.avatarPreset)
             }
         }
     }

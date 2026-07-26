@@ -373,6 +373,7 @@
 		F8A9BE3730038C3E007AF891 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				APS_ENVIRONMENT = development;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Game Finded/Game Finded.entitlements";
@@ -388,6 +389,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Game Finded uses the camera so you can scan your payment card when paying for a game.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Game Finded reads your Apple Health data to show your soccer stats.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Game Finded asks permission to update Apple Health so your pickup games can be saved as soccer workouts.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 kickr LLC. All rights reserved.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Game Finder uses your location to show pickup games near you";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -414,6 +416,7 @@
 		F8A9BE3830038C3E007AF891 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				APS_ENVIRONMENT = production;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Game Finded/Game Finded.entitlements";
@@ -429,6 +432,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Game Finded uses the camera so you can scan your payment card when paying for a game.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Game Finded reads your Apple Health data to show your soccer stats.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Game Finded asks permission to update Apple Health so your pickup games can be saved as soccer workouts.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 kickr LLC. All rights reserved.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Game Finder uses your location to show pickup games near you";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

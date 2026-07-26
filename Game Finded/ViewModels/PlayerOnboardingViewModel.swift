@@ -28,8 +28,9 @@ final class PlayerOnboardingViewModel {
     // MARK: - Editable fields (views bind into these)
 
     var displayName: String = ""
-    /// JPEG data for a picked avatar; uploaded via the existing ProfileService path.
-    var avatarData: Data?
+    /// Chosen `PresetAvatar` slug, or nil to keep initials. Picked from the curated
+    /// catalog — there is no upload path, so this never needs network work.
+    var avatarPreset: String?
     var preferredPosition: String?     // "st" | "cm" | "cb" | "gk"
     var skillLevel: String?            // collected on positionSkill; UI state
     /// Saved matchmaking preferences (preferred days/times + default note). The
@@ -38,9 +39,6 @@ final class PlayerOnboardingViewModel {
 
     // MARK: - Derived / status
 
-    /// The uploaded avatar URL once the picked image has been sent, if any.
-    private(set) var avatarURL: String?
-    private(set) var isUploadingAvatar = false
     private(set) var isSaving = false
     /// Set once finish() persists everything, so the caller can dismiss the flow.
     private(set) var didComplete = false
@@ -112,26 +110,6 @@ final class PlayerOnboardingViewModel {
         if let previous = currentStep.previous { currentStep = previous }
     }
 
-    // MARK: - Name / avatar
-
-    /// Uploads a picked avatar through the existing ProfileService path and stores
-    /// the returned URL. Best-effort: a failure surfaces a gentle message but never
-    /// blocks the flow (the photo can be added later from the profile screen).
-    func uploadAvatar() async {
-        guard let data = avatarData else { return }
-        isUploadingAvatar = true
-        defer { isUploadingAvatar = false }
-        do {
-            avatarURL = try await profileService.uploadAvatar(data)
-            Haptics.success()
-        } catch is CancellationError {
-            // Benign — the flow was torn down mid-request.
-        } catch {
-            Haptics.warning()
-            errorMessage = "Couldn't upload your photo. You can add it later."
-        }
-    }
-
     // MARK: - Permissions (prime, never force)
 
     /// Primes when-in-use location and records whether a fix came back. Skippable.
@@ -158,15 +136,13 @@ final class PlayerOnboardingViewModel {
         isSaving = true
         defer { isSaving = false }
 
-        // Send a picked-but-not-yet-uploaded avatar before saving the profile.
-        if avatarData != nil, avatarURL == nil { await uploadAvatar() }
-
         // Persistence is BEST-EFFORT: a network/schema hiccup must never trap the
         // player in the guide. We save what we can and always complete — the profile
         // can be edited later from the Profile tab.
         try? await profileService.updateProfile(
             displayName: displayName.trimmed,
-            preferredPosition: preferredPosition
+            preferredPosition: preferredPosition,
+            avatarPreset: avatarPreset
         )
 
         // Carry the chosen position into the prefs' default so future joins prefill.

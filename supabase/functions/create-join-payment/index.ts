@@ -12,6 +12,7 @@ import { corsHeaders, serviceClient, stripe, userClient } from "../_shared/supab
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
   try {
     const authHeader = req.headers.get("Authorization") ?? "";
@@ -32,49 +33,73 @@ Deno.serve(async (req) => {
     // Read the match + slot the caller is allowed to see (RLS-scoped).
     const { data: match, error } = await user
       .from("matches")
-      .select("id, status, player_cap, slot:slots(base_price)")
+      .select("id, status, player_cap, slot:slots(base_price, start_time)")
       .eq("id", matchId)
       .single();
     if (error || !match) return json({ error: "Game not found." }, 404);
-    if (match.status !== "open") return json({ error: "This game isn't open to join." }, 409);
 
     // deno-lint-ignore no-explicit-any
     const basePrice = Number((match as any).slot?.base_price ?? 0);
     const amountCents = computeAmountCents(basePrice, Number(match.player_cap));
     if (amountCents === 0) return json({ free: true });
 
-    // Guard against double-joining.
-    const { data: already } = await user
+    const admin = serviceClient();
+    const { data: existing, error: existingError } = await admin
       .from("reservations")
-      .select("match_id")
+      .select("status, payment_deadline")
       .eq("match_id", matchId)
       .eq("player_id", player.id)
       .maybeSingle();
-    if (already) return json({ error: "You're already in this game." }, 409);
+    if (existingError) throw existingError;
+
+    if (existing?.status === "confirmed") {
+      return json({ error: "You're already in this game." }, 409);
+    }
+    if (existing?.status === "waitlist") {
+      return json({ error: "Your waitlist offer isn't ready yet." }, 409);
+    }
+
+    const { data: claimState, error: claimError } = await admin.rpc("claim_paid_spot", {
+      p_match_id: matchId,
+      p_player_id: player.id,
+      p_position: position ?? "any",
+      p_note: note ?? null,
+    });
+    if (claimError) throw claimError;
+    if (claimState !== "pending_payment") {
+      return json({ error: "This paid spot is no longer available." }, 409);
+    }
 
     const intent = await stripe.paymentIntents.create({
       amount: amountCents,
       currency: "usd",
       automatic_payment_methods: { enabled: true },
-      metadata: { match_id: matchId, player_id: player.id, position: position ?? "any", note: note ?? "" },
+      metadata: {
+        match_id: matchId,
+        player_id: player.id,
+        position: position ?? "any",
+        note: note ?? "",
+        paid_spot_claim: "true",
+      },
     }, {
       idempotencyKey: `join_${matchId}_${player.id}_${nonce}`,
     });
 
-    // Ledger row (service role — clients can't write payments).
-    const admin = serviceClient();
-    await admin.from("payments").insert({
+    // Ledger row (service role — clients can't write payments). Upsert makes a
+    // retried request with the same nonce reuse the PaymentIntent cleanly.
+    const { error: ledgerError } = await admin.from("payments").upsert({
       match_id: matchId,
       player_id: player.id,
       amount_cents: amountCents,
       currency: "usd",
       status: "pending",
       stripe_payment_intent_id: intent.id,
-    });
+    }, { onConflict: "stripe_payment_intent_id" });
+    if (ledgerError) throw ledgerError;
 
     return json({ clientSecret: intent.client_secret, paymentIntentId: intent.id, amountCents });
   } catch (e) {
-    return json({ error: String(e?.message ?? e) }, 500);
+    return json({ error: String((e as { message?: string })?.message ?? e) }, 500);
   }
 });
 

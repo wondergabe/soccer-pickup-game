@@ -3,17 +3,16 @@
 // how much a leaving player gets back — the client never supplies an amount.
 //
 // Tiers, in priority order:
-//   GRACE — joined within the last 10 min AND kickoff is >2h away → 100%.
+//   GRACE — joined within the last 10 min AND kickoff is >24h away → 100%.
 //           Powers the "changed my mind" undo on one-tap joins.
 //   FULL  — more than 24h before kickoff  → 100%   (MatchGuidance.RefundPolicy)
-//   HALF  — more than  2h before kickoff  → 50%
-//   NONE  — within 2h of kickoff / after  → 0%
+//   NONE  — within 24h of kickoff / after → 0%
 //
-// The FULL/HALF/NONE cutoffs mirror MatchGuidance.RefundPolicy exactly: the
-// boundary flips on `<`, so exactly at a cutoff you're already in the next
-// (less generous) tier.
+// This protects kickr's prepaid field cost from same-day cancellations while
+// preserving a clear, competitive advance-cancellation window. The boundary
+// flips on `<`: exactly 24h before kickoff is already non-refundable.
 
-export type RefundTier = "grace" | "full" | "half" | "none";
+export type RefundTier = "grace" | "full" | "none";
 
 export interface RefundComputation {
   tier: RefundTier;
@@ -22,9 +21,8 @@ export interface RefundComputation {
 }
 
 export const GRACE_WINDOW_MS = 10 * 60 * 1000;   // joined this recently…
-export const GRACE_MIN_LEAD_MS = 2 * 60 * 60 * 1000; // …and this far from kickoff
+export const GRACE_MIN_LEAD_MS = 24 * 60 * 60 * 1000; // …and this far from kickoff
 export const FULL_CUTOFF_MS = 24 * 60 * 60 * 1000;   // >24h before → full
-export const HALF_CUTOFF_MS = 2 * 60 * 60 * 1000;    // >2h before  → half
 
 /**
  * The refund tier for a leave happening `now`, given when the player joined and
@@ -41,7 +39,6 @@ export function computeRefund(opts: { now: Date; joinedAt: Date; startsAt: Date 
     return { tier: "grace", percent: 1 };
   }
   if (now < start - FULL_CUTOFF_MS) return { tier: "full", percent: 1 };
-  if (now < start - HALF_CUTOFF_MS) return { tier: "half", percent: 0.5 };
   return { tier: "none", percent: 0 };
 }
 
@@ -49,4 +46,15 @@ export function computeRefund(opts: { now: Date; joinedAt: Date; startsAt: Date 
 export function refundCents(amountCents: number, percent: number): number {
   if (!(amountCents > 0) || !(percent > 0)) return 0;
   return Math.round(amountCents * percent);
+}
+
+/**
+ * Amount still owed when a game cancellation promises a full refund.
+ * This deliberately tops up a prior partial player-cancellation refund instead
+ * of skipping the payment merely because `refund_status` is already "refunded".
+ */
+export function remainingRefundCents(amountCents: number, refundedCents: number | null | undefined): number {
+  if (!(amountCents > 0)) return 0;
+  const alreadyRefunded = Math.max(0, Math.min(amountCents, Number(refundedCents ?? 0)));
+  return amountCents - alreadyRefunded;
 }

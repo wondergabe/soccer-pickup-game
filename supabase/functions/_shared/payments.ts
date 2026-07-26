@@ -9,6 +9,7 @@
 // deno-lint-ignore-file no-explicit-any
 import Stripe from "https://esm.sh/stripe@16?target=deno";
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { remainingRefundCents } from "./refund.ts";
 
 export interface RefundResult {
   paymentId: string;
@@ -24,60 +25,115 @@ export interface RefundSummary {
   failedCount: number;
 }
 
+/**
+ * Reverse a successful PaymentIntent when its paid seat hold expired before
+ * confirmation. Stripe idempotency makes confirm-join and webhook races safe.
+ */
+export async function refundUnavailablePayment(
+  admin: SupabaseClient,
+  stripe: Stripe,
+  paymentIntentId: string,
+): Promise<void> {
+  const { data: payment, error: paymentError } = await admin
+    .from("payments")
+    .select("id, amount_cents, refunded_cents, refund_status")
+    .eq("stripe_payment_intent_id", paymentIntentId)
+    .maybeSingle();
+  if (paymentError) throw paymentError;
+
+  if (payment && remainingRefundCents(payment.amount_cents, payment.refunded_cents) === 0) return;
+
+  const refund = await stripe.refunds.create(
+    { payment_intent: paymentIntentId },
+    { idempotencyKey: `unavailable_refund_${payment?.id ?? paymentIntentId}` },
+  );
+
+  if (payment) {
+    const { error: ledgerError } = await admin.from("payments").update({
+      status: "succeeded",
+      refund_status: "refunded",
+      refunded_cents: payment.amount_cents,
+      refunded_at: new Date().toISOString(),
+      stripe_refund_id: refund.id,
+      refund_error: null,
+    }).eq("id", payment.id);
+    if (ledgerError) throw ledgerError;
+  }
+}
+
 export async function refundAllConfirmed(
   admin: SupabaseClient,
   stripe: Stripe,
   matchId: string,
 ): Promise<RefundSummary> {
-  const { data: payments } = await admin
+  const { data: payments, error: paymentsError } = await admin
     .from("payments")
-    .select("id, player_id, amount_cents, stripe_payment_intent_id, status, refund_status")
+    .select("id, player_id, amount_cents, stripe_payment_intent_id, status, refund_status, refunded_cents")
     .eq("match_id", matchId)
     .eq("status", "succeeded");
+
+  if (paymentsError) throw paymentsError;
 
   const results: RefundResult[] = [];
 
   for (const p of payments ?? []) {
-    // Already refunded on a prior run — skip (idempotent).
-    if (p.refund_status === "refunded") {
+    const remainingCents = remainingRefundCents(p.amount_cents, p.refunded_cents);
+
+    // Already fully refunded on a prior run — skip (idempotent).
+    if (remainingCents === 0) {
       results.push({ paymentId: p.id, playerId: p.player_id, status: "refunded", amountCents: p.amount_cents });
       continue;
     }
 
-    // Nothing to charge back (e.g. a $0 row) — record as refunded-0.
-    if (!p.stripe_payment_intent_id || !(p.amount_cents > 0)) {
-      await admin.from("payments").update({
-        refund_status: "refunded",
-        refunded_cents: 0,
-        refunded_at: new Date().toISOString(),
+    // A succeeded paid ledger entry without its Stripe reference is corrupted.
+    // Never label it refunded: keep it visible for retry/manual intervention.
+    if (!p.stripe_payment_intent_id) {
+      const message = "Succeeded payment is missing its Stripe PaymentIntent.";
+      const { error: ledgerError } = await admin.from("payments").update({
+        refund_status: "failed",
+        refund_error: message,
+        failed_at: new Date().toISOString(),
       }).eq("id", p.id);
-      results.push({ paymentId: p.id, playerId: p.player_id, status: "refunded", amountCents: 0 });
+      results.push({
+        paymentId: p.id,
+        playerId: p.player_id,
+        status: "failed",
+        error: ledgerError ? `${message} Ledger update failed: ${ledgerError.message}` : message,
+      });
       continue;
     }
 
     try {
       const refund = await stripe.refunds.create(
-        { payment_intent: p.stripe_payment_intent_id, amount: p.amount_cents },
-        { idempotencyKey: `cancel_refund_${p.id}` },
+        { payment_intent: p.stripe_payment_intent_id, amount: remainingCents },
+        // The target total keeps retries stable when this is a top-up after a
+        // prior partial refund.
+        { idempotencyKey: `cancel_refund_${p.id}_${p.amount_cents}` },
       );
-      await admin.from("payments").update({
+      const { error: ledgerError } = await admin.from("payments").update({
         refund_status: "refunded",
         refunded_cents: p.amount_cents,
         refunded_at: new Date().toISOString(),
         stripe_refund_id: refund.id,
         refund_error: null,
       }).eq("id", p.id);
+      if (ledgerError) throw new Error(`Stripe refunded successfully, but the ledger update failed: ${ledgerError.message}`);
       results.push({ paymentId: p.id, playerId: p.player_id, status: "refunded", amountCents: p.amount_cents });
     } catch (e) {
       // Record the failure — surfaced to the caller, never swallowed. Continue so
       // one bad refund doesn't strand the rest.
       const message = String((e as any)?.message ?? e);
-      await admin.from("payments").update({
+      const { error: ledgerError } = await admin.from("payments").update({
         refund_status: "failed",
         refund_error: message,
         failed_at: new Date().toISOString(),
       }).eq("id", p.id);
-      results.push({ paymentId: p.id, playerId: p.player_id, status: "failed", error: message });
+      results.push({
+        paymentId: p.id,
+        playerId: p.player_id,
+        status: "failed",
+        error: ledgerError ? `${message} Ledger update failed: ${ledgerError.message}` : message,
+      });
     }
   }
 

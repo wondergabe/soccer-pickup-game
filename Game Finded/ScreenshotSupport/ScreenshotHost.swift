@@ -122,7 +122,8 @@ private struct DemoProfileTab: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     HStack(spacing: 18) {
-                        InitialsAvatar(name: profile.displayName ?? "?", imageURL: nil, size: 72)
+                        InitialsAvatar(name: profile.displayName ?? "?", imageURL: nil,
+                                       preset: profile.avatarPreset, size: 72)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(profile.displayName ?? "Your profile")
                                 .font(.system(size: 24, weight: .heavy)).tracking(-0.3)

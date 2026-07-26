@@ -32,35 +32,50 @@ export function userClient(authHeader: string): SupabaseClient {
 }
 
 /**
- * Idempotently record a successful payment and insert the reservation.
- * Safe to call from both confirm-join and the webhook — the second caller is a
- * no-op. Relies on the DB trigger to assign confirmed/waitlist status.
+ * Idempotently record a successful payment and confirm its reserved paid hold.
+ * Returns false when the hold expired or capacity is no longer available, so the
+ * caller can automatically reverse the charge.
  */
 export async function fulfillJoin(
   admin: SupabaseClient,
   opts: { matchId: string; playerId: string; paymentIntentId: string; position?: string; note?: string | null },
-): Promise<void> {
-  // Mark the payment succeeded (no-op if already).
-  await admin
+): Promise<boolean> {
+  const { data: payment, error: paymentError } = await admin
     .from("payments")
     .update({ status: "succeeded" })
-    .eq("stripe_payment_intent_id", opts.paymentIntentId);
+    .eq("stripe_payment_intent_id", opts.paymentIntentId)
+    .select("id")
+    .maybeSingle();
+  if (paymentError) throw paymentError;
+  if (!payment) throw new Error("Payment ledger entry not found.");
 
-  // Only insert if the player isn't already on the roster.
-  const { data: existing } = await admin
+  const { data: existing, error: existingError } = await admin
     .from("reservations")
-    .select("match_id")
+    .select("status")
     .eq("match_id", opts.matchId)
     .eq("player_id", opts.playerId)
     .maybeSingle();
+  if (existingError) throw existingError;
 
-  if (existing) return;
+  // Compatibility for a PaymentIntent created immediately before this rollout:
+  // acquire a hold now if the player has no reservation and capacity remains.
+  if (!existing) {
+    const { data: claimState, error: claimError } = await admin.rpc("claim_paid_spot", {
+      p_match_id: opts.matchId,
+      p_player_id: opts.playerId,
+      p_position: opts.position ?? "any",
+      p_note: opts.note ?? null,
+    });
+    if (claimError) throw claimError;
+    if (claimState !== "pending_payment" && claimState !== "confirmed") return false;
+  } else if (existing.status === "waitlist") {
+    return false;
+  }
 
-  const { error } = await admin.from("reservations").insert({
-    match_id: opts.matchId,
-    player_id: opts.playerId,
-    position: opts.position ?? "any",
-    note: opts.note ?? null,
+  const { data: confirmed, error: confirmError } = await admin.rpc("confirm_paid_spot", {
+    p_match_id: opts.matchId,
+    p_player_id: opts.playerId,
   });
-  if (error) throw error;
+  if (confirmError) throw confirmError;
+  return confirmed === true;
 }

@@ -328,6 +328,10 @@ struct SkeletonCard: View {
 struct InitialsAvatar: View {
     let name: String
     var imageURL: String?
+    /// Chosen `PresetAvatar` slug. Resolution order is preset → legacy uploaded photo
+    /// → initials: players now pick from the catalog, but profiles from before that
+    /// still carry an uploaded image and must keep rendering it.
+    var preset: String?
     var size: CGFloat = 36
 
     private var initials: String {
@@ -343,7 +347,9 @@ struct InitialsAvatar: View {
 
     var body: some View {
         Group {
-            if let imageURL, let url = URL(string: imageURL) {
+            if let avatar = PresetAvatar.resolve(preset) {
+                Image(avatar.assetName).resizable().aspectRatio(contentMode: .fill)
+            } else if let imageURL, let url = URL(string: imageURL) {
                 AsyncImage(url: url) { image in
                     image.resizable().aspectRatio(contentMode: .fill)
                 } placeholder: {
@@ -378,7 +384,10 @@ struct AvatarStack: View {
     var body: some View {
         HStack(spacing: -size * 0.35) {
             ForEach(Array(ids.prefix(maxShown)), id: \.self) { id in
-                InitialsAvatar(name: players[id]?.displayName ?? "?", imageURL: players[id]?.avatarURL, size: size)
+                InitialsAvatar(name: players[id]?.displayName ?? "?",
+                               imageURL: players[id]?.avatarURL,
+                               preset: players[id]?.avatarPreset,
+                               size: size)
                     .overlay(Circle().stroke(Brand.card, lineWidth: 2))
             }
             if ids.count > maxShown {

@@ -8,6 +8,7 @@
 // Response: { ok: true }
 
 import { corsHeaders, fulfillJoin, serviceClient, stripe, userClient } from "../_shared/supabase.ts";
+import { refundUnavailablePayment } from "../_shared/payments.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -27,17 +28,22 @@ Deno.serve(async (req) => {
     // The PI must belong to this user — never trust the client's identity claim.
     if (intent.metadata?.player_id !== player.id) return json({ error: "Payment mismatch." }, 403);
 
-    await fulfillJoin(serviceClient(), {
+    const admin = serviceClient();
+    const confirmed = await fulfillJoin(admin, {
       matchId: intent.metadata.match_id,
       playerId: player.id,
       paymentIntentId: intent.id,
       position: intent.metadata.position || "any",
       note: intent.metadata.note || null,
     });
+    if (!confirmed) {
+      await refundUnavailablePayment(admin, stripe, intent.id);
+      return json({ error: "Your claim expired before payment completed. The charge was automatically refunded." }, 409);
+    }
 
     return json({ ok: true });
   } catch (e) {
-    return json({ error: String(e?.message ?? e) }, 500);
+    return json({ error: String((e as { message?: string })?.message ?? e) }, 500);
   }
 });
 

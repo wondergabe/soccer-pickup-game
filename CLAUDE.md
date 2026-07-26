@@ -20,7 +20,7 @@ ranking, badges, and host trust signals deliberately avoid surfacing player skil
 - **Supabase** — Postgres, Auth (email/password + Sign in with Apple), Realtime, Storage, Edge Functions (Deno/TypeScript)
 - **Stripe** — `PaymentSheet` with Apple Pay
 - **CoreHaptics** + `UINotificationFeedbackGenerator` — custom haptic patterns
-- **MapKit** (near-me discovery), **HealthKit** (soccer metrics), **EventKit** (calendar), **UserNotifications** (reminders), **PhotosUI** (avatars)
+- **MapKit** (near-me discovery), **HealthKit** (soccer metrics), **EventKit** (calendar), **UserNotifications** (reminders)
 - **Swift Testing** (NOT XCTest) for unit tests; **XCUIAutomation** for UI tests
 
 Package deps: Supabase, Stripe, swift-concurrency-extras, swift-clocks, swift-crypto, xctest-dynamic-overlay.
@@ -77,11 +77,12 @@ seed_facilities.sql, seed_games.sql   local seed data
 | **Slot** | Bookable field time window: start/end, `fieldSize`, `basePrice` (total field fee), `status` open/claimed/cancelled. Embeds `facility`. |
 | **Match** | The core game entity — a host claims a slot and sets `skillLevel`, `genderMix`, `playerCap`, `minPlayers`, `description`, `status`. Embeds `slot` + `reservations` ([`RosterEntry`]). Rich computed roster math: `joinedCount`, `waitlistCount`, `spotsLeft`, `isFull`, `meetsMinimum`, `perHeadFee` (= basePrice/playerCap), `isPaid`, plus `isJoined/isConfirmed/isWaitlisted/isHosted(by:)` and `waitlistPosition(of:)`. |
 | **RosterEntry** | One RSVP: `playerId`, `status` confirmed/waitlist, `createdAt`, `position` any/goalkeeper/outfield, `note`. |
-| **Profile** / **PlayerProfile** | Current user (name, position, avatar, skill, `isHost`, `hostRating`, `isAdmin`, `bio`, `gamesPlayed`) vs. lightweight roster view of others. |
+| **Profile** / **PlayerProfile** | Current user (name, position, `avatarPreset`, legacy `avatarURL`, skill, `isHost`, `hostRating`, `isAdmin`, `bio`, `gamesPlayed`) vs. lightweight roster view of others. |
+| **PresetAvatar** | The curated avatar catalog — 10 emblems, one hue each, each an SVG imageset under `Assets.xcassets/Avatars/`. Pure and side-effect-free: `all`, `resolve(slug)`, `assetName`. **The slug set is a published contract** shared by three places — `PresetAvatar.all`, the `profiles.avatar_preset` CHECK constraint, and the kickr-web renderer. Changing it means changing all three; `PresetAvatarTests` pins the set so a change shows up as a visible test diff. |
 | **GameStat** | Per-game log: goals, assists, result W/D/L, selfRating 1–10, cleanSheet. |
 | **FieldBlackout** | Field closure window (blocks slot generation). |
 | **HostApplication** | Player request to become a host: message + status pending/approved/rejected. |
-| **MatchGuidance** | Pure, stateless detail-page logic: `WhatToBring` checklist, `RefundPolicy` tiers (full >24h, 50% >2h, none after), `Tenure` social-proof badges. Fully unit-tested. |
+| **MatchGuidance** | Pure, stateless detail-page logic: `WhatToBring` checklist, `RefundPolicy` tiers (full >24h, none within 24h), `Tenure` social-proof badges. Fully unit-tested. |
 | **MatchRanker** | Pure relevance scoring for the games feed — weights proximity, facility favoriting, "all levels" openness, fill urgency, timing sweet spot (1–3 days), preferred weekdays/times, and goalkeeper need. **Never scores on player skill.** |
 | **HostReputation** | Pure host trust badges (games hosted, star rating, or "New host" fallback), ordered experience→rating; provides badge arrays + one-line summaries for pre-payment confidence. |
 | **PlayerStreaks** | Pure attendance-reward badges/streaks: weekly consecutive-weeks streak (one-week grace), games-played milestones (1/5/10/25), position/facility versatility, hat-trick/clean-sheet extras. Private to the player; powers the Stats hub. |
@@ -97,12 +98,13 @@ All behind protocols for DI.
 
 - **MatchService** (`MatchServicing`) — `fetchOpenMatches`, `hostMatch` (RPC `host_match`), `join`/`leave`, `cancelMatch` (RPC `cancel_match`), `updateMatch`. Roster/waitlist logic is server-side.
 - **SlotService** (`SlotServicing`) — read open upcoming slots.
-- **ProfileService** (`ProfileServicing`) — profile read/write, avatar upload to Storage (cache-busted URL), batch `fetchPlayers`, `rateHost`, host applications.
+- **ProfileService** (`ProfileServicing`) — profile read/write (name, position, `avatarPreset`), batch `fetchPlayers`, `rateHost`, host applications. **There is no avatar upload.** Players pick from `PresetAvatar`; the Storage write policy on the `avatars` bucket is revoked server-side, so no player image can land at all.
 - **StatsService** (`StatsServicing`) — fetch/upsert per-game stat lines; `fetchLoggedMatchIds`.
 - **FacilityService** (`FacilityServicing`) — operator CRUD for fields/rules/blackouts/slots; `generateSlots` (RPC `generate_slots`, 14-day lookahead). Facility-hub additions: `createFacilityFull` (RPC), `publishFacility` (RPC), `updateFacility`, `uploadFacilityPhoto`/`uploadEntrancePhoto` (Storage `facility-photos` bucket, cache-busted URL), `updateField`, `setFieldActive`, `updateSlotPrice` (RPC), `regenerateSlots` (RPC), `fetchDashboard` (RPC).
 - **PaymentService** (`PaymentServicing`) — `payAndJoin`: Edge fn `create-join-payment` → Stripe `PaymentSheet` (Apple Pay) → Edge fn `confirm-join`. `PaymentError.cancelled` is benign. Also fetches the payment ledger for history.
 - **LocationService** (`LocationProviding`) — one-shot when-in-use location for distance sort; nil on missing key/denied.
-- **NotificationService** (`NotificationScheduling`) — schedule/cancel game reminders (idempotent per id).
+- **NotificationService** (`NotificationScheduling`) — local reminders plus APNs registration; returning authorized users refresh their token without another prompt.
+- **PushDeviceService** (`PushDeviceServicing`) — sends the current opaque APNs token to authenticated Supabase RPCs and disables it before sign-out. Tokens are memory-only on device.
 - **CalendarService** (`CalendarWriting`) — add game to Apple Calendar (write-only on iOS 17+).
 - **HealthManager** (`@Observable`) — weekly soccer workouts, calories, distance, resting HR, steps.
 - **AdminService** — RLS-protected RPCs: `admin_set_host`, `admin_create_facility`, `admin_add_manager`, `admin_review_host_application`.
@@ -114,24 +116,24 @@ All behind protocols for DI.
 
 - **AuthViewModel** — session state machine, email/password + Sign in with Apple, deep-link routing.
 - **GamesViewModel** — shared across Games/Nearby/My Games; loads/filters/Realtime-syncs matches; join/leave/cancel; game reminders, calendar add, Apple Pay paths; distance sort + radius filter.
-- **ProfileViewModel** — profile read/write, avatar upload, host application.
+- **ProfileViewModel** — profile read/write, host application.
 - **StatsViewModel** — week + all-time aggregates, streaks/badges, recent games.
 - **FacilityHomeViewModel** — facilities you manage + role-gated "Add facility".
 - **FacilityHubViewModel** — single-facility home (dashboard, fields, playtimes, pricing, blackouts, managers); regenerate-after-mutation contract; slot-price error surfacing.
 - **FacilityOnboardingViewModel** — 5-step create-facility wizard: step gating + submit payload/failure.
-- **PlayerOnboardingViewModel** — first-run setup (welcome→name/avatar→position→permissions→done): step-gated validation, avatar upload, best-effort location/notification priming (skippable), persists profile + prefs + onboarding flag; haptics on validation error/success.
+- **PlayerOnboardingViewModel** — first-run setup (welcome→name/avatar→position→permissions→done): step-gated validation, `avatarPreset` selection (no I/O), best-effort location/notification priming (skippable), persists profile + prefs + onboarding flag; haptics on validation error/success.
 - **PaymentHistoryViewModel** — loads the signed-in player's payment ledger (loading/loaded/error).
 
 ---
 
 ## Views
 
-- **Auth / onboarding:** `AuthView` (email/password toggle + Sign in with Apple), `OnboardingFlowView` (premium first-run: BrandLockup welcome, name + photo upload, position chip grid, permission primers, confetti finish; animated progress header, spring transitions, haptics; prefills name from Apple Sign-in; no skill question anywhere).
+- **Auth / onboarding:** `AuthView` (email/password toggle + Sign in with Apple), `OnboardingFlowView` (premium first-run: BrandLockup welcome, name + `AvatarPickerGrid`, position chip grid, permission primers, confetti finish; animated progress header, spring transitions, haptics; prefills name from Apple Sign-in; no skill question anywhere).
 - **Discovery:** `GamesView` (day-grouped feed, skill/gender/spots/distance filters, host `+`), `DiscoveryView` (MapKit soccer-ball pins color-coded green/orange/red by availability; nearby games collapse into count-badge clusters that zoom-to-fit on tap; tapping a pin raises a floating `MatchCard` preview with quick-join over a still-interactive map, tapping through to `MatchDetailView`; shared `GameFilterBar` chips + `.searchable` narrow what's plotted — all on the shared `GamesViewModel`), `MatchCard` (shared card), `MatchDetailView` (hero, min-to-run confidence bar, host bio, roster, where/when/what-to-bring, directions, sticky join/leave, post-game stat + rate sheets).
 - **Hosting:** `HostSlotPickerSheet`, `HostGameSheet`, `EditGameSheet`.
 - **Joining:** `JoinGameSheet` (position, note, confirm; Apple Pay fee split for paid games).
 - **Host application:** `ApplyHostSheet`.
-- **Profile:** profile card in `MainTabView`, `ProfileEditView` (name/position/avatar upload), `PaymentHistoryView` (ledger card list: facility, date, amount, status tinted by outcome; loading/error/empty states; reached from Profile → Payment History).
+- **Profile:** profile card in `MainTabView`, `ProfileEditView` (name/position/avatar via `AvatarPickerGrid`), `PaymentHistoryView` (ledger card list: facility, date, amount, status tinted by outcome; loading/error/empty states; reached from Profile → Payment History).
 - **Facility mgmt (operators):** `FacilityHomeView` (facilities you manage + role-gated "Add facility") → **`FacilityHubView`** (the single home for one facility: overview dashboard, fields, playtimes, pricing w/ inline slot price override, blackouts, details/photos, admin-only managers) driven by **`FacilityHubViewModel`**; **`FacilityOnboardingWizard`** (5-step create flow: basics→location→fields→playtimes→review, publish → celebration + confetti) driven by **`FacilityOnboardingViewModel`**. Shared input sheets `AddFieldSheet`/`RuleSheet`/`AddBlackoutSheet`/`AddSlotSheet` live in `FacilityManagerSheets.swift`. `RuleSummaryFormatter` (pure) turns rules into "Mon–Fri 6–10pm" lines. (Replaced the old `FacilityManageView`/`FieldManageView`.)
 - **Admin (owners):** `AdminView` (review host apps, grant host, create facility, assign manager).
 - **Stats:** `StatsView` (week + all-time aggregates, streaks/badges, recent games), `StatsLogSheet`.
@@ -141,7 +143,7 @@ All behind protocols for DI.
 
 ## Design System & UX
 
-- **`Theme.swift`** — single source of truth. `Brand` palette: Pitch Green `#1CA861` primary, green→teal accent gradient, warm beige background, white cards. `.card()` = 22pt-radius squircle + `.softCardShadow()` (contact + ambient). Components: `TagChip`, `FilterChip`, `PressableCardStyle` (0.97 press), `PulsingGlow` (CTA), `PulsingDot` (live sync), `SkeletonCard`, `InitialsAvatar`, `AvatarStack` (+N overflow).
+- **`Theme.swift`** — single source of truth. `Brand` palette: Pitch Green `#1CA861` primary, green→teal accent gradient, warm beige background, white cards. `.card()` = 22pt-radius squircle + `.softCardShadow()` (contact + ambient). Components: `TagChip`, `FilterChip`, `PressableCardStyle` (0.97 press), `PulsingGlow` (CTA), `PulsingDot` (live sync), `SkeletonCard`, `InitialsAvatar`, `AvatarStack` (+N overflow). `InitialsAvatar` resolves **preset → legacy uploaded URL → initials**; `AvatarPickerGrid` (in `Views/`) is the chooser.
 - **`Haptics.swift`** — standard `success()`/`warning()`/`tap()` + custom CoreHaptics `HapticEngine.playJoin()` ("you're in") and `playCelebration()` ("game is on!"), with graceful fallback on non-haptic devices.
 - **`BrandMark.swift`** — Canvas-drawn `kickr` logo (`KickrMark`, `BrandMark`, `BrandLockup`), pixel-consistent with shipped assets.
 - **`ConfettiView.swift`** — 45-piece burst on reaching min players; self-dismissing, non-interactive.
@@ -153,10 +155,10 @@ Realtime: `GamesViewModel` subscribes to `reservations` changes → reloads → 
 ## Backend (Supabase)
 
 - **Config:** `SupabaseConfig` (project URL `xrduhifwueagtlwibhme`, anon key — safe to ship, protected by RLS). `StripeConfig` (publishable key, merchant `merchant.Soccer.Game-Finded`, display name "kickr", US).
-- **Tables:** `facilities` (+ `status` `facility_status` enum), `fields` (+ `is_active`), `availability_rules`, `slots`, `matches`, `reservations`, `profiles`, `game_stats`, `field_blackouts`, `host_applications`, `payments` (ledger), `facility_managers` (`user_id`,`facility_id` — who manages what).
+- **Tables:** `profiles` (+ `avatar_preset`, CHECK-constrained to the 10 `PresetAvatar` slugs), `facilities` (+ `status` `facility_status` enum), `fields` (+ `is_active`), `availability_rules`, `slots`, `matches`, `reservations`, `profiles`, `game_stats`, `field_blackouts`, `host_applications`, `payments` (ledger), `facility_managers` (`user_id`,`facility_id` — who manages what).
 - **Key RPCs:** `host_match`, `cancel_match`, `generate_slots`, the `admin_*` functions, and the facility-hub set: `create_facility_full(payload jsonb)`, `publish_facility(id)`, `update_slot_price(p_slot_id,p_new_price)`, `regenerate_slots(p_field_id)`, `facility_dashboard(p_facility_id)` — all `SECURITY DEFINER` + `search_path=public`, guarded by `assert_can_manage_facility` (manager-or-admin). `can_manage_facility`/`can_manage_field`/`is_admin` are non-raising boolean helpers used in RLS policies.
-- **Migrations** (`supabase/migrations/`): `..._payments.sql` (payments ledger + RLS; reservations insert restricted to free games; `match_is_free()`), `..._detail_context.sql` (facility nav columns, profile `bio`/`gamesPlayed`, `recompute_games_played()` via pg_cron + trigger), `..._facility_field_lifecycle.sql` (`facilities.status` enum + `fields.is_active`, backfill active), `..._slot_management_functions.sql` (`update_slot_price` + `regenerate_slots` + `assert_can_manage_facility`), `..._facility_provisioning.sql` (`create_facility_full` + `publish_facility`), `..._facility_dashboard.sql` (`facility_dashboard`), `..._facility_manager_rls.sql` (manager UPDATE on facilities/fields/slots, INSERT/UPDATE/DELETE on rules/blackouts, admins full; slots editable only while open+unreserved; payments/reservations policies untouched).
-- **Edge Functions** (`supabase/functions/`): `create-join-payment` (Stripe PaymentIntent, per-head fee, pending payment row), `confirm-join` (verify + insert reservation), `stripe-webhook` (`payment_intent.succeeded` backstop, `--no-verify-jwt`), `_shared/` pricing + clients.
+- **Migrations** (`supabase/migrations/`): `..._payments.sql` (payments ledger + RLS; reservations insert restricted to free games; `match_is_free()`), `..._detail_context.sql` (facility nav columns, profile `bio`/`gamesPlayed`, `recompute_games_played()` via pg_cron + trigger), `..._facility_field_lifecycle.sql` (`facilities.status` enum + `fields.is_active`, backfill active), `..._slot_management_functions.sql` (`update_slot_price` + `regenerate_slots` + `assert_can_manage_facility`), `..._facility_provisioning.sql` (`create_facility_full` + `publish_facility`), `..._facility_dashboard.sql` (`facility_dashboard`), `..._preset_avatars.sql` (`profiles.avatar_preset` + CHECK; **revokes INSERT/UPDATE on the `avatars` Storage bucket** so no player image can be uploaded — SELECT is left intact so pre-existing photos keep rendering; `facility-photos` policies untouched), `..._facility_manager_rls.sql` (manager UPDATE on facilities/fields/slots, INSERT/UPDATE/DELETE on rules/blackouts, admins full; slots editable only while open+unreserved; payments/reservations policies untouched).
+- **Edge Functions** (`supabase/functions/`): `create-join-payment` (Stripe PaymentIntent), `confirm-join` (verify + confirm reservation), `stripe-webhook` (payment lifecycle backstop), `dispatch-push` (Vault-authenticated APNs outbox delivery), `_shared/` pricing, refunds, APNs, and clients.
 
 ### Payment flow
 Client `payAndJoin` → `create-join-payment` (server computes fee = basePrice/playerCap, makes PaymentIntent) → `PaymentSheet` (Apple Pay/card) → `confirm-join` (verify, insert reservation). Webhook is the backstop if the app dies mid-flow.
@@ -174,7 +176,7 @@ Client `payAndJoin` → `create-join-payment` (server computes fee = basePrice/p
 
 ## Testing
 
-- **Swift Testing** framework. Specs: `GamesViewModelTests` (load/join/leave/cancel, reminders, calendar, Apple Pay paths, distance sort + radius filter), `ProfileViewModelTests`, `FacilityHubViewModelTests` (load fan-out, regenerate-after-mutation contract, slot-price error surfacing), `FacilityOnboardingViewModelTests` (step gating, submit payload/failure), `PlayerOnboardingViewModelTests`, `PaymentHistoryViewModelTests`, `FacilityModelsTests` (FacilityStatus + FacilityDashboard decode), `FacilityHubFormattingTests` (RuleSummaryFormatter + per-head preview), `MatchGuidanceTests` (bring/refund/tenure), `MatchRankerTests`, `HostReputationTests`, `PlayerStreaksTests`, `RebookSuggestionTests`, `DeepLinkTests`, `EmailValidationTests`, `AppleSignInTests`, `PlayerPrefsTests`, `BrandPaletteTests` (color tokens pinned to brand guide).
+- **Swift Testing** framework. Specs: `GamesViewModelTests` (load/join/leave/cancel, reminders, calendar, Apple Pay paths, distance sort + radius filter), `ProfileViewModelTests`, `FacilityHubViewModelTests` (load fan-out, regenerate-after-mutation contract, slot-price error surfacing), `FacilityOnboardingViewModelTests` (step gating, submit payload/failure), `PlayerOnboardingViewModelTests`, `PaymentHistoryViewModelTests`, `FacilityModelsTests` (FacilityStatus + FacilityDashboard decode), `FacilityHubFormattingTests` (RuleSummaryFormatter + per-head preview), `MatchGuidanceTests` (bring/refund/tenure), `MatchRankerTests`, `HostReputationTests`, `PlayerStreaksTests`, `RebookSuggestionTests`, `DeepLinkTests`, `PresetAvatarTests` (pins the avatar slug contract), `EmailValidationTests`, `AppleSignInTests`, `PlayerPrefsTests`, `BrandPaletteTests` (color tokens pinned to brand guide).
 - **`Mocks.swift`** — recording mocks for every service protocol + a `Fixtures` factory (`match()`, `slot()`, `profile()`, …). Mocks record call counts/args for assertions.
 
 ---

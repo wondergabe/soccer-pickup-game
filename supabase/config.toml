@@ -1,6 +1,6 @@
-# Supabase local/deploy config for the payment edge functions.
-# The webhook is called by Stripe (no user JWT), so JWT verification is disabled
-# for it only. The other two require a signed-in user.
+# Supabase local/deploy config for the payment Edge Functions.
+# Stripe's webhook and the Vault-authenticated scheduler do their own request
+# verification. Player/host endpoints require a signed-in user.
 
 [functions.create-join-payment]
 verify_jwt = true
@@ -8,5 +8,17 @@ verify_jwt = true
 [functions.confirm-join]
 verify_jwt = true
 
+[functions.cancel-match]
+verify_jwt = true
+
+[functions.leave-paid-match]
+verify_jwt = true
+
 [functions.stripe-webhook]
+verify_jwt = false
+
+[functions.enforce-min-players]
+verify_jwt = false
+
+[functions.dispatch-push]
 verify_jwt = false

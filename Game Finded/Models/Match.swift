@@ -129,11 +129,11 @@ struct Match: Codable, Identifiable, Hashable {
     }
 
     /// Whether the user is still inside the 10-minute "changed my mind" grace window
-    /// (joined ≤10 min ago and kickoff >2h away), where leaving is a full-refund undo.
+    /// (joined ≤10 min ago and kickoff >24h away), where leaving is a full-refund undo.
     /// Mirrors the server's GRACE tier so the UI can offer the undo affordance.
     func isInGraceWindow(for userId: UUID?, now: Date = Date()) -> Bool {
         guard let joined = joinedAt(of: userId), let start = slot?.startTime else { return false }
-        return now.timeIntervalSince(joined) <= 600 && start.timeIntervalSince(now) > 2 * 3600
+        return now.timeIntervalSince(joined) <= 600 && start.timeIntervalSince(now) > 24 * 3600
     }
 
     /// 1-based waitlist position for the given user, or nil if not waitlisted.

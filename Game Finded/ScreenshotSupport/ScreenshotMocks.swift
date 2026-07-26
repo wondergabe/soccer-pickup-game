@@ -17,6 +17,7 @@ struct DemoMatchService: MatchServicing {
     func fetchOpenMatches() async throws -> [Match] { DemoData.shared.matches }
     func hostMatch(slotId: UUID, skillLevel: String, genderMix: String, playerCap: Int, minPlayers: Int, description: String?) async throws {}
     func join(matchId: UUID, position: String, note: String?) async throws {}
+    func joinWaitlist(matchId: UUID, position: String, note: String?) async throws {}
     func leave(matchId: UUID) async throws {}
     func cancelMatch(matchId: UUID) async throws {}
     func updateMatch(matchId: UUID, skillLevel: String, genderMix: String, playerCap: Int, minPlayers: Int, description: String?) async throws {}
@@ -31,13 +32,12 @@ struct DemoSlotService: SlotServicing {
 struct DemoProfileService: ProfileServicing {
     func fetchMyProfile() async throws -> Profile { DemoData.shared.profile }
     func fetchIsHost() async throws -> Bool { DemoData.shared.profile.isHost }
-    func updateProfile(displayName: String, preferredPosition: String?) async throws {}
+    func updateProfile(displayName: String, preferredPosition: String?, avatarPreset: String?) async throws {}
     func updatePrefs(_ prefs: PlayerPrefs) async throws {}
     func setOnboardingCompleted() async throws {}
     func favoriteFacilityIds() async throws -> Set<UUID> { DemoData.shared.favorites }
     func addFavorite(facilityId: UUID) async throws {}
     func removeFavorite(facilityId: UUID) async throws {}
-    func uploadAvatar(_ data: Data) async throws -> String { "" }
     func fetchPlayers(ids: [UUID]) async throws -> [UUID: PlayerProfile] {
         DemoData.shared.players.filter { ids.contains($0.key) }
     }
