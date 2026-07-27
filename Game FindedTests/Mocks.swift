@@ -29,7 +29,8 @@ enum Fixtures {
         onboardingCompleted: Bool? = false,
         prefs: PlayerPrefs? = nil
     ) -> Profile {
-        Profile(id: id, displayName: displayName, preferredPosition: preferredPosition,
+        Profile(id: id, displayName: displayName,
+                preferredPosition: preferredPosition.map(PlayerPosition.init(normalizing:)),
                 avatarURL: nil, skillLevel: nil, isHost: isHost,
                 hostRating: hostRating, hostRatingCount: hostRatingCount, isAdmin: isAdmin,
                 bio: bio, gamesPlayed: gamesPlayed, hostedGamesCount: hostedGamesCount,
@@ -44,7 +45,8 @@ enum Fixtures {
         defaultNote: String? = "First-timer, might be 5 min late"
     ) -> PlayerPrefs {
         PlayerPrefs(preferredDays: preferredDays, preferredTimesOfDay: preferredTimesOfDay,
-                    defaultPosition: defaultPosition, defaultNote: defaultNote)
+                    defaultPosition: defaultPosition.map(PlayerPosition.init(normalizing:)),
+                    defaultNote: defaultNote)
     }
 
     /// A roster player with the light social-proof signals (skill + tenure), plus
@@ -77,6 +79,29 @@ enum Fixtures {
         )
     }
 
+    static func reconciliationFinding(
+        id: UUID = UUID(),
+        kind: String = "refund_mismatch",
+        severity: String = "error",
+        stripeAmountCents: Int? = 1_500,
+        ledgerAmountCents: Int? = 0,
+        resolved: Bool = false
+    ) -> ReconciliationFinding {
+        ReconciliationFinding(
+            id: id,
+            runDate: "2026-07-25",
+            kind: kind,
+            severity: severity,
+            stripeAmountCents: stripeAmountCents,
+            ledgerAmountCents: ledgerAmountCents,
+            detail: "Refunded amount differs between Stripe and the Supabase ledger.",
+            resolved: resolved,
+            resolutionNote: nil,
+            createdAt: Date(timeIntervalSince1970: 1_700_000_000),
+            lastSeenAt: Date(timeIntervalSince1970: 1_700_000_100)
+        )
+    }
+
     /// A logged stat line with an embedded match (slot start + facility + the
     /// player's own roster entry) so streak/badge logic can read everything it needs.
     static func gameStat(playerId: UUID = UUID(), start: Date = Date(),
@@ -91,7 +116,8 @@ enum Fixtures {
                         endTime: start.addingTimeInterval(5400), fieldSize: "6v6",
                         basePrice: 0, status: "open", facility: facility)
         let entry = RosterEntry(playerId: playerId, status: "confirmed", createdAt: start,
-                                position: position, note: nil, paymentDeadline: nil)
+                                position: PlayerPosition(normalizing: position),
+                                note: nil, paymentDeadline: nil)
         let match = Match(id: UUID(), slotId: slot.id, hostId: UUID(), skillLevel: "all",
                           genderMix: "coed", playerCap: 12, minPlayers: 0, description: nil,
                           status: "open", slot: slot, reservations: [entry])
@@ -105,7 +131,7 @@ enum Fixtures {
     static func reservation(playerId: UUID, status: String = "confirmed",
                             createdAt: Date = Date(), paymentDeadline: Date? = nil) -> RosterEntry {
         RosterEntry(playerId: playerId, status: status, createdAt: createdAt,
-                    position: "cm", note: nil, paymentDeadline: paymentDeadline)
+                    position: .midfield, note: nil, paymentDeadline: paymentDeadline)
     }
 
     static func application(status: String) -> HostApplication {
@@ -162,8 +188,10 @@ enum Fixtures {
                       joinedAt: Date? = nil, paymentDeadline: Date? = nil,
                       latitude: Double? = nil, longitude: Double? = nil,
                       basePrice: Double = 0, skillLevel: String = "all",
+                      pricePerPlayerCents: Int? = nil,
                       facilityId: UUID = UUID(), fieldSize: String = "6v6",
                       surface: String? = nil,
+                      hostId: UUID = UUID(),
                       status: String = "open") -> Match {
         let start = Date().addingTimeInterval(startInHours * 3600)
         let slot = Slot(id: UUID(), facilityId: facilityId, startTime: start, endTime: start.addingTimeInterval(5400),
@@ -173,24 +201,39 @@ enum Fixtures {
         var roster: [RosterEntry] = []
         for _ in 0..<confirmedCount {
             roster.append(RosterEntry(playerId: UUID(), status: "confirmed",
-                                      createdAt: Date(), position: "cm", note: nil, paymentDeadline: nil))
+                                      createdAt: Date(), position: .midfield, note: nil, paymentDeadline: nil))
         }
         if let user = confirmedUser {
             roster.append(RosterEntry(playerId: user, status: "confirmed",
-                                      createdAt: joinedAt ?? Date(), position: "cm", note: nil, paymentDeadline: nil))
+                                      createdAt: joinedAt ?? Date(), position: .midfield, note: nil, paymentDeadline: nil))
         }
         if let user = pendingUser {
             roster.append(RosterEntry(playerId: user, status: "pending_payment",
-                                      createdAt: joinedAt ?? Date(), position: "cm", note: nil,
+                                      createdAt: joinedAt ?? Date(), position: .midfield, note: nil,
                                       paymentDeadline: paymentDeadline))
         }
         if let user = waitlistUser {
             roster.append(RosterEntry(playerId: user, status: "waitlist",
-                                      createdAt: joinedAt ?? Date(), position: "cm", note: nil,
+                                      createdAt: joinedAt ?? Date(), position: .midfield, note: nil,
                                       paymentDeadline: nil))
         }
-        return Match(id: id, slotId: slot.id, hostId: UUID(), skillLevel: skillLevel, genderMix: "coed",
-                     playerCap: 12, minPlayers: 0, description: nil, status: status, slot: slot, reservations: roster)
+        let retailCents = pricePerPlayerCents ?? 1_499
+        return Match(
+            id: id,
+            slotId: slot.id,
+            hostId: hostId,
+            skillLevel: skillLevel,
+            genderMix: "coed",
+            playerCap: 12,
+            minPlayers: 0,
+            description: nil,
+            status: status,
+            pricePerPlayerCents: retailCents,
+            pricingSnapshotId: UUID(),
+            pricingVersion: 1,
+            slot: slot,
+            reservations: roster
+        )
     }
 }
 
@@ -202,7 +245,6 @@ final class MockMatchService: MatchServicing {
     var mutationError: Error?
 
     private(set) var hostCallCount = 0
-    private(set) var joinCallCount = 0
     private(set) var joinWaitlistCallCount = 0
     private(set) var leaveCallCount = 0
     private(set) var cancelCallCount = 0
@@ -212,10 +254,7 @@ final class MockMatchService: MatchServicing {
     func hostMatch(slotId: UUID, skillLevel: String, genderMix: String, playerCap: Int, minPlayers: Int, description: String?) async throws {
         if let mutationError { throw mutationError }; hostCallCount += 1
     }
-    func join(matchId: UUID, position: String, note: String?) async throws {
-        if let mutationError { throw mutationError }; joinCallCount += 1
-    }
-    func joinWaitlist(matchId: UUID, position: String, note: String?) async throws {
+    func joinWaitlist(matchId: UUID, position: PlayerPosition, note: String?) async throws {
         if let mutationError { throw mutationError }; joinWaitlistCallCount += 1
     }
     func leave(matchId: UUID) async throws {
@@ -235,6 +274,12 @@ final class MockMatchService: MatchServicing {
 final class MockPaymentService: PaymentServicing {
     /// Set to a `PaymentError` (e.g. `.cancelled` / `.failed`) to simulate a failure.
     var payError: Error?
+    /// Simulates a failure after payment UI completes but before Supabase confirms
+    /// the reservation.
+    var payErrorAfterProgress: Error?
+    /// Holds the first payment call open so concurrency tests can attempt a
+    /// second join while the per-game state is processing.
+    var suspendPayAndJoin = false
     /// Server-computed refund preview to hand back.
     var previewRefundResult: (amount: Decimal, tier: RefundTier) = (amount: 0, tier: .none)
     var previewRefundError: Error?
@@ -243,13 +288,19 @@ final class MockPaymentService: PaymentServicing {
     var leaveError: Error?
     /// Set to simulate a claim-payment failure (e.g. `.cancelled`).
     var claimError: Error?
-    /// Remote kill-switch value to hand back.
-    var paymentsEnabledResult = true
     /// Payment history to return.
     var historyResult: Result<[PaymentRecord], Error> = .success([])
+    /// Server-ledger recovery states returned on feed load.
+    var recoveryResult: Result<[UUID: PaymentRecoveryStatus], Error> = .success([:])
 
     private(set) var payAndJoinCallCount = 0
-    private(set) var lastArgs: (matchId: UUID, position: String, note: String?)?
+    private(set) var lastArgs: (
+        matchId: UUID,
+        expectedPriceCents: Int,
+        pricingVersion: Int,
+        position: String,
+        note: String?
+    )?
     private(set) var previewRefundCallCount = 0
     private(set) var leavePaidMatchCallCount = 0
     private(set) var payForClaimCallCount = 0
@@ -258,12 +309,40 @@ final class MockPaymentService: PaymentServicing {
     private(set) var lastClaimMatchId: UUID?
     /// Ordered log of calls, so tests can assert e.g. preview precedes leave.
     private(set) var callLog: [String] = []
+    private var payAndJoinStartWaiters: [CheckedContinuation<Void, Never>] = []
+    private var suspendedPayAndJoin: CheckedContinuation<Void, Never>?
 
-    func payAndJoin(matchId: UUID, position: String, note: String?) async throws {
+    func payAndJoin(
+        matchId: UUID,
+        quote: PaymentQuote,
+        position: PlayerPosition,
+        note: String?,
+        onProgress: @escaping @MainActor (PaymentProgress) -> Void
+    ) async throws {
         if let payError { throw payError }
+        onProgress(.creatingPayment)
         payAndJoinCallCount += 1
-        lastArgs = (matchId, position, note)
+        lastArgs = (matchId, quote.amountCents, quote.version, position.rawValue, note)
         callLog.append("join")
+        payAndJoinStartWaiters.forEach { $0.resume() }
+        payAndJoinStartWaiters.removeAll()
+        if suspendPayAndJoin {
+            await withCheckedContinuation { suspendedPayAndJoin = $0 }
+        }
+        onProgress(.awaitingPayment)
+        onProgress(.confirmingReservation)
+        if let payErrorAfterProgress { throw payErrorAfterProgress }
+    }
+
+    func waitUntilPayAndJoinStarted() async {
+        guard payAndJoinCallCount == 0 else { return }
+        await withCheckedContinuation { payAndJoinStartWaiters.append($0) }
+    }
+
+    func resumePayAndJoin() {
+        suspendPayAndJoin = false
+        suspendedPayAndJoin?.resume()
+        suspendedPayAndJoin = nil
     }
 
     func previewRefund(matchId: UUID) async throws -> (amount: Decimal, tier: RefundTier) {
@@ -282,24 +361,33 @@ final class MockPaymentService: PaymentServicing {
         return leaveRefund
     }
 
-    func payForClaim(matchId: UUID) async throws {
+    func payForClaim(
+        matchId: UUID,
+        quote: PaymentQuote,
+        onProgress: @escaping @MainActor (PaymentProgress) -> Void
+    ) async throws {
         if let claimError { throw claimError }
+        onProgress(.creatingPayment)
+        onProgress(.awaitingPayment)
+        onProgress(.confirmingReservation)
         payForClaimCallCount += 1
         lastClaimMatchId = matchId
         callLog.append("claim")
     }
 
-    private(set) var paymentsEnabledCallCount = 0
     private(set) var fetchHistoryCallCount = 0
-
-    func paymentsEnabled() async -> Bool {
-        paymentsEnabledCallCount += 1
-        return paymentsEnabledResult
-    }
+    private(set) var fetchRecoveryCallCount = 0
 
     func fetchPaymentHistory() async throws -> [PaymentRecord] {
         fetchHistoryCallCount += 1
         return try historyResult.get()
+    }
+
+    func fetchLatestPaymentStates(
+        matchIds: [UUID]
+    ) async throws -> [UUID: PaymentRecoveryStatus] {
+        fetchRecoveryCallCount += 1
+        return try recoveryResult.get().filter { matchIds.contains($0.key) }
     }
 }
 
@@ -316,10 +404,53 @@ final class MockSlotService: SlotServicing {
 @MainActor
 final class MockStatsService: StatsServicing {
     var loggedResult: Result<Set<UUID>, Error> = .success([])
+    var stat: GameStat?
+    private(set) var saveCallCount = 0
     func fetchMyStats() async throws -> [GameStat] { [] }
     func fetchLoggedMatchIds() async throws -> Set<UUID> { try loggedResult.get() }
-    func fetchStat(matchId: UUID) async throws -> GameStat? { nil }
-    func save(matchId: UUID, goals: Int, assists: Int, result: String?, selfRating: Int?, cleanSheet: Bool) async throws {}
+    func fetchStat(matchId: UUID) async throws -> GameStat? { stat }
+    func save(matchId: UUID, goals: Int, assists: Int, result: String?, selfRating: Int?, cleanSheet: Bool) async throws {
+        saveCallCount += 1
+    }
+}
+
+// MARK: - MockHealthSessionService
+
+@MainActor
+final class MockHealthSessionService: HealthSessionServicing {
+    var isAvailable = true
+    var authorizationRequested = false
+    var candidates: [HealthWorkoutCandidate] = []
+    var metrics: [UUID: HealthSessionMetrics] = [:]
+    private(set) var workoutQueryCount = 0
+    private(set) var metricsQueryCount = 0
+
+    func requestAuthorization() async throws {
+        authorizationRequested = true
+    }
+
+    func soccerWorkouts(from start: Date, to end: Date) async throws -> [HealthWorkoutCandidate] {
+        workoutQueryCount += 1
+        return candidates
+    }
+
+    func metrics(for workout: HealthWorkoutCandidate) async throws -> HealthSessionMetrics {
+        metricsQueryCount += 1
+        guard let value = metrics[workout.id] else { throw TestError.notStubbed }
+        return value
+    }
+}
+
+final class MockHealthWorkoutLinkStore: HealthWorkoutLinkStoring {
+    private var links: [UUID: UUID] = [:]
+
+    func workoutID(for matchID: UUID) -> UUID? {
+        links[matchID]
+    }
+
+    func setWorkoutID(_ workoutID: UUID, for matchID: UUID) {
+        links[matchID] = workoutID
+    }
 }
 
 // MARK: - MockSession
@@ -442,9 +573,9 @@ final class MockProfileService: ProfileServicing {
         removedFavorites.append(facilityId)
     }
 
-    func updateProfile(displayName: String, preferredPosition: String?, avatarPreset: String?) async throws {
+    func updateProfile(displayName: String, preferredPosition: PlayerPosition?, avatarPreset: String?) async throws {
         if let mutationError { throw mutationError }
-        updatedProfiles.append((displayName, preferredPosition))
+        updatedProfiles.append((displayName, preferredPosition?.rawValue))
         updatedAvatarPresets.append(avatarPreset)
     }
 
@@ -456,28 +587,47 @@ final class MockProfileService: ProfileServicing {
     func fetchRatedMatchIds() async throws -> Set<UUID> { [] }
 }
 
-// Facility management + admin *write* mocks were removed: those flows now live in
-// the getkickr.com backend portal. What remains is the read-only operator surface.
+// Facility configuration writes remain in the getkickr.com portal. The app keeps
+// the narrow owner-only manager approval mutation plus the operator read surface.
 
 // MARK: - MockFacilityAdminService
 
 @MainActor
 final class MockFacilityAdminService: FacilityAdminServicing {
     var managedResult: Result<[Facility], Error> = .success([])
+    var managerAssignmentsResult: Result<[FacilityManagerAssignment], Error> = .success([])
+    var managerApprovalError: Error?
     var dashboardResult: Result<FacilityDashboard, Error> = .failure(TestError.notStubbed)
     var earningsResult: Result<FacilityEarnings, Error> = .failure(TestError.notStubbed)
     var utilizationResult: Result<[FacilityUtilizationBucket], Error> = .success([])
+    var residencyCandidatesResult: Result<[ResidencyCandidate], Error> = .success([])
+    var recurringSeriesResult: Result<[RecurringGameSeries], Error> = .success([])
+    var residencyMutationError: Error?
 
     private(set) var managedCallCount = 0
+    private(set) var managerAssignmentsCallCount = 0
+    private(set) var managerApprovalCalls: [(email: String, facilityId: UUID)] = []
     private(set) var dashboardCallCount = 0
     private(set) var earningsCallCount = 0
     private(set) var utilizationCallCount = 0
+    private(set) var candidatesCallCount = 0
+    private(set) var seriesCallCount = 0
     private(set) var requestedPeriods: [EarningsPeriod] = []
     private(set) var lastUtilizationWeeks: Int?
+    private(set) var approvalCalls: [(facilityId: UUID, sourceMatchId: UUID)] = []
+    private(set) var endedResidencyIds: [UUID] = []
 
     func managedFacilities() async throws -> [Facility] {
         managedCallCount += 1
         return try managedResult.get()
+    }
+    func facilityManagerAssignments() async throws -> [FacilityManagerAssignment] {
+        managerAssignmentsCallCount += 1
+        return try managerAssignmentsResult.get()
+    }
+    func approveFacilityManager(email: String, facilityId: UUID) async throws {
+        if let managerApprovalError { throw managerApprovalError }
+        managerApprovalCalls.append((email, facilityId))
     }
     func dashboard(facilityId: UUID) async throws -> FacilityDashboard {
         dashboardCallCount += 1
@@ -492,6 +642,42 @@ final class MockFacilityAdminService: FacilityAdminServicing {
         utilizationCallCount += 1
         lastUtilizationWeeks = weeks
         return try utilizationResult.get()
+    }
+    func residencyCandidates(facilityId: UUID) async throws -> [ResidencyCandidate] {
+        candidatesCallCount += 1
+        return try residencyCandidatesResult.get()
+    }
+    func recurringGameSeries(facilityId: UUID) async throws -> [RecurringGameSeries] {
+        seriesCallCount += 1
+        return try recurringSeriesResult.get()
+    }
+    func approveResidency(facilityId: UUID, sourceMatchId: UUID) async throws {
+        if let residencyMutationError { throw residencyMutationError }
+        approvalCalls.append((facilityId, sourceMatchId))
+    }
+    func endResidency(id: UUID) async throws {
+        if let residencyMutationError { throw residencyMutationError }
+        endedResidencyIds.append(id)
+    }
+}
+
+// MARK: - MockReconciliationService
+
+@MainActor
+final class MockReconciliationService: ReconciliationServicing {
+    var findingsResult: Result<[ReconciliationFinding], Error> = .success([])
+    var mutationError: Error?
+    private(set) var fetchCallCount = 0
+    private(set) var resolutionCalls: [(resolved: Bool, id: UUID, note: String?)] = []
+
+    func fetchFindings() async throws -> [ReconciliationFinding] {
+        fetchCallCount += 1
+        return try findingsResult.get()
+    }
+
+    func setResolved(_ resolved: Bool, findingId: UUID, note: String?) async throws {
+        if let mutationError { throw mutationError }
+        resolutionCalls.append((resolved, findingId, note))
     }
 }
 
@@ -537,30 +723,62 @@ extension Fixtures {
                                   selloutCount: selloutCount, grossCents: grossCents,
                                   unsoldCents: unsoldCents)
     }
+
+    static func residencyCandidate(
+        sourceMatchId: UUID = UUID(),
+        streakLength: Int = 3,
+        avgFill: Double = 0.96
+    ) -> ResidencyCandidate {
+        ResidencyCandidate(
+            hostId: UUID(), hostName: "Gabe", fieldId: UUID(), fieldName: "Pod 1",
+            weekday: 2, startMinute: 1_200, durationMinutes: 90, playerCap: 12,
+            streakLength: streakLength, avgFill: avgFill, netRevenueCents: 42_000,
+            sourceMatchId: sourceMatchId
+        )
+    }
+
+    static func recurringSeries(
+        id: UUID = UUID(),
+        status: String = "active"
+    ) -> RecurringGameSeries {
+        RecurringGameSeries(
+            id: id, hostName: "Gabe", fieldName: "Pod 1", weekday: 2,
+            startMinute: 1_200, playerCap: 12, status: status,
+            nextGameAt: Date(timeIntervalSince1970: 1_800_000_000)
+        )
+    }
 }
 
 // MARK: - MockLegalService
 
-/// Records what was accepted, and can be told to fail — the two things the
-/// consent paths in `AuthViewModel` branch on.
+/// Recording legal-service double.
 @MainActor
 final class MockLegalService: LegalServicing {
-    /// Every document passed to `recordAcceptance`, in order. Duplicates are kept
-    /// on purpose: the retry paths are only correct if they're idempotent
-    /// server-side, so a test that wants to see a retry needs to see both calls.
-    private(set) var recorded: [LegalDocument] = []
-    private(set) var recordCallCount = 0
-    /// Thrown by `recordAcceptance` when set.
-    var recordError: Error?
     var acceptancesResult: Result<[TermsAcceptance], Error> = .success([])
+    var deletionPolicyResult: Result<AccountDeletionPolicy, Error> = .failure(TestError.notStubbed)
+    var deleteAccountError: Error?
+    var recordError: Error?
 
-    func recordAcceptance(of document: LegalDocument) async throws {
-        recordCallCount += 1
-        if let recordError { throw recordError }
-        recorded.append(document)
-    }
+    private(set) var fetchAcceptancesCallCount = 0
+    private(set) var recordSignupCallCount = 0
+    private(set) var deleteAccountCallCount = 0
 
     func fetchAcceptances() async throws -> [TermsAcceptance] {
-        try acceptancesResult.get()
+        fetchAcceptancesCallCount += 1
+        return try acceptancesResult.get()
+    }
+
+    func recordSignupAcceptance() async throws {
+        recordSignupCallCount += 1
+        if let recordError { throw recordError }
+    }
+
+    func fetchAccountDeletionPolicy() async throws -> AccountDeletionPolicy {
+        try deletionPolicyResult.get()
+    }
+
+    func deleteAccount() async throws {
+        deleteAccountCallCount += 1
+        if let deleteAccountError { throw deleteAccountError }
     }
 }

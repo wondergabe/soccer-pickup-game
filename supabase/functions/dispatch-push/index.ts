@@ -2,7 +2,7 @@
 // Invoked by pg_cron with the same Vault-backed secret as the minimum-player
 // enforcer. APNs credentials live only in Supabase Function secrets.
 
-import { sendAPNs, type APNsConfig } from "../_shared/apns.ts";
+import { type APNsConfig, sendAPNs } from "../_shared/apns.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 
 interface OutboxRow {
@@ -38,7 +38,8 @@ Deno.serve(async (req) => {
   const config = readConfig();
   if (!config) {
     return json({
-      error: "APNs is not configured. Set APNS_KEY_ID, APNS_TEAM_ID, APNS_PRIVATE_KEY, and APNS_BUNDLE_ID.",
+      error:
+        "APNs is not configured. Set APNS_KEY_ID, APNS_TEAM_ID, APNS_PRIVATE_KEY, and APNS_BUNDLE_ID.",
     }, 503);
   }
 
@@ -49,9 +50,13 @@ Deno.serve(async (req) => {
   if (claimError) return json({ error: claimError.message }, 500);
 
   const notifications = (claimed ?? []) as OutboxRow[];
-  if (notifications.length === 0) return json({ processed: 0, delivered: 0, failed: 0 });
+  if (notifications.length === 0) {
+    return json({ processed: 0, delivered: 0, failed: 0 });
+  }
 
-  const recipients = [...new Set(notifications.map((row) => row.recipient_user_id))];
+  const recipients = [
+    ...new Set(notifications.map((row) => row.recipient_user_id)),
+  ];
   const { data: deviceData, error: deviceError } = await admin
     .from("push_devices")
     .select("id,user_id,device_token,environment,bundle_id")
@@ -71,7 +76,8 @@ Deno.serve(async (req) => {
   let failed = 0;
 
   for (const notification of notifications) {
-    const recipientDevices = devicesByUser.get(notification.recipient_user_id) ?? [];
+    const recipientDevices =
+      devicesByUser.get(notification.recipient_user_id) ?? [];
     let delivered = 0;
     let retryable = false;
     const errors: string[] = [];
@@ -114,7 +120,11 @@ Deno.serve(async (req) => {
       p_error: errorMessage,
     });
     if (finishError) {
-      console.error("Could not finish notification", notification.id, finishError.message);
+      console.error(
+        "Could not finish notification",
+        notification.id,
+        finishError.message,
+      );
       failed += 1;
       continue;
     }

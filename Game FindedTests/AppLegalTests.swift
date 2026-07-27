@@ -78,4 +78,5 @@ struct AppLegalTests {
         #expect(!HostAgreements.liabilityWaiver.contains("Game Finded"))
         #expect(HostAgreements.codeOfConduct.contains("kickr"))
     }
+
 }

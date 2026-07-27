@@ -52,7 +52,7 @@ struct PlayerOnboardingViewModelTests {
         #expect(vm.currentStep == .positionSkill)
         #expect(vm.errorMessage == "Pick your preferred position.")
 
-        vm.preferredPosition = "gk"
+        vm.preferredPosition = .goalkeeper
         #expect(vm.canAdvance == true)
         vm.advance()
         #expect(vm.currentStep == .permissions)
@@ -110,7 +110,7 @@ struct PlayerOnboardingViewModelTests {
         vm.displayName = "  Gabe  "                 // trimmed on save
         vm.advance()                                // welcome → nameAvatar
         vm.advance()                                // nameAvatar → positionSkill
-        vm.preferredPosition = "cm"
+        vm.preferredPosition = .midfield
         vm.advance()                                // positionSkill → permissions
         #expect(vm.currentStep == .permissions)
 
@@ -128,7 +128,7 @@ struct PlayerOnboardingViewModelTests {
 
         // Prefs saved, with the position carried into the default.
         #expect(profiles.updatedPrefs.count == 1)
-        #expect(profiles.updatedPrefs.first?.defaultPosition == "cm")
+        #expect(profiles.updatedPrefs.first?.defaultPosition == .midfield)
         #expect(profiles.updatedPrefs.first?.preferredDays == [1, 3, 5])
 
         // Onboarding flag flipped exactly once.
@@ -142,7 +142,7 @@ struct PlayerOnboardingViewModelTests {
         profiles.mutationError = TestError.notStubbed
         let vm = makeVM(profiles: profiles)
         vm.displayName = "Gabe"
-        vm.preferredPosition = "cm"
+        vm.preferredPosition = .midfield
 
         await vm.finish()
 
@@ -184,7 +184,7 @@ struct PlayerOnboardingViewModelTests {
     /// Advances with valid data from welcome to the permissions step.
     private func navigateToPermissions(_ vm: PlayerOnboardingViewModel) {
         vm.displayName = "Gabe"
-        vm.preferredPosition = "cm"
+        vm.preferredPosition = .midfield
         vm.advance()   // welcome → nameAvatar
         vm.advance()   // nameAvatar → positionSkill
         vm.advance()   // positionSkill → permissions

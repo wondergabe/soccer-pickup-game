@@ -16,8 +16,7 @@ import CoreLocation
 struct DemoMatchService: MatchServicing {
     func fetchOpenMatches() async throws -> [Match] { DemoData.shared.matches }
     func hostMatch(slotId: UUID, skillLevel: String, genderMix: String, playerCap: Int, minPlayers: Int, description: String?) async throws {}
-    func join(matchId: UUID, position: String, note: String?) async throws {}
-    func joinWaitlist(matchId: UUID, position: String, note: String?) async throws {}
+    func joinWaitlist(matchId: UUID, position: PlayerPosition, note: String?) async throws {}
     func leave(matchId: UUID) async throws {}
     func cancelMatch(matchId: UUID) async throws {}
     func updateMatch(matchId: UUID, skillLevel: String, genderMix: String, playerCap: Int, minPlayers: Int, description: String?) async throws {}
@@ -32,7 +31,7 @@ struct DemoSlotService: SlotServicing {
 struct DemoProfileService: ProfileServicing {
     func fetchMyProfile() async throws -> Profile { DemoData.shared.profile }
     func fetchIsHost() async throws -> Bool { DemoData.shared.profile.isHost }
-    func updateProfile(displayName: String, preferredPosition: String?, avatarPreset: String?) async throws {}
+    func updateProfile(displayName: String, preferredPosition: PlayerPosition?, avatarPreset: String?) async throws {}
     func updatePrefs(_ prefs: PlayerPrefs) async throws {}
     func setOnboardingCompleted() async throws {}
     func favoriteFacilityIds() async throws -> Set<UUID> { DemoData.shared.favorites }
@@ -65,12 +64,26 @@ struct DemoStatsService: StatsServicing {
 // MARK: - Payments
 
 struct DemoPaymentService: PaymentServicing {
-    func payAndJoin(matchId: UUID, position: String, note: String?) async throws {}
+    func payAndJoin(
+        matchId: UUID,
+        quote: PaymentQuote,
+        position: PlayerPosition,
+        note: String?,
+        onProgress: @escaping @MainActor (PaymentProgress) -> Void
+    ) async throws {
+        onProgress(.creatingPayment)
+        onProgress(.awaitingPayment)
+        onProgress(.confirmingReservation)
+    }
     func previewRefund(matchId: UUID) async throws -> (amount: Decimal, tier: RefundTier) { (0, .none) }
     func leavePaidMatch(matchId: UUID) async throws -> Decimal { 0 }
-    func payForClaim(matchId: UUID) async throws {}
-    func paymentsEnabled() async -> Bool { true }
+    func payForClaim(
+        matchId: UUID,
+        quote: PaymentQuote,
+        onProgress: @escaping @MainActor (PaymentProgress) -> Void
+    ) async throws {}
     func fetchPaymentHistory() async throws -> [PaymentRecord] { [] }
+    func fetchLatestPaymentStates(matchIds: [UUID]) async throws -> [UUID: PaymentRecoveryStatus] { [:] }
 }
 
 // MARK: - Thin wrappers

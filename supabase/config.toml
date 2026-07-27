@@ -19,7 +19,13 @@ verify_jwt = true
 [functions.cancel-match]
 verify_jwt = true
 
+[functions.cancel-booking-block]
+verify_jwt = true
+
 [functions.leave-paid-match]
+verify_jwt = true
+
+[functions.delete-account]
 verify_jwt = true
 
 [functions.stripe-webhook]
@@ -29,4 +35,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.dispatch-push]
+verify_jwt = false
+
+[functions.reconcile-payments]
 verify_jwt = false

@@ -96,11 +96,21 @@ struct DiscoveryView: View {
     @ViewBuilder
     private func pin(for cluster: MapCluster) -> some View {
         if let game = cluster.singleGame {
-            GamePin(match: game.match, isSelected: selectedMatchId == game.id)
-                .onTapGesture { select(game) }
+            Button {
+                select(game)
+            } label: {
+                GamePin(match: game.match, isSelected: selectedMatchId == game.id)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows this game")
         } else {
-            ClusterPin(count: cluster.count, tint: cluster.tint, isSelected: cluster.contains(selectedMatchId))
-                .onTapGesture { zoom(to: cluster) }
+            Button {
+                zoom(to: cluster)
+            } label: {
+                ClusterPin(count: cluster.count, tint: cluster.tint, isSelected: cluster.contains(selectedMatchId))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Zooms to show all games in this group")
         }
     }
 
@@ -160,8 +170,7 @@ struct DiscoveryView: View {
                     match: game.match,
                     currentUserId: viewModel.currentUserId,
                     players: viewModel.players,
-                    distanceMiles: viewModel.distanceMiles(to: game.match),
-                    onQuickJoin: quickJoin(for: game.match)
+                    distanceMiles: viewModel.distanceMiles(to: game.match)
                 )
                 .overlay(alignment: .top) { grabHandle }
             }
@@ -239,6 +248,7 @@ struct DiscoveryView: View {
                 }
                 .font(.subheadline.bold())
                 .foregroundStyle(Brand.primary)
+                .frame(minHeight: GameAccessibilityLayout.minimumTapTarget)
             }
         }
         .padding(.horizontal, 22)
@@ -273,12 +283,6 @@ struct DiscoveryView: View {
         withAnimation(reduceMotion ? nil : Motion.spring) {
             camera = .region(cluster.boundingRegion(paddingFactor: 1.5))
         }
-    }
-
-    /// A one-tap join closure for quick-join-eligible games, else nil (no CTA).
-    private func quickJoin(for match: Match) -> (() -> Void)? {
-        guard viewModel.quickJoinEligible(match) else { return nil }
-        return { Task { await viewModel.quickJoin(match) } }
     }
 
     // MARK: - Derived data
@@ -418,7 +422,10 @@ private struct MapPin<Label: View>: View {
         VStack(spacing: -3) {
             label
                 .foregroundStyle(.white)
-                .frame(minWidth: 36, minHeight: 36)
+                .frame(
+                    minWidth: GameAccessibilityLayout.minimumTapTarget,
+                    minHeight: GameAccessibilityLayout.minimumTapTarget
+                )
                 .padding(3)
                 .background(tint.gradient, in: Circle())
                 .overlay(Circle().strokeBorder(.white, lineWidth: 2.5))

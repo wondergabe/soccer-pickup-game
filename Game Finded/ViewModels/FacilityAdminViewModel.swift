@@ -2,9 +2,9 @@
 //  FacilityAdminViewModel.swift
 //  Game Finded
 //
-//  Presentation state for one facility's read-only operator dashboard: KPIs,
-//  earnings for a selected period, and a utilization summary. The dashboard read
-//  is authoritative (its failure fails the screen); earnings and utilization are
+//  Presentation state for one facility's operator dashboard: KPIs, player sales,
+//  utilization, and manager-approved weekly games. The dashboard read
+//  is authoritative (its failure fails the screen); sales and utilization are
 //  best-effort secondary reads, so a partial backend hiccup still shows KPIs.
 //  All I/O is delegated to an injected FacilityAdminServicing for testability.
 //
@@ -28,10 +28,13 @@ final class FacilityAdminViewModel {
     private(set) var dashboard: FacilityDashboard?
     private(set) var earnings: FacilityEarnings?
     private(set) var utilization = FacilityUtilizationSummary(buckets: [])
+    private(set) var residencyCandidates: [ResidencyCandidate] = []
+    private(set) var recurringSeries: [RecurringGameSeries] = []
+    private(set) var residencyActionId: UUID?
     /// One-off alert copy for a failed period switch (KPIs stay put).
     var actionError: String?
 
-    /// Selected earnings window. Changing it reloads earnings only.
+    /// Selected player-sales window. Changing it reloads that report only.
     private(set) var period: EarningsPeriod = .month
 
     private let facilityService: FacilityAdminServicing
@@ -61,6 +64,10 @@ final class FacilityAdminViewModel {
             let buckets = (try? await facilityService.utilization(
                 facilityId: facility.id, weeks: utilizationWeeks)) ?? []
             utilization = FacilityUtilizationSummary(buckets: buckets)
+            residencyCandidates = (try? await facilityService.residencyCandidates(
+                facilityId: facility.id)) ?? []
+            recurringSeries = (try? await facilityService.recurringGameSeries(
+                facilityId: facility.id)) ?? []
 
             state = .loaded
         } catch {
@@ -68,15 +75,53 @@ final class FacilityAdminViewModel {
         }
     }
 
-    /// Switch the earnings window without disturbing the rest of the dashboard.
+    /// Switch the player-sales window without disturbing the rest of the dashboard.
     func selectPeriod(_ newPeriod: EarningsPeriod) async {
         guard newPeriod != period else { return }
         period = newPeriod
         do {
             earnings = try await facilityService.earnings(facilityId: facility.id, period: newPeriod)
         } catch {
-            actionError = "Couldn't load \(newPeriod.label.lowercased()) earnings. Try again."
+            actionError = "Couldn't load \(newPeriod.label.lowercased()) player sales. Try again."
         }
+    }
+
+    // MARK: - Weekly games
+
+    func approve(_ candidate: ResidencyCandidate) async {
+        guard residencyActionId == nil else { return }
+        residencyActionId = candidate.id
+        defer { residencyActionId = nil }
+        do {
+            try await facilityService.approveResidency(
+                facilityId: facility.id,
+                sourceMatchId: candidate.sourceMatchId
+            )
+            try await reloadRecurringGames()
+        } catch {
+            actionError = "Couldn't make this game weekly. It may no longer qualify or the field time may be unavailable."
+        }
+    }
+
+    func end(_ series: RecurringGameSeries) async {
+        guard residencyActionId == nil else { return }
+        residencyActionId = series.id
+        defer { residencyActionId = nil }
+        do {
+            try await facilityService.endResidency(id: series.id)
+            try await reloadRecurringGames()
+        } catch {
+            actionError = "Couldn't end this weekly series. Try again."
+        }
+    }
+
+    private func reloadRecurringGames() async throws {
+        residencyCandidates = try await facilityService.residencyCandidates(
+            facilityId: facility.id
+        )
+        recurringSeries = try await facilityService.recurringGameSeries(
+            facilityId: facility.id
+        )
     }
 
     // MARK: - Error copy

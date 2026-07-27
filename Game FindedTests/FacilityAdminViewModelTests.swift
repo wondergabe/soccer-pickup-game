@@ -26,12 +26,16 @@ struct FacilityAdminViewModelTests {
 
     @Test func load_success_populatesEverything() async {
         let service = MockFacilityAdminService()
+        let candidate = Fixtures.residencyCandidate()
+        let series = Fixtures.recurringSeries()
         service.dashboardResult = .success(Fixtures.facilityDashboard(fillRate7d: 0.8125))
         service.earningsResult = .success(Fixtures.facilityEarnings(grossCents: 120_000))
         service.utilizationResult = .success([
             Fixtures.utilizationBucket(slotCount: 4, claimedCount: 4),
             Fixtures.utilizationBucket(slotCount: 4, claimedCount: 0, unsoldCents: 72_000),
         ])
+        service.residencyCandidatesResult = .success([candidate])
+        service.recurringSeriesResult = .success([series])
         let vm = makeVM(service)
 
         await vm.load()
@@ -42,6 +46,8 @@ struct FacilityAdminViewModelTests {
         #expect(vm.utilization.totalSlots == 8)
         #expect(vm.utilization.claimedSlots == 4)
         #expect(vm.utilization.claimRatePercent == 50)
+        #expect(vm.residencyCandidates == [candidate])
+        #expect(vm.recurringSeries == [series])
         #expect(service.dashboardCallCount == 1)
         #expect(service.lastUtilizationWeeks == 4)
     }
@@ -155,6 +161,63 @@ struct FacilityAdminViewModelTests {
         await vm.load()
 
         #expect(service.lastUtilizationWeeks == 8)
+    }
+
+    // MARK: Weekly games
+
+    @Test func approve_revalidatesOnServerAndRefreshesRecurringData() async {
+        let service = MockFacilityAdminService()
+        let sourceMatchId = UUID()
+        let candidate = Fixtures.residencyCandidate(sourceMatchId: sourceMatchId)
+        let series = Fixtures.recurringSeries()
+        service.dashboardResult = .success(Fixtures.facilityDashboard())
+        service.residencyCandidatesResult = .success([candidate])
+        let vm = makeVM(service)
+        await vm.load()
+
+        // The server response after approval: candidate consumed, series active.
+        service.residencyCandidatesResult = .success([])
+        service.recurringSeriesResult = .success([series])
+        await vm.approve(candidate)
+
+        #expect(service.approvalCalls.count == 1)
+        #expect(service.approvalCalls.first?.sourceMatchId == sourceMatchId)
+        #expect(vm.residencyCandidates.isEmpty)
+        #expect(vm.recurringSeries == [series])
+        #expect(vm.residencyActionId == nil)
+        #expect(vm.actionError == nil)
+    }
+
+    @Test func end_stopsSeriesAndRefreshesWithoutCancellingGames() async {
+        let service = MockFacilityAdminService()
+        let series = Fixtures.recurringSeries()
+        service.dashboardResult = .success(Fixtures.facilityDashboard())
+        service.recurringSeriesResult = .success([series])
+        let vm = makeVM(service)
+        await vm.load()
+
+        service.recurringSeriesResult = .success([])
+        await vm.end(series)
+
+        #expect(service.endedResidencyIds == [series.id])
+        #expect(vm.recurringSeries.isEmpty)
+        #expect(vm.residencyActionId == nil)
+    }
+
+    @Test func approve_failureKeepsCandidateAndShowsBusinessSafeError() async {
+        let service = MockFacilityAdminService()
+        let candidate = Fixtures.residencyCandidate()
+        service.dashboardResult = .success(Fixtures.facilityDashboard())
+        service.residencyCandidatesResult = .success([candidate])
+        service.residencyMutationError = TestError.notStubbed
+        let vm = makeVM(service)
+        await vm.load()
+
+        await vm.approve(candidate)
+
+        #expect(vm.residencyCandidates == [candidate])
+        #expect(vm.actionError != nil)
+        #expect(vm.residencyActionId == nil)
     }
 }
 

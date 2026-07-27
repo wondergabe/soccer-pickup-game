@@ -10,7 +10,7 @@ Verify these project references before every remote command:
 
 | Environment | Supabase project | Project reference | Release role |
 | --- | --- | --- | --- |
-| Production | `Pickup App` | `xrduhifwueagtlwibhme` | Read-only evidence until an explicitly approved release |
+| Production | `Pickup App` | `xrduhifwueagtlwibhme` | Explicitly approved, exact-commit releases only |
 | Staging | `kickr-test` | `drcysaebqkelijbpxtln` | Destructive validation only after its data-disposal gate passes |
 
 Do not rely on the CLI's previous link. Run `supabase projects list`, link the
@@ -89,63 +89,41 @@ validate a data-preserving production upgrade. Payment, cancellation, push,
 scheduler, and account-deletion smoke tests remain blocked until staging has
 reviewed test data, the required Edge Functions, and non-production secrets.
 
-## Production history reconciliation
+## Production history verification
 
 Production already contains the recovered foundation objects. Never execute
 `20260712000000_initial_schema.sql` against production and never run
 `supabase db reset --linked` while linked to production.
 
-Reconciliation is a history-only operation:
+The 2026-07-27 production preflight confirmed that the recovered baseline and
+twelve later launch migrations are already recorded as applied. Repository
+promotion must therefore be verification-only:
 
 1. Link a clean release worktree explicitly to `xrduhifwueagtlwibhme`.
 2. Re-run `supabase migration list --linked`.
-3. Verify the 37 deployed versions and their local hashes with
+3. Verify all 50 deployed versions and their local hashes with
    `./scripts/check-migrations.sh`.
-4. Compare a fresh schema-only production dump with the CI-replayed schema.
-   Review every table, function, policy, grant, trigger, constraint, index,
-   storage policy, and default privilege difference.
-5. If and only if the recovered baseline is proven to represent objects that
-   already exist in production, record its history row without executing it:
-
-   ```sh
-   supabase migration repair 20260712000000 \
-     --status applied \
-     --linked
-   ```
-
-6. Re-run `supabase migration list --linked`.
-7. Run `supabase db push --linked --dry-run`. It must not propose the recovered
+4. Confirm there are no local-only or remote-only versions.
+5. Run `supabase db push --linked --dry-run`. It must not propose the recovered
    baseline or any unapproved migration.
-8. Capture the before/after history output, operator, timestamp, commit SHA, and
+6. Capture the history output, operator, timestamp, commit SHA, and
    approval in the release record.
 
-This operation requires a separate explicit production approval even after
-staging passes.
-
-### Reconciliation rollback
-
-If only the history row was recorded and no schema migration was started, undo
-that history-only change with:
-
-```sh
-supabase migration repair 20260712000000 \
-  --status reverted \
-  --linked
-```
-
-Verify the linked project reference and current migration list before running
-the rollback. If any schema command ran, stop and prepare a forward recovery;
-do not pretend a history-table edit restores schema.
+Do not revert the baseline history row. Later production migrations are already
+recorded after it, so deleting that row would recreate the mismatch this work
+is intended to remove. Any future correction must be a separately reviewed
+forward recovery.
 
 ## Release decision
 
-Production remains blocked until all of the following are true:
+Repository promotion remains blocked until all of the following are true:
 
-- The staging data-disposal gate was explicitly approved.
-- The staging reset and remote pgTAP suite passed at the release commit.
-- Schema equivalence was reviewed.
-- Any product smoke-test prerequisites were installed and their tests passed,
-  or the omitted coverage was explicitly accepted.
-- The production reconciliation command and rollback were independently
-  reviewed.
-- A separate production release approval names the exact commit and project.
+- The complete production migration chain and remote history match.
+- Static checks, clean replay, database security tests, Edge Function tests,
+  and application tests pass at the release commit.
+- `supabase db push --linked --dry-run` proposes no database change.
+- A production release approval names the exact commit and project.
+
+Resetting `kickr-test` is optional and is not required to promote repository
+history that is already deployed. Its data-disposal gate remains mandatory if
+a future task explicitly chooses to rebuild it.

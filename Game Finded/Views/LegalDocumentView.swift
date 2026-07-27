@@ -2,8 +2,8 @@
 //  LegalDocumentView.swift
 //  Game Finded
 //
-//  Reads a `LegalDocument` in-app: the Terms of Service and Privacy Policy,
-//  rendered from their Markdown rather than opened in a browser. Keeping them
+//  Reads every bundled `LegalDocument` in-app, rendered from its Markdown rather
+//  than opened in a browser. Keeping the full policy set
 //  in-app means they're readable offline, they inherit Dynamic Type, and the
 //  signup consent row can link straight to the exact text being agreed to.
 //
@@ -18,22 +18,7 @@ struct LegalDocumentView: View {
     let document: LegalDocument
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                #if DEBUG
-                if !document.isReadyToPublish { unresolvedBanner }
-                #endif
-
-                ForEach(Array(document.blocks.enumerated()), id: \.offset) { _, block in
-                    LegalBlockView(block: block)
-                }
-
-                footer
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
+        documentBody
         .background(Brand.background)
         .navigationTitle(document.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -48,6 +33,22 @@ struct LegalDocumentView: View {
         }
     }
 
+    private var documentBody: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(Array(document.blocks.enumerated()), id: \.offset) { _, block in
+                    LegalBlockView(block: block)
+                }
+
+                footer
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .textSelection(.enabled)
+        }
+    }
+
     /// Version stamp, so a player reporting a problem can tell us which wording
     /// they read — and so it matches what we recorded them accepting.
     private var footer: some View {
@@ -56,31 +57,15 @@ struct LegalDocumentView: View {
             Text("Version \(document.version) · Effective \(document.effectiveDate)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Text("Last updated \(document.lastUpdatedDate)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Text("Also available at \(document.url.host() ?? "getkickr.com")\(document.url.path())")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
         .padding(.bottom, 12)
     }
-
-    #if DEBUG
-    /// Debug-only, and deliberately loud: this document still contains bracketed
-    /// business decisions and must not ship to the App Store as-is.
-    private var unresolvedBanner: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label("Not ready to publish", systemImage: "exclamationmark.triangle.fill")
-                .font(.subheadline.weight(.bold))
-            Text("\(document.unresolvedDecisions.count) unresolved decision(s): "
-                 + document.unresolvedDecisions.joined(separator: ", "))
-                .font(.caption)
-        }
-        .foregroundStyle(Brand.warning)
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.warning.opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-    #endif
 }
 
 // MARK: - Block rendering

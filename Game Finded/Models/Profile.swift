@@ -11,7 +11,7 @@ import Foundation
 struct Profile: Codable, Identifiable, Hashable {
     let id: UUID
     var displayName: String?
-    var preferredPosition: String?     // "st" | "cm" | "cb" | "gk"
+    var preferredPosition: PlayerPosition?
     var avatarURL: String?
     /// Chosen `PresetAvatar` slug. Wins over `avatarURL`, which now only ever holds a
     /// legacy uploaded photo — players pick from the catalog instead of uploading.
@@ -52,13 +52,13 @@ struct Profile: Codable, Identifiable, Hashable {
 struct PlayerPrefs: Codable, Hashable {
     var preferredDays: [Int]            // 0 = Sunday … 6 = Saturday
     var preferredTimesOfDay: [String]   // "morning" | "afternoon" | "evening"
-    var defaultPosition: String?        // "st" | "cm" | "cb" | "gk"
+    var defaultPosition: PlayerPosition?
     var defaultNote: String?
 
     init(
         preferredDays: [Int] = [],
         preferredTimesOfDay: [String] = [],
-        defaultPosition: String? = nil,
+        defaultPosition: PlayerPosition? = nil,
         defaultNote: String? = nil
     ) {
         self.preferredDays = preferredDays
@@ -80,7 +80,7 @@ struct PlayerPrefs: Codable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         preferredDays = try container.decodeIfPresent([Int].self, forKey: .preferredDays) ?? []
         preferredTimesOfDay = try container.decodeIfPresent([String].self, forKey: .preferredTimesOfDay) ?? []
-        defaultPosition = try container.decodeIfPresent(String.self, forKey: .defaultPosition)
+        defaultPosition = try container.decodeIfPresent(PlayerPosition.self, forKey: .defaultPosition)
         defaultNote = try container.decodeIfPresent(String.self, forKey: .defaultNote)
     }
 }

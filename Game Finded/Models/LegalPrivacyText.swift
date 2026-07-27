@@ -3,7 +3,7 @@
 //  Game Finded
 //
 //  The Privacy Policy body, as Markdown. Same editing rules as
-//  `LegalTermsText` — commentary removed, `[brackets]` mean unresolved, any
+//  `LegalTermsText` — commentary is not part of the published policy, and any
 //  material edit bumps `LegalDocument.version`.
 //
 //  This document describes what the app *actually does*, verified against the
@@ -36,8 +36,8 @@ extension LegalDocumentText {
 
     **\(AppLegal.entityName)** ("kickr," "we," "us," or "our")
 
-    **Effective Date:** July 23, 2026
-    **Last Updated:** July 23, 2026
+    **Effective Date:** July 26, 2026
+    **Last Updated:** July 26, 2026
 
     ---
 
@@ -45,7 +45,12 @@ extension LegalDocumentText {
 
     \(AppLegal.entityName) is a \(AppLegal.formationState) limited liability company. We operate the kickr website at getkickr.com, the kickr mobile application, and the related booking, roster, and payment services (collectively, the **"Services"**).
 
-    kickr is a marketplace. We connect three groups of people:
+    kickr operates the Platform and administers game listings, bookings,
+    rosters, player payments, and refunds. kickr may procure or contract for
+    field time, allocate that inventory to games, schedule sessions, and set the
+    all-in player price. Facilities independently control their premises and
+    Hosts perform the game-day responsibilities shown in the Platform or in a
+    separate written agreement.
 
     - **Players**, who find and reserve spots in pickup soccer games;
     - **Hosts**, who organize and run those games; and
@@ -71,10 +76,10 @@ extension LegalDocumentText {
     | Do you share it for targeted advertising? | No. kickr contains no advertising or analytics SDKs. |
     | Do you collect precise location? | Only while the app is open and only if you allow it, to sort games by distance. Your coordinates stay on your device. |
     | Who can see my name and photo? | Hosts and other confirmed Players in games you join. |
-    | Do you store my card number? | No. Payments run through Stripe and Apple Pay. We receive a confirmation and the last four digits, not the full card number. |
+    | Do you store my card number? | No. Payments run through Stripe and Apple Pay. kickr receives transaction status and identifiers, not the full card number. |
     | Do you read my Apple Health data? | Only with your permission, only to show you your own stats, and only on your device. It is never uploaded. |
     | Can children use kickr? | No. The Services are for users 18 and older. |
-    | How do I delete my data? | Email privacy@getkickr.com. See Section 12. |
+    | How do I request deletion? | In the app, open Profile → Account & Privacy → Delete Account. See Section 12. |
 
     ## 3. Personal Information We Collect
 
@@ -85,8 +90,8 @@ extension LegalDocumentText {
     | **Account and identity** | Name, display name, email address, password or — if you use Sign in with Apple — an Apple authentication token and the email or private relay address you chose, profile photo | To create and secure your account, verify eligibility, and identify you to other Players |
     | **Profile and preferences** | Preferred position, short bio, preferred playing days and times, favorited facilities, self-reported skill level | To surface relevant games and to fill in your join requests |
     | **Booking information** | Games you view, join, waitlist, or cancel; attendance history; games played and hosted | To operate rosters, minimums, waitlists, and the reliability features described in our Terms |
-    | **Payment information** | Billing name, last four digits and brand of your payment method, transaction amounts, refund records | To charge you for a spot, issue refunds, and resolve disputes and chargebacks |
-    | **Host and Facility information** | Contact phone number, city or postal code, hosting experience and intended frequency, venue name and address, field details and availability | To review host applications, list games and venues, and reach you about a game |
+    | **Payment information** | Transaction identifiers, amounts, currency, payment status, refund records, and dispute status supplied by Stripe | To charge you for a spot, issue refunds, and resolve disputes and chargebacks |
+    | **Host and Facility information** | Contact phone number, city or postal code, hosting experience and intended frequency, venue name and address, field details and availability | To validate host eligibility, list games and venues, and reach you about a game |
     | **Communications** | Notes attached to a join request, support emails, ratings and reviews of Hosts | To operate bookings, provide support, and enforce our conduct rules |
     | **Safety reports** | Incident reports, conduct complaints, and any evidence you submit | To investigate reports, enforce our Terms, and protect participants |
 
@@ -97,16 +102,16 @@ extension LegalDocumentText {
     | Category | Examples |
     |---|---|
     | **Precise geolocation** | GPS-level coordinates from your device, read **only while the app is in use and only if you grant permission**. Coordinates are used on your device to sort and filter games by distance. They are **not transmitted to or stored on our servers.** |
-    | **Apple Health data** | If you grant permission, we read soccer workouts, active energy, distance, resting heart rate, and step count from HealthKit to display your own stats. This data is read **on your device only** and is **never transmitted to our servers or to any third party**. You can revoke access at any time in the Health app. |
+    | **Apple Health data** | If you grant permission, we read Soccer workouts, workout time, active energy, distance, heart rate, resting heart rate, and step count from HealthKit to display your own stats. This data is read **on your device only** and is **never transmitted to our servers or to any third party**. To remember which workout belongs to a kickr game, the app stores only that workout's identifier in its private on-device storage. You can revoke Health access at any time in the Health app. |
     | **Device and technical data** | Device model, operating system version, app version, and crash information reported to Apple, plus IP address and request metadata recorded by our backend provider for security and abuse prevention |
-    | **Usage data** | Which games you open, search, and filter for, recorded as part of operating the Services |
+    | **Service activity** | Authenticated requests needed to load games, bookings, account settings, and support records. The mobile app does not send a separate analytics event stream. |
     | **Cookies and similar technologies** | On getkickr.com only. See Section 7. |
 
     **A note on location.** Precise geolocation is classified as **sensitive personal information** under the California Consumer Privacy Act and as **sensitive data** under the Colorado Privacy Act and comparable state laws. Processing sensitive data requires your **affirmative opt-in consent**, which we request through your device's operating system permission prompt. If you decline, kickr remains fully usable — you simply browse games without a distance sort. We do **not** collect background location, and we do not access your location when the app is closed.
 
     ### 3.3 Information from third parties
 
-    - **Stripe**, our payment processor: transaction outcomes, fraud signals, chargeback notices, and payout status. We do not receive your full card number.
+    - **Stripe**, our player-payment processor: transaction identifiers and outcomes, fraud signals, refund status, and chargeback notices. We do not receive your full card number.
     - **Apple**: if you use Sign in with Apple, we receive your name and either your email address or an Apple private relay address, based on the choice you make at sign-in. If you use Apple Pay, we receive a device-specific token and transaction confirmation.
     - **Facilities and Hosts**: attendance confirmations, incident reports, and venue-level details relevant to a game you joined.
     - **Other Players**: if someone shares a game link with you, we receive the fact that you arrived from that link.
@@ -116,7 +121,7 @@ extension LegalDocumentText {
     We use personal information for the following purposes:
 
     1. **To provide the Services** — create your account, show you nearby games, reserve your spot, run rosters and waitlists, apply the minimum-to-play threshold, cancel games that do not fill, and issue refunds.
-    2. **To process payments** — charge you when you claim a spot, calculate and pay out Host and Facility amounts, and handle refunds, reversals, and chargebacks.
+    2. **To process player payments** — charge the disclosed all-in price, handle refunds, reversals, and chargebacks, and reconcile the consumer ledger. Facility invoices are handled under separate partner agreements; the standard Host benefit is a complimentary playing spot rather than a cash payout.
     3. **To send you booking messages** — confirmations, reminders, roster changes, and cancellation notices.
     4. **To keep games reliable and safe** — apply our no-show, late-cancellation, and conduct policies; investigate reports; and suspend or remove accounts that violate our Terms.
     5. **To provide support** — respond to your questions, troubleshoot, and resolve disputes.
@@ -133,14 +138,14 @@ extension LegalDocumentText {
 
     | Data | Retention |
     |---|---|
-    | Account profile | For the life of your account, then 30 days after deletion to allow recovery, then deleted or de-identified |
-    | Booking and game history | 7 years, for tax, accounting, dispute, and chargeback purposes |
-    | Payment records | 7 years, as required for financial recordkeeping |
+    | Account profile | Removed or de-identified immediately when in-app deletion completes; encrypted backups may take up to 30 days to expire |
+    | Booking and game history | Direct account identifiers are removed on deletion; de-identified operational records may be retained for up to 7 years for accounting, dispute, fraud, and service-integrity purposes |
+    | Payment records | Up to 7 years after the transaction for tax, accounting, refund, chargeback, fraud-prevention, and legal-claim purposes; account identifiers are pseudonymized after deletion |
     | Precise location data | Not retained. Coordinates are used in memory on your device and discarded; they are never stored on our servers |
-    | Apple Health data | Not retained. Read on your device for display only |
-    | Notes, ratings, and reviews | Until account deletion, except where needed to enforce our Terms |
-    | Safety, conduct, and incident reports | As long as necessary to enforce our Terms and defend claims, up to the applicable statute of limitations |
-    | Server and security logs | [LOG RETENTION PERIOD] |
+    | Apple Health data | Health metrics are not copied to or retained by kickr. Apple Health remains the source of record. A workout identifier may be retained in private on-device app storage solely to remember which workout belongs to a game; it is removed when the app's local data is deleted |
+    | Notes, ratings, and reviews | Deleted or de-identified when the account is deleted, except material retained in an active support, safety, fraud, or legal record |
+    | Safety, conduct, and incident reports | Ordinarily 2 years after creation; longer while a restriction, appeal, insurance matter, investigation, dispute, or legal hold remains active |
+    | Server and security logs | Ordinarily up to 90 days; longer only when needed to investigate fraud, abuse, a security incident, or comply with law |
 
     ## 6. How We Share Personal Information
 
@@ -150,7 +155,7 @@ extension LegalDocumentText {
 
     - **When you join a game**, your display name, profile photo, chosen position, and games-played count become visible to the Host and to other confirmed Players on that roster.
     - **The Host** additionally sees any note you attach to your join request.
-    - **The Facility** receives the roster count and the Host's contact details.
+    - **The Facility** may receive roster counts and game logistics needed to provide the reserved field time.
     - **Ratings you leave for a Host** are shown to other users only as an aggregate star rating, never attributed to you individually.
 
     We do not share your email address, phone number, precise location, Apple Health data, or payment details with other Players.
@@ -162,7 +167,7 @@ extension LegalDocumentText {
     | Category | Purpose | Vendor |
     |---|---|---|
     | Backend, database, authentication, file storage | Storing account and booking data, signing you in, hosting profile and venue photos | Supabase |
-    | Payment processing | Charges, refunds, payouts, fraud screening | Stripe |
+    | Player payment processing | Charges, refunds, disputes, fraud screening | Stripe |
     | Payments and sign-in on Apple devices | Apple Pay transactions, Sign in with Apple | Apple |
     | Push notifications | Game reminders and roster updates | Apple Push Notification service |
     | Maps and directions | Showing venue locations and distances | Apple Maps |
@@ -251,14 +256,23 @@ extension LegalDocumentText {
 
     ### 12.2 How to exercise your rights
 
-    - **In the app:** [ACCOUNT DELETION CONTROL]
+    - **In the app:** Profile → Account & Privacy → Delete Account. After confirmation, the app resolves future bookings, removes or de-identifies the account data described above, disables the authentication identity, and signs the user out.
     - **By email:** privacy@getkickr.com
 
-    We will verify your identity before acting, typically by confirming control of the email address on your account. We respond within **45 days**, and may extend once by an additional 45 days where reasonably necessary, with notice to you.
+    An authenticated in-app deletion is verified by the active account session
+    and completes immediately after the automated booking and refund steps
+    finish. Refunds may take 5–10 business days to appear at the user's bank.
+    Residual encrypted backups may take up to 30 days to expire. For requests
+    submitted by email, we may ask for information reasonably necessary to
+    verify identity and will respond within 45 days, subject to any extension
+    permitted by applicable law.
 
     **Authorized agents.** You may designate an authorized agent to make a request on your behalf. We may require written authorization signed by you and may still verify your identity directly.
 
-    **Appeals.** If we decline your request, you may appeal by emailing privacy@getkickr.com with the subject line "Privacy Appeal." We will respond within **45 days** with our decision and the reasons for it. If we deny the appeal, we will provide a method for you to contact your state attorney general.
+    **Appeals.** If we deny a privacy request, you may appeal by emailing
+    privacy@getkickr.com within 45 days of the decision and identifying the
+    request. We will respond to the appeal within 45 days and provide any
+    regulator-contact information required by applicable law.
 
     ## 13. Marketing Communications and Notifications
 

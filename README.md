@@ -63,6 +63,7 @@ owners run an admin panel.
 | **PlayerStreaks** | Pure attendance-reward badges: weekly consecutive-week streak (1-week grace), games-played milestones, position/facility versatility, hat-trick/clean-sheet extras. Private to the player |
 | **RebookSuggestion** | Pure "same time next week?" matcher — finds soonest future joinable game with identical facility/weekday/time/size; nil hides the CTA |
 | **PaymentRecord** | Ledger row (amount, currency, status, refund) + embedded game ref; computes paid/refunded/failed `outcome` + display labels |
+| **ReconciliationFinding** | Admin-safe Stripe ↔ Supabase exception projection; customer and payment identifiers remain server-side |
 | **DeepLink** | Parses `https://getkickr.com/match/{id}` and `kickr://match/{id}` into `.match(UUID)`; also generates canonical shareable URLs |
 
 ---
@@ -78,6 +79,7 @@ owners run an admin panel.
 - **LocationService** (`LocationProviding`) — one-shot when-in-use location for distance sort; nil on missing key/denied
 - **NotificationService** (`NotificationScheduling`) — local reminders plus APNs registration; device tokens are synced only to the authenticated Supabase account
 - **PushDeviceService** (`PushDeviceServicing`) — registers/unregisters the current APNs token through guarded Supabase RPCs; no token or customer record is bundled or persisted locally
+- **ReconciliationService** (`ReconciliationServicing`) — RLS-protected admin exception queue plus narrow resolve/reopen RPC
 - **CalendarService** (`CalendarWriting`) — add game to Apple Calendar (write-only, iOS 17+)
 - **HealthManager** (`@Observable`) — weekly soccer workouts, calories, distance, resting HR, steps
 - **AdminService** — RLS-protected RPCs: `admin_set_host`, `admin_create_facility`, `admin_add_manager`, `admin_review_host_application`
@@ -96,6 +98,7 @@ owners run an admin panel.
 - **FacilityOnboardingViewModel** — 5-step create-facility wizard: step gating + submit payload
 - **PlayerOnboardingViewModel** — first-run: welcome→name/avatar→position→permissions→done; step-gated validation, avatar upload, best-effort location/notification priming, persists profile + prefs + onboarding flag; haptics on error/success
 - **PaymentHistoryViewModel** — loads signed-in player's payment ledger (loading/loaded/error)
+- **ReconciliationViewModel** — loads, filters, resolves, and reopens revenue-assurance exceptions
 
 ---
 
@@ -104,11 +107,12 @@ owners run an admin panel.
 - **Auth / onboarding:** `AuthView` (email/password + Sign in with Apple), `OnboardingFlowView` (premium first-run: BrandLockup welcome, name + photo, position grid, permission primers, confetti finish; no skill question)
 - **Discovery:** `GamesView` (day-grouped feed, skill/gender/spots/distance filters, host `+`), `DiscoveryView` (MapKit soccer-ball pins color-coded by availability → `MatchDetailView`), `MatchCard` (shared), `MatchDetailView` (hero, min-to-run confidence bar, host bio, roster, where/when/what-to-bring, directions, sticky join/leave, post-game stat + rate sheets)
 - **Hosting:** `HostSlotPickerSheet`, `HostGameSheet`, `EditGameSheet`
-- **Joining:** `JoinGameSheet` (position, note, confirm; Apple Pay fee split for paid games)
+- **Joining:** `JoinGameSheet` (position, note, one server-authoritative all-in total; Apple Pay for paid games)
 - **Host application:** `ApplyHostSheet`
 - **Profile:** profile card in `MainTabView`, `ProfileEditView`, `PaymentHistoryView` (ledger cards tinted by outcome)
 - **Facility mgmt (operators):** `FacilityHomeView` → `FacilityHubView` (overview/fields/playtimes/pricing/blackouts/details/managers) + `FacilityOnboardingWizard` (create→publish→confetti). Input sheets in `FacilityManagerSheets.swift`; `RuleSummaryFormatter` (pure) renders rules as "Mon–Fri 6–10pm"
 - **Admin (owners):** `AdminView` (review host apps, grant host, create facility, assign manager)
+- **Admin operations:** `ReconciliationView` (open, critical, and auto-recovered payment exception queue)
 - **Stats:** `StatsView` (week + all-time, streaks/badges, recent games), `StatsLogSheet`
 - **Post-game:** `RateHostSheet` (1–5 stars)
 
@@ -125,10 +129,10 @@ owners run an admin panel.
 ## Backend (Supabase)
 
 - **Config:** `SupabaseConfig` (project `xrduhifwueagtlwibhme`, anon key ships safely under RLS). `StripeConfig` (publishable key, merchant `merchant.Soccer.Game-Finded`, "kickr", US)
-- **Tables:** `facilities` (`status` enum), `fields` (`is_active`), `availability_rules`, `slots`, `matches`, `reservations`, `profiles`, `game_stats`, `field_blackouts`, `host_applications`, `payments`, `facility_managers`
+- **Tables:** `facilities` (`status` enum), `fields` (`is_active`), `availability_rules`, `slots`, `matches`, `reservations`, `profiles`, `game_stats`, `field_blackouts`, `host_applications`, `payments`, `reconciliation_log`, `facility_managers`
 - **Key RPCs:** `host_match`, `cancel_match`, `generate_slots`, `admin_*`, `create_facility_full`, `publish_facility`, `update_slot_price`, `regenerate_slots`, `facility_dashboard` — all `SECURITY DEFINER` + `search_path=public`, guarded by `assert_can_manage_facility`. Boolean RLS helpers: `can_manage_facility`/`can_manage_field`/`is_admin`
-- **Edge Functions:** `create-join-payment` (Stripe PaymentIntent), `confirm-join` (verify + confirm reservation), `stripe-webhook` (payment backstop), `dispatch-push` (Vault-authenticated APNs outbox delivery), `_shared/` pricing, refunds, APNs, and clients
-- **Payment flow:** client `payAndJoin` → `create-join-payment` (server computes fee = basePrice/playerCap) → `PaymentSheet` → `confirm-join`. Webhook is the backstop if the app dies mid-flow
+- **Edge Functions:** `create-join-payment` (Stripe PaymentIntent), `confirm-join` (verify + confirm reservation), `stripe-webhook` (payment backstop), `reconcile-payments` (nightly Stripe ↔ ledger audit and safe recovery), `dispatch-push` (Vault-authenticated APNs outbox delivery), `_shared/` pricing, refunds, reconciliation, APNs, and clients
+- **Payment flow:** client `payAndJoin` sends the displayed snapshot/version/cents → `create-join-payment` reads the immutable server retail price and rejects stale quotes → `PaymentSheet` → `confirm-join` verifies the same quote. The webhook is the backstop if the app dies mid-flow
 
 ## Capabilities / Entitlements
 
@@ -151,3 +155,19 @@ owners run an admin panel.
 - New/changed code must follow **MVVM + protocol DI + Swift Testing**. Do impact analysis first; present work as **Plan / Implementation / Tests / QA**
 - Prefer async/await over Combine. PascalCase types, camelCase members, 4-space indent, no force-unwrapping
 - Search Apple docs for unfamiliar/new APIs (Liquid Glass, FoundationModels, latest SwiftUI) — don't assume
+
+## Engineering workflow
+
+- Run Edge Function gates with `./scripts/check-edge-functions.sh`.
+- Run migration filename checks with `./scripts/check-migrations.sh`.
+- Run the iOS build and unit tests with `./scripts/test-ios.sh`.
+- Use [`docs/ENGINEERING_BASELINE.md`](docs/ENGINEERING_BASELINE.md) to track
+  stabilization evidence.
+- Follow
+  [`docs/DATABASE_BASELINE_RECOVERY.md`](docs/DATABASE_BASELINE_RECOVERY.md)
+  before changing migration history or attempting a fresh database replay.
+- Use
+  [`docs/WORKTREE_STABILIZATION_INVENTORY.md`](docs/WORKTREE_STABILIZATION_INVENTORY.md)
+  to split the current mixed worktree into dependency-ordered changes.
+- Copy [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md) into every
+  release pull request.

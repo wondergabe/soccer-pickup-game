@@ -2,14 +2,8 @@
 //  LegalService.swift
 //  Game Finded
 //
-//  Supabase-backed acceptance log. Writes go through the
-//  `record_terms_acceptance` RPC rather than a direct insert, for two reasons:
-//
-//  1. The server stamps `accepted_at` and the caller's IP from the request
-//     headers. A client-supplied timestamp or address proves nothing, and RLS
-//     alone can't stop a client from sending whatever it likes in those columns.
-//  2. The RPC is idempotent on (user, document, version), so a retry after a
-//     dropped connection doesn't create a duplicate record.
+//  Records signup acceptance for the documents bundled in the app and performs
+//  immediate self-service account deletion. Document display itself is local.
 //
 
 import Foundation
@@ -17,17 +11,6 @@ import Supabase
 
 struct LegalService: LegalServicing {
     private let client = SupabaseManager.shared.client
-
-    func recordAcceptance(of document: LegalDocument) async throws {
-        try await client
-            .rpc("record_terms_acceptance",
-                 params: AcceptanceParams(
-                     p_document: document.rawValue,
-                     p_version: document.version,
-                     p_platform: "ios"
-                 ))
-            .execute()
-    }
 
     func fetchAcceptances() async throws -> [TermsAcceptance] {
         try await client
@@ -38,7 +21,33 @@ struct LegalService: LegalServicing {
             .value
     }
 
-    // MARK: - Encodable RPC params (snake_case to match the function signature)
+    func recordSignupAcceptance() async throws {
+        for document in SignupConsent.documents {
+            try await client
+                .rpc(
+                    "record_terms_acceptance",
+                    params: AcceptanceParams(
+                        p_document: document.rawValue,
+                        p_version: document.version,
+                        p_platform: "ios"
+                    )
+                )
+                .execute()
+        }
+    }
+
+    func fetchAccountDeletionPolicy() async throws -> AccountDeletionPolicy {
+        .init(
+            deletionSummary: "Your kickr profile, account access, preferences, device registrations, and other directly associated personal information are removed or de-identified.",
+            retentionSummary: "Financial, dispute, fraud-prevention, and safety records may be retained in a de-identified form when required for legal, accounting, or service-integrity purposes.",
+            reservationSummary: "Future games you host are cancelled and their players receive full refunds. Your own future reservations are cancelled under the Refund Policy.",
+            completionTiming: "Account access is disabled immediately. Bank refunds generally appear within 5–10 business days, and deleted data may remain in encrypted backups for up to 30 days."
+        )
+    }
+
+    func deleteAccount() async throws {
+        try await client.functions.invoke("delete-account")
+    }
 
     private struct AcceptanceParams: Encodable {
         let p_document: String
