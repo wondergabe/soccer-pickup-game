@@ -15,8 +15,8 @@
 --
 -- Invariants covered:
 --   1–2  match_is_free() classifies free vs paid correctly
---   3    a player CAN self-RSVP to a FREE game
---   4    a player CANNOT self-RSVP to a PAID game  (must pay via confirm-join)
+--   3    a player CANNOT directly insert a FREE-game reservation
+--   4    a player CANNOT directly insert a PAID-game reservation
 --   5    a player CANNOT RSVP on another player's behalf
 --   6    a player CANNOT read another player's payments
 --   7    a player CANNOT edit another player's profile
@@ -131,19 +131,21 @@ select ok(     public.match_is_free('66660000-0000-0000-0000-000000000001'),
 select ok( not public.match_is_free('66660000-0000-0000-0000-000000000002'),
     'match_is_free() is FALSE for a paid game');
 
--- 3 · Alice CAN RSVP herself to the FREE match
-select lives_ok(
+-- 3 · All joins use the server-owned join flow; direct FREE-game writes fail.
+select throws_ok(
     $$ insert into public.reservations (match_id, player_id)
        values ('66660000-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111') $$,
-    'player CAN self-RSVP to a free game');
+    '42501',
+    null,
+    'player CANNOT directly insert a free-game reservation');
 
--- 4 · Alice CANNOT RSVP herself to the PAID match (RLS blocks; only confirm-join may)
+-- 4 · Paid joins must also use the server-owned payment flow.
 select throws_ok(
     $$ insert into public.reservations (match_id, player_id)
        values ('66660000-0000-0000-0000-000000000002','11111111-1111-1111-1111-111111111111') $$,
     '42501',
     null,
-    'player CANNOT self-RSVP to a PAID game — no joining without paying');
+    'player CANNOT directly insert a paid-game reservation');
 
 -- 5 · Alice CANNOT RSVP on Bob's behalf (even for a free game)
 select throws_ok(
