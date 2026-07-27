@@ -25,9 +25,10 @@ After deploying a new migration:
 
 Never add a migration to the manifest before the remote history confirms it.
 
-## Pending at the 2026-07-26 audit
+## Applied after the 2026-07-26 audit
 
-The linked production history did not contain these local migration versions:
+The following versions were pending at the original audit and were confirmed
+applied during the 2026-07-27 production preflight:
 
 - `20260726070000` sustainable game pricing
 - `20260726130000` support cases
@@ -42,5 +43,7 @@ The linked production history did not contain these local migration versions:
 - `20260726190000` operational schedulers
 - `20260726200000` self-service host activation
 
-This is an audit snapshot, not deployment authorization. Re-run the linked
+The same preflight confirmed that the recovered `20260712000000` baseline is
+recorded as applied. The manifest now locks all 50 production migration files.
+This remains an audit snapshot, not deployment authorization. Re-run the linked
 migration inventory immediately before every release.

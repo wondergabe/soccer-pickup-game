@@ -2,7 +2,7 @@
 //  HostApplication.swift
 //  Game Finded
 //
-//  A player's request to become a host, reviewed by an admin.
+//  A player's server-validated host activation record.
 //
 
 import Foundation

@@ -15,8 +15,8 @@
 --
 -- Invariants covered:
 --   1–2  match_is_free() classifies free vs paid correctly
---   3    a player CAN self-RSVP to a FREE game
---   4    a player CANNOT self-RSVP to a PAID game  (must pay via confirm-join)
+--   3    a player CANNOT directly insert a FREE-game reservation
+--   4    a player CANNOT directly insert a PAID-game reservation
 --   5    a player CANNOT RSVP on another player's behalf
 --   6    a player CANNOT read another player's payments
 --   7    a player CANNOT edit another player's profile
@@ -49,23 +49,77 @@ where id = '22222222-2222-2222-2222-222222222222';
 insert into public.facilities (id, name) values
     ('aaaaaaaa-0000-0000-0000-000000000001', 'Test Arena');
 
+insert into public.fields (id, facility_id, name, size, surface, default_price) values
+    ('bbbbbbbb-0000-0000-0000-000000000001',
+     'aaaaaaaa-0000-0000-0000-000000000001',
+     'Test Field', '5v5', 'turf', 0);
+
 -- One FREE slot (base_price 0) and one PAID slot (base_price 50).
-insert into public.slots (id, facility_id, start_time, end_time, field_size, base_price, status) values
+insert into public.slots (
+    id, facility_id, field_id, start_time, end_time, field_size, base_price, status
+) values
     ('55550000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001',
+     'bbbbbbbb-0000-0000-0000-000000000001',
      now() + interval '2 days', now() + interval '2 days 1 hour', '5v5', 0,  'open'),
     ('55550000-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001',
+     'bbbbbbbb-0000-0000-0000-000000000001',
      now() + interval '3 days', now() + interval '3 days 1 hour', '5v5', 50, 'open');
+
+-- Free games are explicit promotions in the current pricing model. Configure
+-- the free slot with a zero-cost booking allocation and immutable $0 plan so
+-- the fixture follows the same publication path as production.
+insert into public.field_booking_blocks (
+    id, facility_id, physical_field_id, start_time, end_time,
+    wholesale_cents, max_partitions, status, source, created_by
+) values (
+    'cccccccc-0000-0000-0000-000000000001',
+    'aaaaaaaa-0000-0000-0000-000000000001',
+    'bbbbbbbb-0000-0000-0000-000000000001',
+    now() + interval '2 days', now() + interval '2 days 1 hour',
+    0, 1, 'confirmed', 'manual',
+    '22222222-2222-2222-2222-222222222222'
+);
+
+insert into public.slot_booking_allocations (
+    slot_id, booking_block_id, partition_label, allocated_cost_cents,
+    allocation_method, created_by
+) values (
+    '55550000-0000-0000-0000-000000000001',
+    'cccccccc-0000-0000-0000-000000000001',
+    'full-field', 0, 'equal',
+    '22222222-2222-2222-2222-222222222222'
+);
+
+insert into public.slot_pricing_plans (
+    slot_id, proposed_price_cents, promotion_label,
+    complimentary_spots, configured_by
+) values (
+    '55550000-0000-0000-0000-000000000001',
+    0, 'security-test-free-game', 1,
+    '22222222-2222-2222-2222-222222222222'
+);
 
 insert into public.matches (id, slot_id, host_id, skill_level, gender_mix, player_cap, min_players, status) values
     ('66660000-0000-0000-0000-000000000001', '55550000-0000-0000-0000-000000000001',
-     '22222222-2222-2222-2222-222222222222', 'all', 'mixed', 10, 0, 'open'),   -- FREE  match
+     '22222222-2222-2222-2222-222222222222', 'all', 'mixed', 10, 2, 'open'),   -- FREE  match
     ('66660000-0000-0000-0000-000000000002', '55550000-0000-0000-0000-000000000002',
-     '22222222-2222-2222-2222-222222222222', 'all', 'mixed', 10, 0, 'open');   -- PAID  match
+     '22222222-2222-2222-2222-222222222222', 'all', 'mixed', 10, 2, 'open');   -- PAID  match
 
 -- Bob has a payment on the paid match; Alice must not be able to read it.
-insert into public.payments (id, match_id, player_id, amount_cents, status) values
-    ('77770000-0000-0000-0000-000000000001', '66660000-0000-0000-0000-000000000002',
-     '22222222-2222-2222-2222-222222222222', 500, 'succeeded');
+insert into public.payments (
+    id, match_id, player_id, amount_cents, status,
+    pricing_snapshot_id, pricing_version
+)
+select
+    '77770000-0000-0000-0000-000000000001',
+    m.id,
+    '22222222-2222-2222-2222-222222222222',
+    m.price_per_player,
+    'succeeded',
+    m.pricing_snapshot_id,
+    m.pricing_version
+from public.matches m
+where m.id = '66660000-0000-0000-0000-000000000002';
 
 -- ── Become Alice (a signed-in, non-admin player) ─────────────────────────────
 set local role authenticated;
@@ -77,19 +131,21 @@ select ok(     public.match_is_free('66660000-0000-0000-0000-000000000001'),
 select ok( not public.match_is_free('66660000-0000-0000-0000-000000000002'),
     'match_is_free() is FALSE for a paid game');
 
--- 3 · Alice CAN RSVP herself to the FREE match
-select lives_ok(
+-- 3 · All joins use the server-owned join flow; direct FREE-game writes fail.
+select throws_ok(
     $$ insert into public.reservations (match_id, player_id)
        values ('66660000-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111') $$,
-    'player CAN self-RSVP to a free game');
+    '42501',
+    null,
+    'player CANNOT directly insert a free-game reservation');
 
--- 4 · Alice CANNOT RSVP herself to the PAID match (RLS blocks; only confirm-join may)
+-- 4 · Paid joins must also use the server-owned payment flow.
 select throws_ok(
     $$ insert into public.reservations (match_id, player_id)
        values ('66660000-0000-0000-0000-000000000002','11111111-1111-1111-1111-111111111111') $$,
     '42501',
     null,
-    'player CANNOT self-RSVP to a PAID game — no joining without paying');
+    'player CANNOT directly insert a paid-game reservation');
 
 -- 5 · Alice CANNOT RSVP on Bob's behalf (even for a free game)
 select throws_ok(
@@ -121,9 +177,8 @@ select throws_ok(
     'non-admin cannot call admin_set_host');
 
 -- 9 · Alice (a plain player, not a facility account) CANNOT create a facility.
---     Fails until 20260720120000_security_hardening.sql is applied (intentional
---     red → green): today create_facility_full only checks that the caller is
---     signed in, so a player can self-promote into a facility manager.
+--     The deployed operator gate prevents a player from self-promoting into a
+--     facility manager.
 select throws_ok(
     $$ select public.create_facility_full(
          '{"name":"Sneaky FC","address":"1 Main St","latitude":40.0,"longitude":-105.0,

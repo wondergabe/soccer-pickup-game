@@ -61,7 +61,7 @@ enum MatchRanker {
     /// time-based factors are deterministic under test.
     static func score(
         match: Match,
-        playerPosition: String?,
+        playerPosition: PlayerPosition?,
         playerLocation: CLLocationCoordinate2D?,
         favoriteFacilityIds: Set<UUID>,
         prefs: PlayerPrefs,
@@ -142,9 +142,9 @@ enum MatchRanker {
     }
 
     /// 1 for a keeper looking at a game that still has no confirmed keeper, else 0.
-    static func goalkeeperFactor(for match: Match, playerPosition: String?) -> Double {
-        guard isKeeper(playerPosition) else { return 0 }
-        let alreadyHasKeeper = match.confirmed.contains { isKeeper($0.position) }
+    static func goalkeeperFactor(for match: Match, playerPosition: PlayerPosition?) -> Double {
+        guard playerPosition == .goalkeeper else { return 0 }
+        let alreadyHasKeeper = match.confirmed.contains { $0.position == .goalkeeper }
         return alreadyHasKeeper ? 0 : 1
     }
 
@@ -172,9 +172,4 @@ enum MatchRanker {
         }
     }
 
-    /// Treats both roster vocabularies as "keeper" (the app has used "gk" and
-    /// "goalkeeper" in different places).
-    private static func isKeeper(_ position: String?) -> Bool {
-        position == "gk" || position == "goalkeeper"
-    }
 }

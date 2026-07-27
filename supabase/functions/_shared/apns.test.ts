@@ -28,7 +28,9 @@ Deno.test("provider JWT is ES256 and contains Apple team claims", async () => {
     true,
     ["sign", "verify"],
   );
-  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", keys.privateKey));
+  const pkcs8 = new Uint8Array(
+    await crypto.subtle.exportKey("pkcs8", keys.privateKey),
+  );
   let binary = "";
   for (const byte of pkcs8) binary += String.fromCharCode(byte);
   const privateKey = [
@@ -43,8 +45,14 @@ Deno.test("provider JWT is ES256 and contains Apple team claims", async () => {
   );
   const [header, claims, signature] = token.split(".");
 
-  assertEquals(JSON.parse(decodeBase64URL(header)), { alg: "ES256", kid: "ABC123DEFG" });
-  assertEquals(JSON.parse(decodeBase64URL(claims)), { iss: "QGPQ468D32", iat: 1_785_000_000 });
+  assertEquals(JSON.parse(decodeBase64URL(header)), {
+    alg: "ES256",
+    kid: "ABC123DEFG",
+  });
+  assertEquals(JSON.parse(decodeBase64URL(claims)), {
+    iss: "QGPQ468D32",
+    iat: 1_785_000_000,
+  });
   assertMatch(signature, /^[A-Za-z0-9_-]+$/);
 });
 

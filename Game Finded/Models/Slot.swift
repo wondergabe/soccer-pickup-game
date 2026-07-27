@@ -23,7 +23,7 @@ struct Slot: Codable, Identifiable, Hashable {
     let startTime: Date
     let endTime: Date
     let fieldSize: String      // e.g. "5v5", "6v6", "7v7"
-    let basePrice: Double      // total field fee in USD (precise money handling comes with payments)
+    let basePrice: Double      // legacy wholesale field fee in USD; never a player charge authority
     let status: String         // "open" | "claimed" | "cancelled"
     let facility: Facility?    // embedded via `facility:facilities(*)`
     /// How the slot was created. NOT NULL in the DB (defaults to `rule`); optional-

@@ -38,7 +38,7 @@ struct MatchService: MatchServicing {
         let to = iso.string(from: now.addingTimeInterval(Self.futureHorizon))
         return try await client
             .from("matches")
-            .select("*, slot:slots!inner(*, field:fields(surface), facility:facilities(*)), reservations(player_id, status, created_at, position, note, payment_deadline)")
+            .select("*, slot:slots!inner(*, field:fields(surface), facility:facilities(*)), reservations(player_id, status, created_at, position, note, payment_deadline, payment_status, exemption_reason, amount_paid_cents)")
             .in("status", values: ["open", "full"])
             .gte("slot.start_time", value: from)
             .lte("slot.start_time", value: to)
@@ -70,24 +70,14 @@ struct MatchService: MatchServicing {
             .execute()
     }
 
-    /// RSVP the current user with a position preference and optional note.
-    /// The DB assigns confirmed or waitlist automatically.
-    func join(matchId: UUID, position: String, note: String?) async throws {
-        let userId = try await client.auth.session.user.id
-        try await client
-            .from("reservations")
-            .insert(NewReservation(match_id: matchId, player_id: userId, position: position, note: note))
-            .execute()
-    }
-
-    /// Joins a full game's waitlist at no charge. The RPC locks capacity and
-    /// rejects the request if a spot reopened, preventing a paid game from being
-    /// joined through the free reservation policy during a race.
-    func joinWaitlist(matchId: UUID, position: String, note: String?) async throws {
+    /// Joins a full game's waitlist without charging. The RPC locks capacity and
+    /// rejects the request if a spot reopened, preventing an unpaid reservation
+    /// from being confirmed during a race.
+    func joinWaitlist(matchId: UUID, position: PlayerPosition, note: String?) async throws {
         try await client
             .rpc("join_match_waitlist", params: WaitlistParams(
                 p_match_id: matchId,
-                p_position: position,
+                p_position: position.rawValue,
                 p_note: note
             ))
             .execute()
@@ -162,13 +152,6 @@ struct MatchService: MatchServicing {
             try c.encode(p_min_players, forKey: .p_min_players)
             try c.encode(p_description, forKey: .p_description)
         }
-    }
-
-    private struct NewReservation: Encodable {
-        let match_id: UUID
-        let player_id: UUID
-        let position: String
-        let note: String?
     }
 
     private struct WaitlistParams: Encodable {

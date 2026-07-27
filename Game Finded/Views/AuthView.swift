@@ -78,6 +78,19 @@ struct AuthView: View {
                     primaryButton
                     toggleModeButton
                     dividerRow
+
+                    if !isSignUp {
+                        Text("Apple may create an account the first time you continue.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                        LegalConsentCheckbox(
+                            consent: $auth.consent,
+                            showsRequirement: attemptedSignUp && !auth.consent.isComplete
+                        )
+                    }
+
                     appleButton
                 }
                 .padding()
@@ -89,7 +102,8 @@ struct AuthView: View {
         }
     }
 
-    /// Sign in with Apple, gated on the sign-up side.
+    /// Sign in with Apple is always gated because Apple may create an account
+    /// even when the control is presented as "Sign in".
     ///
     /// The gate matters more here than it looks: Apple creates an account
     /// silently, with no form to submit, so without this the consent step is
@@ -105,11 +119,11 @@ struct AuthView: View {
         .frame(height: 50)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay {
-            if isSignUp && !auth.consent.isComplete {
+            if !auth.consent.isComplete {
                 Color.black.opacity(0.001)      // hit-testable, invisible
                     .contentShape(Rectangle())
                     .onTapGesture { requireConsent() }
-                    .accessibilityLabel("Sign up with Apple. Agree to the Terms of Service and Privacy Policy first.")
+                    .accessibilityLabel("Continue with Apple. Agree to the required legal documents first.")
             }
         }
     }
@@ -206,6 +220,7 @@ struct AuthView: View {
             withAnimation {
                 isSignUp.toggle()
                 attemptedSignUp = false
+                auth.consent = SignupConsent()
             }
         } label: {
             Text(isSignUp

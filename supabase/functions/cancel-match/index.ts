@@ -8,11 +8,18 @@
 // Request:  POST { match_id, reason? }   (Authorization: Bearer <jwt>)
 // Response: { ok, cancelled, refundedCount, failedCount, results } | { error }
 
-import { corsHeaders, serviceClient, stripe, userClient } from "../_shared/supabase.ts";
+import {
+  corsHeaders,
+  serviceClient,
+  stripe,
+  userClient,
+} from "../_shared/supabase.ts";
 import { refundAllConfirmed } from "../_shared/payments.ts";
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
 
   try {
     const authHeader = req.headers.get("Authorization") ?? "";
@@ -42,7 +49,14 @@ Deno.serve(async (req) => {
     }
 
     if (match.status === "cancelled") {
-      return json({ ok: true, cancelled: true, alreadyCancelled: true, refundedCount: 0, failedCount: 0, results: [] });
+      return json({
+        ok: true,
+        cancelled: true,
+        alreadyCancelled: true,
+        refundedCount: 0,
+        failedCount: 0,
+        results: [],
+      });
     }
 
     // 1) Refund everyone first.
@@ -52,13 +66,22 @@ Deno.serve(async (req) => {
     const reason = typeof body.reason === "string" && body.reason.length > 0
       ? body.reason
       : "The host cancelled this game.";
-    const { error } = await admin.rpc("cancel_match_cleanup", { p_match_id: matchId, p_reason: reason });
+    const { error } = await admin.rpc("cancel_match_cleanup", {
+      p_match_id: matchId,
+      p_reason: reason,
+    });
     if (error) throw error;
 
     // 207 flags partial refund failure so it isn't lost in a 200.
-    return json({ ok: true, cancelled: true, reason, ...summary }, summary.failedCount > 0 ? 207 : 200);
+    return json(
+      { ok: true, cancelled: true, reason, ...summary },
+      summary.failedCount > 0 ? 207 : 200,
+    );
   } catch (e) {
-    return json({ error: String((e as { message?: string })?.message ?? e) }, 500);
+    return json(
+      { error: String((e as { message?: string })?.message ?? e) },
+      500,
+    );
   }
 });
 

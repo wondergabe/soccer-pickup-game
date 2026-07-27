@@ -16,7 +16,7 @@ protocol ProfileServicing {
     func fetchIsHost() async throws -> Bool
     /// Updates the signed-in user's name, preferred position, and chosen avatar.
     /// `avatarPreset` is a `PresetAvatar` slug, or nil to fall back to initials.
-    func updateProfile(displayName: String, preferredPosition: String?, avatarPreset: String?) async throws
+    func updateProfile(displayName: String, preferredPosition: PlayerPosition?, avatarPreset: String?) async throws
     /// Persists the signed-in user's saved matchmaking preferences.
     func updatePrefs(_ prefs: PlayerPrefs) async throws
     /// Marks the signed-in user's first-run onboarding as complete.

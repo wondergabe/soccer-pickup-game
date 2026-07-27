@@ -5,14 +5,16 @@ first tracked migration, `20260713000000_payments.sql`, already depended on
 application tables that no tracked migration created.
 
 The original saved Supabase SQL Editor queries were recovered on 2026-07-27 and
-consolidated into `20260712000000_initial_schema.sql`. Fresh replay remains a
-release blocker until that migration and the full historical chain execute
+consolidated into `20260712000000_initial_schema.sql`. The recovered baseline,
+full production chain, and database security suite must continue to replay
 successfully in CI.
 
 ## Evidence captured on 2026-07-26
 
-- Production reports 37 applied migration versions. Their local files are
-  hash-locked by `supabase/deployed_migrations.sha256`.
+- The first audit found 37 applied migration versions. The 2026-07-27 release
+  preflight found 50, including the recorded baseline and twelve launch
+  migrations applied after the audit. Their local files are hash-locked by
+  `supabase/deployed_migrations.sha256`.
 - A read-only `supabase gen types typescript --linked --schema public` snapshot
   found 29 tables, 73 functions, and 3 enums in `public`.
 - The live schema contains all ten missing foundation tables: `facilities`,
@@ -132,7 +134,7 @@ Recovery is complete only when:
 - The upgrade succeeds in disposable staging without repairing production
   history.
 
-Before the first future production migration push, create and review a separate
-migration-history reconciliation plan. Production already contains the
-foundation objects, so the recovered baseline must be recorded as applied
-without executing its creation statements against production.
+The 2026-07-27 production preflight confirmed that the recovered baseline is
+already recorded as applied and that its creation statements were not pending.
+Future releases must verify that history row and must never execute the
+baseline against production.

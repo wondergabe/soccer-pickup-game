@@ -40,13 +40,11 @@ final class HealthManager {
     private(set) var setupIssue = false
 
     nonisolated private let store = HKHealthStore()
-    private let connectedKey = "healthConnected"
-
     init() {
         if !HKHealthStore.isHealthDataAvailable() {
             status = .unavailable
         } else {
-            status = UserDefaults.standard.bool(forKey: connectedKey) ? .connected : .notConnected
+            status = .notConnected
         }
     }
 
@@ -73,7 +71,6 @@ final class HealthManager {
         setupIssue = false
         do {
             try await store.requestAuthorization(toShare: [], read: readTypes)
-            UserDefaults.standard.set(true, forKey: connectedKey)
             status = .connected
             Haptics.success()
             await refresh()

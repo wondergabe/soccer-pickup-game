@@ -2,11 +2,10 @@
 //  FacilityAdminServicing.swift
 //  Game Finded
 //
-//  Contract for the read-only facility-operator surface: which facilities the
-//  signed-in user manages, and each facility's dashboard, earnings, and
-//  utilization. Every call maps to a SECURITY DEFINER reporting RPC that RLS
-//  restricts to managers (role = 'manager') or admins. Read-only by design —
-//  facility writes live in the getkickr.com portal, not the app.
+//  Contract for the facility-operator surface: reporting plus the narrow,
+//  demand-backed weekly-game approval workflow. Every call maps to a SECURITY
+//  DEFINER RPC that restricts access to managers (role = 'manager') or admins.
+//  General field, pricing, and availability writes remain in getkickr.com.
 //
 
 import Foundation
@@ -32,6 +31,13 @@ protocol FacilityAdminServicing {
     /// whether to surface the Facility section at all.
     func managedFacilities() async throws -> [Facility]
 
+    /// Admin-only list of every owner-approved facility assignment.
+    func facilityManagerAssignments() async throws -> [FacilityManagerAssignment]
+
+    /// Admin-only, idempotent approval of a registered account as a manager for
+    /// one explicit facility.
+    func approveFacilityManager(email: String, facilityId: UUID) async throws
+
     /// At-a-glance dashboard metrics for one facility.
     func dashboard(facilityId: UUID) async throws -> FacilityDashboard
 
@@ -40,4 +46,16 @@ protocol FacilityAdminServicing {
 
     /// Per-field hour-of-week utilization buckets over the trailing `weeks`.
     func utilization(facilityId: UUID, weeks: Int) async throws -> [FacilityUtilizationBucket]
+
+    /// Server-detected repeat high-fill games that are safe to promote weekly.
+    func residencyCandidates(facilityId: UUID) async throws -> [ResidencyCandidate]
+
+    /// Active or paused weekly series at this facility.
+    func recurringGameSeries(facilityId: UUID) async throws -> [RecurringGameSeries]
+
+    /// Manager approval. The server revalidates the candidate before creating it.
+    func approveResidency(facilityId: UUID, sourceMatchId: UUID) async throws
+
+    /// Stops future generation while preserving already-purchased occurrences.
+    func endResidency(id: UUID) async throws
 }

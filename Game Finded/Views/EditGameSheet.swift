@@ -2,8 +2,8 @@
 //  EditGameSheet.swift
 //  Game Finded
 //
-//  Lets a host edit an existing game's settings (skill, gender, cap, minimum,
-//  details). Prefilled from the current match.
+//  Lets a host edit non-economic game settings. Capacity and minimum attendance
+//  are price-snapshot inputs, so they stay locked after publication.
 //
 
 import SwiftUI
@@ -16,8 +16,6 @@ struct EditGameSheet: View {
 
     @State private var vibe: Vibe
     @State private var gender: String
-    @State private var cap: Int
-    @State private var minPlayers: Int
     @State private var details: String
     @State private var isSaving = false
 
@@ -26,8 +24,6 @@ struct EditGameSheet: View {
         self.onSave = onSave
         _vibe = State(initialValue: match.vibe)
         _gender = State(initialValue: match.genderMix)
-        _cap = State(initialValue: match.playerCap)
-        _minPlayers = State(initialValue: match.minPlayers)
         _details = State(initialValue: match.description ?? "")
     }
 
@@ -43,8 +39,11 @@ struct EditGameSheet: View {
                         Text("Men's").tag("mens")
                         Text("Women's").tag("womens")
                     }
-                    Stepper("Player cap: \(cap)", value: $cap, in: max(2, match.joinedCount)...30)
-                    Stepper("Minimum to play: \(minPlayers)", value: $minPlayers, in: 0...cap)
+                    LabeledContent("Format", value: GameFormat(playerCap: match.playerCap)?.title ?? "\(match.playerCap) players")
+                    LabeledContent("Minimum to play", value: "\(match.minPlayers)")
+                    Text("Format and minimum are locked with the published all-in price.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section("Details (optional)") {
@@ -52,19 +51,11 @@ struct EditGameSheet: View {
                         .lineLimit(3...6)
                 }
 
-                if cap < match.joinedCount {
-                    Section {
-                        Text("Cap can't be below the \(match.joinedCount) players already confirmed.")
-                            .font(.footnote).foregroundStyle(.orange)
-                    }
-                }
             }
             .navigationTitle("Edit Game")
             .navigationBarTitleDisplayMode(.inline)
             .sensoryFeedback(.selection, trigger: vibe)
             .sensoryFeedback(.selection, trigger: gender)
-            .sensoryFeedback(.selection, trigger: cap)
-            .sensoryFeedback(.selection, trigger: minPlayers)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -72,7 +63,13 @@ struct EditGameSheet: View {
                         Task {
                             isSaving = true
                             let trimmed = details.trimmingCharacters(in: .whitespacesAndNewlines)
-                            await onSave(vibe.storedSkillLevel, gender, cap, minPlayers, trimmed.isEmpty ? nil : trimmed)
+                            await onSave(
+                                vibe.storedSkillLevel,
+                                gender,
+                                match.playerCap,
+                                match.minPlayers,
+                                trimmed.isEmpty ? nil : trimmed
+                            )
                             isSaving = false
                             dismiss()
                         }

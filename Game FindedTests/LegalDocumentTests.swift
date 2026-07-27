@@ -2,12 +2,7 @@
 //  LegalDocumentTests.swift
 //  Game FindedTests
 //
-//  Covers the signup clickwrap gate, and pins the properties of the shipped
-//  legal documents that would be expensive to get wrong: that they parse, that
-//  their published refund windows match the ones the app actually enforces, and
-//  that the set of unresolved business decisions is exactly the set we know
-//  about — so resolving one, or adding one, is a deliberate act with a test
-//  change attached.
+//  Covers signup consent and the documents bundled directly in the app.
 //
 
 import Testing
@@ -63,27 +58,50 @@ struct LegalDocumentTests {
         #expect(!document.title.isEmpty)
         #expect(!document.version.isEmpty)
         #expect(!document.effectiveDate.isEmpty)
-        #expect(document.body.count > 4_000)
+        #expect(document.body.count > 500)
         #expect(document.url.host() == "getkickr.com")
     }
 
     @Test(arguments: LegalDocument.allCases)
     func parsesIntoBlocksStartingWithItsTitle(_ document: LegalDocument) {
         let blocks = document.blocks
-        #expect(blocks.count > 40)
+        #expect(blocks.count > 5)
         #expect(blocks.first == .heading(level: 1, text: "kickr \(document.title)"))
     }
 
     @Test(arguments: LegalDocument.allCases)
     func namesTheOperatingEntity(_ document: LegalDocument) {
         #expect(document.body.contains(AppLegal.entityName))
-        #expect(document.body.contains(AppLegal.formationState))
+        if SignupConsent.documents.contains(document) {
+            #expect(document.body.contains(AppLegal.formationState))
+        }
     }
 
     @Test func documentsAreDistinct() {
         #expect(LegalDocument.termsOfService.body != LegalDocument.privacyPolicy.body)
         #expect(LegalDocument.termsOfService.rawValue == "terms_of_service")
         #expect(LegalDocument.privacyPolicy.rawValue == "privacy_policy")
+    }
+
+    @Test(arguments: LegalDocument.allCases)
+    func publishedDocumentsContainNoDraftMarkersOrPlaceholders(_ document: LegalDocument) {
+        let body = document.body.lowercased()
+        let forbidden = [
+            "not yet effective",
+            "not approved",
+            "[counsel",
+            "[approved",
+            "[monitored",
+            "[early stoppage",
+            "[host insurance",
+            "[dmca",
+            "[notice address",
+            "placeholder text"
+        ]
+
+        for marker in forbidden {
+            #expect(!body.contains(marker))
+        }
     }
 
     // MARK: Published policy vs. enforced behavior
@@ -119,6 +137,7 @@ struct LegalDocumentTests {
         #expect(privacy.contains("do **not** collect background location"))
         // HealthManager makes no network calls.
         #expect(privacy.contains("never transmitted to our servers"))
+        #expect(!privacy.contains("pay out Host and Facility amounts"))
     }
 
     @Test func termsDisclaimScreeningTheAppDoesNotDo() {
@@ -127,40 +146,4 @@ struct LegalDocumentTests {
         #expect(terms.contains("at least **18 years old**"))
     }
 
-    // MARK: Pre-launch gate
-
-    @Test func unresolvedDecisionsAreExactlyTheKnownSet() {
-        // Every entry here is a business decision that has to be made before
-        // these documents can be published. Resolving one means deleting a line
-        // from this test — which is the point: nothing gets resolved silently,
-        // and nothing new gets added without showing up in a diff.
-        #expect(LegalDocument.termsOfService.unresolvedDecisions == [
-            "PAYOUT PROCESSOR",
-            "PAYOUT SCHEDULE",
-            "EARLY-STOPPAGE REFUND RULE",
-            "HOST INSURANCE MINIMUM",
-            "FACILITY INSURANCE MINIMUM",
-            "DMCA AGENT NAME AND ADDRESS",
-            "NOTICE MAILING ADDRESS"
-        ])
-        #expect(LegalDocument.privacyPolicy.unresolvedDecisions == [
-            "LOG RETENTION PERIOD",
-            "ACCOUNT DELETION CONTROL"
-        ])
-        #expect(LegalDocument.allCases.allSatisfy { !$0.isReadyToPublish })
-    }
-
-    @Test func markdownLinksAreNotMistakenForUnresolvedDecisions() {
-        let markdown = "See the [Privacy Policy](https://getkickr.com/privacy) and decide [A THING]."
-        #expect(LegalDocument.unresolvedDecisions(in: markdown) == ["A THING"])
-    }
-
-    @Test func unresolvedDecisionsAreDeduplicatedInDocumentOrder() {
-        let markdown = "[SECOND] then [FIRST] then [SECOND] again."
-        #expect(LegalDocument.unresolvedDecisions(in: markdown) == ["SECOND", "FIRST"])
-    }
-
-    @Test func documentWithNoBracketsIsReadyToPublish() {
-        #expect(LegalDocument.unresolvedDecisions(in: "All settled. See [docs](https://x.test).").isEmpty)
-    }
 }

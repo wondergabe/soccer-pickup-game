@@ -7,11 +7,19 @@
 // Request:  POST { paymentIntentId }   (Authorization: Bearer <jwt>)
 // Response: { ok: true }
 
-import { corsHeaders, fulfillJoin, serviceClient, stripe, userClient } from "../_shared/supabase.ts";
+import {
+  corsHeaders,
+  fulfillJoin,
+  serviceClient,
+  stripe,
+  userClient,
+} from "../_shared/supabase.ts";
 import { refundUnavailablePayment } from "../_shared/payments.ts";
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
 
   try {
     const authHeader = req.headers.get("Authorization") ?? "";
@@ -20,30 +28,45 @@ Deno.serve(async (req) => {
     if (!player) return json({ error: "Not signed in." }, 401);
 
     const { paymentIntentId } = await req.json();
-    if (!paymentIntentId) return json({ error: "Missing paymentIntentId." }, 400);
+    if (!paymentIntentId) {
+      return json({ error: "Missing paymentIntentId." }, 400);
+    }
 
     const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
-    if (intent.status !== "succeeded") return json({ error: "Payment not completed." }, 402);
+    if (intent.status !== "succeeded") {
+      return json({ error: "Payment not completed." }, 402);
+    }
 
     // The PI must belong to this user — never trust the client's identity claim.
-    if (intent.metadata?.player_id !== player.id) return json({ error: "Payment mismatch." }, 403);
+    if (intent.metadata?.player_id !== player.id) {
+      return json({ error: "Payment mismatch." }, 403);
+    }
 
     const admin = serviceClient();
     const confirmed = await fulfillJoin(admin, {
       matchId: intent.metadata.match_id,
       playerId: player.id,
       paymentIntentId: intent.id,
+      amountCents: intent.amount,
+      pricingSnapshotId: intent.metadata.pricing_snapshot_id,
+      pricingVersion: Number(intent.metadata.pricing_version) || undefined,
       position: intent.metadata.position || "any",
       note: intent.metadata.note || null,
     });
     if (!confirmed) {
       await refundUnavailablePayment(admin, stripe, intent.id);
-      return json({ error: "Your claim expired before payment completed. The charge was automatically refunded." }, 409);
+      return json({
+        error:
+          "Your claim expired before payment completed. The charge was automatically refunded.",
+      }, 409);
     }
 
     return json({ ok: true });
   } catch (e) {
-    return json({ error: String((e as { message?: string })?.message ?? e) }, 500);
+    return json(
+      { error: String((e as { message?: string })?.message ?? e) },
+      500,
+    );
   }
 });
 
