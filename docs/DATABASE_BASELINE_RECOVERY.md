@@ -45,6 +45,12 @@ successfully in CI.
   and `cms-media` bucket setup were consolidated into the baseline. Content
   seed rows and superseded write-RPC definitions were deliberately excluded;
   the deployed CMS operator migrations remain unchanged.
+- Both clean replays then passed, but the RLS suite showed that the migration
+  runner lacked the table privileges production grants before RLS evaluation.
+  A read-only `pg_default_acl` inspection confirmed matching table, sequence,
+  and function defaults for both `postgres` and `supabase_admin`. Those defaults
+  are now reproduced before the foundation objects are created, allowing the
+  existing hardening migrations to apply their targeted revokes unchanged.
 
 Generated API types are discovery evidence only. They omit policies, grants,
 indexes, triggers, constraints, extensions, and other DDL required for a

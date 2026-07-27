@@ -11,6 +11,28 @@
 -- predates the first tracked production migration and must never be executed
 -- against an existing environment that already contains these objects.
 
+-- Reproduce the Supabase-managed default privileges that were active when the
+-- original SQL Editor queries and later production migrations ran. RLS still
+-- determines row access; later migrations deliberately revoke narrower table,
+-- column, and function privileges where required.
+alter default privileges for role postgres in schema public
+  grant all on tables to anon, authenticated, service_role;
+alter default privileges for role postgres in schema public
+  grant all on sequences to anon, authenticated, service_role;
+alter default privileges for role postgres in schema public
+  revoke execute on functions from public;
+alter default privileges for role postgres in schema public
+  grant execute on functions to anon, authenticated, service_role;
+
+alter default privileges for role supabase_admin in schema public
+  grant all on tables to postgres, anon, authenticated, service_role;
+alter default privileges for role supabase_admin in schema public
+  grant all on sequences to postgres, anon, authenticated, service_role;
+alter default privileges for role supabase_admin in schema public
+  revoke execute on functions from public;
+alter default privileges for role supabase_admin in schema public
+  grant execute on functions to postgres, anon, authenticated, service_role;
+
 -- Profiles -------------------------------------------------------------------
 
 create table public.profiles (
