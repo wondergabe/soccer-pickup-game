@@ -34,6 +34,11 @@ successfully in CI.
 - The signed-in Supabase SQL Editor retained the original saved setup queries.
   Their exact schema SQL supplied the missing foundation without inferring it
   from client models or generated API types.
+- Fresh-database CI exposed one additional prerequisite that was not present in
+  the saved setup queries: `public.rls_auto_enable()`. Its exact production
+  function definition, `ensure_rls` event-trigger configuration, and final ACL
+  were recovered read-only from the live PostgreSQL catalogs and restored to
+  the baseline. The deployed migration that references it remains unchanged.
 
 Generated API types are discovery evidence only. They omit policies, grants,
 indexes, triggers, constraints, extensions, and other DDL required for a
