@@ -22,6 +22,26 @@ struct FacilityAdminService: FacilityAdminServicing {
             .value
     }
 
+    func facilityManagerAssignments() async throws -> [FacilityManagerAssignment] {
+        try await client
+            .rpc("admin_list_facility_managers")
+            .execute()
+            .value
+    }
+
+    func approveFacilityManager(email: String, facilityId: UUID) async throws {
+        try await client
+            .rpc(
+                "admin_add_manager",
+                params: ManagerApprovalParam(
+                    p_email: email,
+                    p_facility_id: facilityId,
+                    p_role: "manager"
+                )
+            )
+            .execute()
+    }
+
     func dashboard(facilityId: UUID) async throws -> FacilityDashboard {
         let rows: [FacilityDashboard] = try await client
             .rpc("facility_dashboard", params: FacilityParam(p_facility_id: facilityId))
@@ -87,6 +107,11 @@ struct FacilityAdminService: FacilityAdminServicing {
     private struct UtilizationParam: Encodable { let p_facility_id: UUID; let p_weeks: Int }
     private struct ApprovalParam: Encodable { let p_facility_id: UUID; let p_source_match_id: UUID }
     private struct ResidencyParam: Encodable { let p_residency_id: UUID }
+    private struct ManagerApprovalParam: Encodable {
+        let p_email: String
+        let p_facility_id: UUID
+        let p_role: String
+    }
 }
 
 /// The single-row reporting RPCs always return a row for a facility the caller

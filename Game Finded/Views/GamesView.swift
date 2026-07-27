@@ -113,7 +113,10 @@ struct GamesView: View {
                     Image(systemName: "plus")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Brand.primary)
-                        .frame(width: 38, height: 38)
+                        .frame(
+                            width: GameAccessibilityLayout.minimumTapTarget,
+                            height: GameAccessibilityLayout.minimumTapTarget
+                        )
                         .background(Brand.primary.opacity(0.14), in: Circle())
                 }
                 .accessibilityLabel("Host a Game")
@@ -176,7 +179,7 @@ struct GamesView: View {
 
     @ViewBuilder
     private var feed: some View {
-        let games = viewModel.visibleMatches()
+        let games = viewModel.visibleMatches().filter { $0.id != viewModel.upNextMatch?.id }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: cardSpacing, pinnedViews: [.sectionHeaders]) {
                 if let upNext = viewModel.upNextMatch {
@@ -245,17 +248,10 @@ struct GamesView: View {
                 players: viewModel.players,
                 distanceMiles: distance,
                 isFavorite: isFavorite(match),
-                onToggleFavorite: favoriteToggle(for: match),
-                onQuickJoin: quickJoin(for: match)
+                onToggleFavorite: favoriteToggle(for: match)
             )
         }
         .buttonStyle(PressableCardStyle())
-    }
-
-    /// A one-tap join closure for quick-join-eligible games, else nil (no CTA).
-    private func quickJoin(for match: Match) -> (() -> Void)? {
-        guard viewModel.quickJoinEligible(match) else { return nil }
-        return { Task { await viewModel.quickJoin(match) } }
     }
 
     private func isFavorite(_ match: Match) -> Bool {
@@ -313,7 +309,7 @@ struct GamesView: View {
         case "coed": "Co-ed"
         case "mens": "Men's"
         case "womens": "Women's"
-        default: "Type"
+        default: "Group"
         }
     }
 }
@@ -390,6 +386,7 @@ private struct UpNextHero: View {
                     } label: {
                         Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
                             .font(.subheadline.weight(.semibold))
+                            .frame(minHeight: GameAccessibilityLayout.minimumTapTarget)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(Brand.primary)
@@ -453,7 +450,10 @@ private struct PostGameCard: View {
                     Image(systemName: "xmark")
                         .font(.caption.bold())
                         .foregroundStyle(.secondary)
-                        .frame(width: 30, height: 30)
+                        .frame(
+                            width: GameAccessibilityLayout.minimumTapTarget,
+                            height: GameAccessibilityLayout.minimumTapTarget
+                        )
                         .background(Color(.tertiarySystemFill), in: Circle())
                 }
                 .buttonStyle(.plain)
@@ -475,6 +475,7 @@ private struct PostGameCard: View {
                           systemImage: "arrow.clockwise")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(minHeight: GameAccessibilityLayout.minimumTapTarget)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Brand.primary)

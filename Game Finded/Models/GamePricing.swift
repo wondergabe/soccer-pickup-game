@@ -2,8 +2,8 @@
 //  GamePricing.swift
 //  Game Finded
 //
-//  Launch-standard roster invariants. Retail money itself remains server-owned;
-//  these values keep hosting UX aligned with the supported 7v7 / 8v8 products.
+//  Labels and recommended roster values for the two most common formats.
+//  Hosting also supports other field sizes and custom capacities.
 //
 
 import Foundation

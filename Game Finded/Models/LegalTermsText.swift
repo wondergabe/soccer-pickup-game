@@ -6,8 +6,7 @@
 //
 //  Editing rules — read before touching this string:
 //
-//  • The drafter's commentary ("DRAFTING NOTES", "CONFIRM this…") is **not**
-//    part of the agreement and has been removed. Don't paste it back in.
+//  • Only the executable policy text below is rendered to players.
 //  • Section 7's refund windows mirror `MatchGuidance.RefundPolicy` exactly
 //    (full > 24h, none inside 24h). If one changes, change
 //    both — a published policy the app doesn't enforce is worse than neither.
@@ -27,7 +26,7 @@ enum LegalDocumentText {
 
     **\(AppLegal.entityName)**
 
-    **Effective Date:** Not yet effective
+    **Effective Date:** July 26, 2026
     **Last Updated:** July 26, 2026
 
     ---
@@ -57,16 +56,17 @@ enum LegalDocumentText {
 
     ## 3. What kickr Is — and What It Is Not
 
-    kickr procures or contracts for indoor field time, allocates inventory to
-    games, sets the all-in player price, schedules games, collects player
-    payments, and administers refunds under the published policy.
+    kickr operates the Platform and administers game listings, bookings,
+    rosters, player payments, and refunds. kickr may procure or contract for
+    field time, allocate that inventory to Games, schedule sessions, and set the
+    all-in player price.
 
-    [COUNSEL-APPROVED OPERATING-MODEL CHARACTERIZATION, INCLUDING WHETHER KICKR IS THE SELLER, ORGANIZER, OPERATOR, PROMOTER, SPONSOR, OR FIELD LESSEE]
-
-    A Facility's commercial relationship with kickr is governed by a separate
-    partner agreement. A Host performs the game-day responsibilities described
-    in the approved Host Addendum. Neither relationship should be characterized
-    beyond the executed agreements and counsel-approved classification.
+    Facilities independently control their premises, staff, access rules, and
+    physical conditions. Hosts perform the game-day responsibilities shown in
+    the Platform and any separate written host terms. Using the Platform does
+    not by itself create an employment, partnership, joint-venture, franchise,
+    or agency relationship between kickr and a Player, Host, or Facility. A
+    separately executed written agreement controls if it states otherwise.
 
     **Screening.** kickr does not conduct background checks, identity verification, or criminal-record screening on Players, Hosts, or Facilities. Reliability indicators and ratings shown on the Platform reflect Platform activity only — whether games ran, whether people showed up — and are **not** a representation about any person's character, fitness, skill, or safety. Where the Platform describes a Game as reliable, that refers to roster mechanics and refunds, not to supervision or participant safety.
 
@@ -116,7 +116,11 @@ enum LegalDocumentText {
 
     ### 6.3 Taxes
 
-    [COUNSEL- AND FINANCE-APPROVED TAX TREATMENT FOR THE ALL-IN PLAYER PRICE]
+    The amount shown at checkout includes any tax kickr is required to collect
+    from the Player for that transaction. kickr determines, collects, reports,
+    and remits applicable transaction taxes as required by law. Users remain
+    responsible for taxes arising from amounts they receive under a separate
+    written agreement.
 
     ### 6.4 Host benefit and Facility compensation
 
@@ -137,7 +141,7 @@ enum LegalDocumentText {
     | Player cancels **more than 24 hours** before kickoff | **Full refund** |
     | Player cancels **within 24 hours** of kickoff | **No refund** |
     | Player does not show up | No refund; repeated no-shows may result in restrictions under Section 10 |
-    | Game is stopped early for weather or safety | [EARLY-STOPPAGE REFUND RULE] |
+    | Game is stopped after play begins | No automatic refund; kickr may issue a full or partial refund or credit after reviewing the circumstances |
 
     These windows are the ones the Platform enforces automatically; the refund tier shown to you in the app before you join is the tier that applies.
 
@@ -147,13 +151,12 @@ enum LegalDocumentText {
 
     If you create Games, you additionally agree that you:
 
-    1. accept the role and classification stated in the counsel-approved Host Addendum;
-    2. will use only the venue inventory assigned by kickr and comply with all Facility rules;
-    3. will run Games as described in your listing and communicate promptly with Players;
-    4. will comply with all applicable laws, including any local permit, license, or insurance requirements;
-    5. will not discriminate against any Player on the basis of race, color, religion, national origin, sex, gender identity, sexual orientation, disability, age, or any other characteristic protected by federal, state, or local law — including the Colorado Anti-Discrimination Act, which applies to places of public accommodation;
-    6. will report injuries, incidents, and safety concerns to kickr promptly at safety@getkickr.com;
-    7. will maintain general liability insurance of at least [HOST INSURANCE MINIMUM].
+    1. will use only the venue inventory assigned by kickr and comply with all Facility rules;
+    2. will run Games as described in your listing and communicate promptly with Players;
+    3. will comply with all applicable laws, including any local permit, license, or insurance requirements;
+    4. will not discriminate against any Player on the basis of race, color, religion, national origin, sex, gender identity, sexual orientation, disability, age, or any other characteristic protected by federal, state, or local law — including the Colorado Anti-Discrimination Act, which applies to places of public accommodation;
+    5. will report injuries, incidents, and safety concerns to kickr promptly at safety@getkickr.com;
+    6. will maintain any license or insurance required by applicable law or by a separate written host agreement.
 
     kickr may remove any Game or Host from the Platform at its discretion.
 
@@ -164,7 +167,9 @@ enum LegalDocumentText {
     Facility Partner Agreement, rate card, or order form. The player app does not
     present those B2B terms as consumer clickwrap.
 
-    [COUNSEL-APPROVED FACILITY INSURANCE AND COMMERCIAL AGREEMENT REQUIREMENTS]
+    Each Facility is responsible for the condition and lawful operation of its
+    premises and for maintaining licenses and insurance required by law and its
+    separate agreement with kickr.
 
     ## 10. Code of Conduct
 
@@ -204,7 +209,11 @@ enum LegalDocumentText {
 
     ### 11.5 Copyright complaints (DMCA)
 
-    Send notices of claimed infringement to copyright@getkickr.com, attention [DMCA AGENT NAME AND ADDRESS].
+    Send notices of claimed infringement to copyright@getkickr.com. A notice
+    should identify the copyrighted work, the allegedly infringing material and
+    its location, the complaining party's contact information, a good-faith
+    statement, a statement under penalty of perjury that the notice is accurate
+    and authorized, and the sender's physical or electronic signature.
 
     ## 12. ASSUMPTION OF RISK, RELEASE, AND WAIVER
 
@@ -279,7 +288,11 @@ enum LegalDocumentText {
 
     ### 19.1 Informal resolution first
 
-    Before starting arbitration, you agree to send a written **Notice of Dispute** to legal@getkickr.com and [NOTICE MAILING ADDRESS], describing the dispute and the relief sought. We will do the same for any dispute we have with you. The parties will attempt in good faith to resolve the dispute for **60 days**. This step is a precondition to arbitration.
+    Before starting arbitration, you agree to send a written **Notice of
+    Dispute** to legal@getkickr.com, describing the dispute and the relief
+    sought. We will send any notice to the email address associated with your
+    account. The parties will attempt in good faith to resolve the dispute for
+    **60 days**. This step is a precondition to arbitration.
 
     ### 19.2 Binding arbitration
 

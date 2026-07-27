@@ -1027,7 +1027,8 @@ begin
         raise exception 'Report is already closed';
     end if;
     if v_report.assigned_moderator_id is not null
-       and v_report.assigned_moderator_id <> v_actor then
+       and v_report.assigned_moderator_id <> v_actor
+       and not public.is_admin() then
         raise exception 'Report is assigned to another moderator'
             using errcode = '42501';
     end if;
@@ -1669,9 +1670,10 @@ begin
       from public.moderation_actions
      where id = v_appeal.action_id;
 
-    -- Separation of duties: the original decision-maker cannot decide the
-    -- appeal. An administrator must reassign if staffing is limited.
-    if v_action.created_by = v_actor then
+    -- Keep reviewer separation when another moderator is available, but never
+    -- deadlock the owner-operated app. An administrator may decide an appeal
+    -- they originally handled; the rationale and audit event remain mandatory.
+    if v_action.created_by = v_actor and not public.is_admin() then
         raise exception 'Appeal requires a different reviewer' using errcode = '42501';
     end if;
 

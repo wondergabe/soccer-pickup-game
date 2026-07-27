@@ -16,8 +16,21 @@ struct HostGameForm: View {
 
     @State private var vibe: Vibe = .allLevels
     @State private var gender = "coed"
+    @State private var cap: Int
+    @State private var minPlayers: Int
     @State private var details = ""
     @State private var isSubmitting = false
+
+    init(
+        slot: Slot,
+        onHost: @escaping (_ skill: String, _ gender: String, _ cap: Int, _ minPlayers: Int, _ description: String?) async -> Void
+    ) {
+        self.slot = slot
+        self.onHost = onHost
+        let recommendedCap = Self.recommendedCapacity(for: slot.fieldSize)
+        _cap = State(initialValue: recommendedCap)
+        _minPlayers = State(initialValue: max(2, recommendedCap - 2))
+    }
 
     var body: some View {
         Form {
@@ -25,7 +38,7 @@ struct HostGameForm: View {
                 LabeledContent("Facility", value: slot.facility?.name ?? "—")
                 LabeledContent("Field", value: slot.fieldSize)
                 LabeledContent("Duration", value: "\(durationMinutes) minutes")
-                LabeledContent("Player price", value: "Server-approved all-in total")
+                LabeledContent("Player price", value: "Calculated automatically")
             }
 
             Section("Match settings") {
@@ -37,7 +50,8 @@ struct HostGameForm: View {
                     Text("Men's").tag("mens")
                     Text("Women's").tag("womens")
                 }
-                LabeledContent("Format", value: launchFormat?.title ?? "Unsupported")
+                Stepper("Player cap: \(cap)", value: $cap, in: 2...30)
+                Stepper("Minimum to play: \(minPlayers)", value: $minPlayers, in: 2...cap)
             }
 
             Section("Details (optional)") {
@@ -46,55 +60,51 @@ struct HostGameForm: View {
             }
 
             Section {
-                if let format = launchFormat {
-                    Text("Your host spot is complimentary and counts toward the "
-                         + "\(format.minimumAttendance)-player minimum. "
-                         + "\(format.minimumPaidPlayers) paid players are required.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("This slot cannot publish: launch inventory must be configured as 7v7 or 8v8.")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                }
-                if durationMinutes != 60 {
-                    Text("This slot cannot publish: launch games must be exactly 60 minutes.")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                }
+                Text("Your host spot is complimentary and counts toward the "
+                     + "\(minPlayers)-player minimum. "
+                     + "\(max(0, minPlayers - 1)) paid players are required.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Host Game")
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: vibe)
         .sensoryFeedback(.selection, trigger: gender)
+        .sensoryFeedback(.selection, trigger: cap)
+        .sensoryFeedback(.selection, trigger: minPlayers)
+        .onChange(of: cap) { _, newCap in
+            minPlayers = min(minPlayers, newCap)
+        }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Host") {
                     Task {
-                        guard let format = launchFormat else { return }
                         isSubmitting = true
                         let trimmed = details.trimmingCharacters(in: .whitespacesAndNewlines)
                         await onHost(
                             vibe.storedSkillLevel,
                             gender,
-                            format.capacity,
-                            format.minimumAttendance,
+                            cap,
+                            minPlayers,
                             trimmed.isEmpty ? nil : trimmed
                         )
                         isSubmitting = false
                     }
                 }
-                .disabled(isSubmitting || durationMinutes != 60 || launchFormat == nil)
+                .disabled(isSubmitting)
             }
         }
     }
 
-    private var launchFormat: GameFormat? {
-        GameFormat(rawValue: slot.fieldSize)
-    }
-
     private var durationMinutes: Int {
         Int(slot.endTime.timeIntervalSince(slot.startTime) / 60)
+    }
+
+    private static func recommendedCapacity(for fieldSize: String) -> Int {
+        guard let teamSize = Int(fieldSize.split(separator: "v").first ?? "") else {
+            return 12
+        }
+        return min(max(teamSize * 2, 2), 30)
     }
 }

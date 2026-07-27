@@ -2,8 +2,8 @@
 //  LegalService.swift
 //  Game Finded
 //
-//  Records signup acceptance for the documents bundled in the app and handles
-//  account-deletion requests. Document display itself is entirely local.
+//  Records signup acceptance for the documents bundled in the app and performs
+//  immediate self-service account deletion. Document display itself is local.
 //
 
 import Foundation
@@ -38,29 +38,15 @@ struct LegalService: LegalServicing {
 
     func fetchAccountDeletionPolicy() async throws -> AccountDeletionPolicy {
         .init(
-            deletionSummary: "Your kickr profile and directly associated personal information are deleted.",
-            retentionSummary: "Payment, fraud-prevention, dispute, and safety records may be retained when needed to operate the service.",
-            reservationSummary: "Future paid reservations must be cancelled or completed before deletion can finish.",
-            completionTiming: "You can track the request status on this screen."
+            deletionSummary: "Your kickr profile, account access, preferences, device registrations, and other directly associated personal information are removed or de-identified.",
+            retentionSummary: "Financial, dispute, fraud-prevention, and safety records may be retained in a de-identified form when required for legal, accounting, or service-integrity purposes.",
+            reservationSummary: "Future games you host are cancelled and their players receive full refunds. Your own future reservations are cancelled under the Refund Policy.",
+            completionTiming: "Account access is disabled immediately. Bank refunds generally appear within 5–10 business days, and deleted data may remain in encrypted backups for up to 30 days."
         )
     }
 
-    func fetchAccountDeletionRequest() async throws -> AccountDeletionRequest? {
-        let rows: [AccountDeletionRequest] = try await client
-            .from("account_deletion_requests")
-            .select("id, status, requested_at, updated_at, user_visible_status")
-            .order("requested_at", ascending: false)
-            .limit(1)
-            .execute()
-            .value
-        return rows.first
-    }
-
-    func requestAccountDeletion() async throws -> AccountDeletionRequest {
-        try await client
-            .rpc("request_account_deletion")
-            .execute()
-            .value
+    func deleteAccount() async throws {
+        try await client.functions.invoke("delete-account")
     }
 
     private struct AcceptanceParams: Encodable {

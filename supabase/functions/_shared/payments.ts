@@ -9,7 +9,7 @@
 // deno-lint-ignore-file no-explicit-any
 import Stripe from "https://esm.sh/stripe@16?target=deno";
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { remainingRefundCents } from "./refund.ts";
+import { remainingRefundCents, shouldSkipUnavailableRefund } from "./refund.ts";
 
 export interface RefundResult {
   paymentId: string;
@@ -36,12 +36,23 @@ export async function refundUnavailablePayment(
 ): Promise<void> {
   const { data: payment, error: paymentError } = await admin
     .from("payments")
-    .select("id, amount_cents, refunded_cents, refund_status")
+    .select("id, amount_cents, refunded_cents, refunded_at, refund_status")
     .eq("stripe_payment_intent_id", paymentIntentId)
     .maybeSingle();
   if (paymentError) throw paymentError;
 
-  if (payment && remainingRefundCents(payment.amount_cents, payment.refunded_cents) === 0) return;
+  // `refunded_at` is also the terminal marker for an intentional zero-refund
+  // leave. A delayed Stripe success webhook must not overturn that decision.
+  if (
+    payment &&
+    shouldSkipUnavailableRefund(
+      payment.amount_cents,
+      payment.refunded_cents,
+      payment.refunded_at,
+    )
+  ) {
+    return;
+  }
 
   const refund = await stripe.refunds.create(
     { payment_intent: paymentIntentId },
@@ -68,7 +79,9 @@ export async function refundAllConfirmed(
 ): Promise<RefundSummary> {
   const { data: payments, error: paymentsError } = await admin
     .from("payments")
-    .select("id, player_id, amount_cents, stripe_payment_intent_id, status, refund_status, refunded_cents")
+    .select(
+      "id, player_id, amount_cents, stripe_payment_intent_id, status, refund_status, refunded_cents",
+    )
     .eq("match_id", matchId)
     .eq("status", "succeeded");
 
@@ -77,11 +90,19 @@ export async function refundAllConfirmed(
   const results: RefundResult[] = [];
 
   for (const p of payments ?? []) {
-    const remainingCents = remainingRefundCents(p.amount_cents, p.refunded_cents);
+    const remainingCents = remainingRefundCents(
+      p.amount_cents,
+      p.refunded_cents,
+    );
 
     // Already fully refunded on a prior run — skip (idempotent).
     if (remainingCents === 0) {
-      results.push({ paymentId: p.id, playerId: p.player_id, status: "refunded", amountCents: p.amount_cents });
+      results.push({
+        paymentId: p.id,
+        playerId: p.player_id,
+        status: "refunded",
+        amountCents: p.amount_cents,
+      });
       continue;
     }
 
@@ -98,7 +119,9 @@ export async function refundAllConfirmed(
         paymentId: p.id,
         playerId: p.player_id,
         status: "failed",
-        error: ledgerError ? `${message} Ledger update failed: ${ledgerError.message}` : message,
+        error: ledgerError
+          ? `${message} Ledger update failed: ${ledgerError.message}`
+          : message,
       });
       continue;
     }
@@ -117,8 +140,17 @@ export async function refundAllConfirmed(
         stripe_refund_id: refund.id,
         refund_error: null,
       }).eq("id", p.id);
-      if (ledgerError) throw new Error(`Stripe refunded successfully, but the ledger update failed: ${ledgerError.message}`);
-      results.push({ paymentId: p.id, playerId: p.player_id, status: "refunded", amountCents: p.amount_cents });
+      if (ledgerError) {
+        throw new Error(
+          `Stripe refunded successfully, but the ledger update failed: ${ledgerError.message}`,
+        );
+      }
+      results.push({
+        paymentId: p.id,
+        playerId: p.player_id,
+        status: "refunded",
+        amountCents: p.amount_cents,
+      });
     } catch (e) {
       // Record the failure — surfaced to the caller, never swallowed. Continue so
       // one bad refund doesn't strand the rest.
@@ -132,7 +164,9 @@ export async function refundAllConfirmed(
         paymentId: p.id,
         playerId: p.player_id,
         status: "failed",
-        error: ledgerError ? `${message} Ledger update failed: ${ledgerError.message}` : message,
+        error: ledgerError
+          ? `${message} Ledger update failed: ${ledgerError.message}`
+          : message,
       });
     }
   }

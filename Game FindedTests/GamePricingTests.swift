@@ -10,6 +10,7 @@ import Foundation
 import Testing
 @testable import Game_Finded
 
+@MainActor
 struct GamePricingTests {
 
     @Test func match_usesServerPriceSnapshotInsteadOfWholesaleSlotMath() throws {
@@ -24,7 +25,7 @@ struct GamePricingTests {
             "min_players": 12,
             "description": null,
             "status": "open",
-            "price_per_player": 1499,
+            "price_per_player_cents": 1499,
             "pricing_snapshot_id": "33333333-3333-3333-3333-333333333333",
             "pricing_version": 4,
             "slot": {

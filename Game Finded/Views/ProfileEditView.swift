@@ -16,7 +16,7 @@ struct ProfileEditView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var name: String
-    @State private var position: String?
+    @State private var position: PlayerPosition?
     @State private var avatarPreset: String?
     @State private var isSaving = false
     @State private var errorMessage: String?
@@ -65,11 +65,10 @@ struct ProfileEditView: View {
 
                 Section("Preferred position") {
                     Picker("Position", selection: $position) {
-                        Text("No preference").tag(String?.none)
-                        Text("ST").tag(String?("st"))
-                        Text("CM").tag(String?("cm"))
-                        Text("CB").tag(String?("cb"))
-                        Text("GK").tag(String?("gk"))
+                        Text("No preference").tag(PlayerPosition?.none)
+                        ForEach(PlayerPosition.allCases) { option in
+                            Text(option.shortLabel).tag(PlayerPosition?(option))
+                        }
                     }
                     .pickerStyle(.segmented)
                 }

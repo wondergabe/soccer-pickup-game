@@ -16,11 +16,13 @@ export function reconciliationWindow(
   now = new Date(),
 ): ReconciliationWindow {
   const runDate = requestedDate == null
-    ? utcDateString(new Date(Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate() - 1,
-    )))
+    ? utcDateString(
+      new Date(Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate() - 1,
+      )),
+    )
     : validateDateString(requestedDate);
 
   const start = new Date(`${runDate}T00:00:00.000Z`);
@@ -36,7 +38,8 @@ export function findingDedupeKey(
   paymentIntentId?: string | null,
   ledgerPaymentId?: string | null,
 ): string {
-  const subject = paymentIntentId || (ledgerPaymentId ? `ledger:${ledgerPaymentId}` : "unknown");
+  const subject = paymentIntentId ||
+    (ledgerPaymentId ? `ledger:${ledgerPaymentId}` : "unknown");
   return `${kind}:${subject}`;
 }
 
@@ -48,7 +51,11 @@ export function amountsDiffer(
 }
 
 export function isMissingStripeResource(error: unknown): boolean {
-  const candidate = error as { code?: unknown; statusCode?: unknown; raw?: { code?: unknown } };
+  const candidate = error as {
+    code?: unknown;
+    statusCode?: unknown;
+    raw?: { code?: unknown };
+  };
   return candidate?.code === "resource_missing" ||
     candidate?.raw?.code === "resource_missing" ||
     candidate?.statusCode === 404;

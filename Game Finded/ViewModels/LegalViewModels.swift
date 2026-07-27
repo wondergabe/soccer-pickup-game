@@ -19,9 +19,8 @@ final class AccountDeletionViewModel {
 
     private(set) var state: State = .loading
     private(set) var policy: AccountDeletionPolicy?
-    private(set) var request: AccountDeletionRequest?
     var actionError: String?
-    var isRequesting = false
+    var isDeleting = false
 
     private let legalService: LegalServicing
 
@@ -32,11 +31,7 @@ final class AccountDeletionViewModel {
     func load() async {
         state = .loading
         do {
-            async let policyRead = legalService.fetchAccountDeletionPolicy()
-            async let requestRead = legalService.fetchAccountDeletionRequest()
-            let (loadedPolicy, loadedRequest) = try await (policyRead, requestRead)
-            policy = loadedPolicy
-            request = loadedRequest
+            policy = try await legalService.fetchAccountDeletionPolicy()
             state = .loaded
         } catch {
             state = .error("Account deletion information is not available right now.")
@@ -44,16 +39,16 @@ final class AccountDeletionViewModel {
     }
 
     @discardableResult
-    func requestDeletion() async -> Bool {
+    func deleteAccount() async -> Bool {
         actionError = nil
-        isRequesting = true
-        defer { isRequesting = false }
+        isDeleting = true
+        defer { isDeleting = false }
         do {
-            request = try await legalService.requestAccountDeletion()
+            try await legalService.deleteAccount()
             Haptics.success()
             return true
         } catch {
-            actionError = "Your deletion request could not be submitted. Please try again."
+            actionError = "Account deletion could not be completed. Please try again."
             return false
         }
     }

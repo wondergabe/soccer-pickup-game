@@ -41,15 +41,20 @@ interface LedgerRow {
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
-  const secret = Deno.env.get("CRON_SECRET");
-  if (!secret || req.headers.get("x-cron-secret") !== secret) {
-    return json({ error: "Forbidden." }, 403);
-  }
-
   try {
+    const admin = serviceClient();
+    const suppliedSecret = req.headers.get("x-cron-secret") ?? "";
+    const { data: authorized, error: authError } = await admin.rpc(
+      "verify_minimum_enforcer_secret",
+      { p_secret: suppliedSecret },
+    );
+    if (authError) {
+      return json({ error: "Authorization check failed." }, 500);
+    }
+    if (authorized !== true) return json({ error: "Forbidden." }, 403);
+
     const body = await req.json().catch(() => ({}));
     const window = reconciliationWindow(body?.date);
-    const admin = serviceClient();
     const seenPI = new Set<string>();
     const counts: Counts = {
       recovered: 0,
@@ -111,7 +116,8 @@ Deno.serve(async (req) => {
           matchId: ledger.match_id,
           playerId: ledger.player_id,
           ledgerAmountCents: ledger.amount_cents,
-          detail: "A succeeded ledger row has no Stripe PaymentIntent reference.",
+          detail:
+            "A succeeded ledger row has no Stripe PaymentIntent reference.",
         });
         continue;
       }
@@ -136,7 +142,9 @@ Deno.serve(async (req) => {
           matchId: ledger.match_id,
           playerId: ledger.player_id,
           ledgerAmountCents: ledger.amount_cents,
-          detail: `Ledger says succeeded but Stripe retrieval failed: ${message(error)}`,
+          detail: `Ledger says succeeded but Stripe retrieval failed: ${
+            message(error)
+          }`,
         });
         continue;
       }
@@ -162,8 +170,10 @@ async function inspectIntent(
   runDate: string,
   counts: Counts,
 ): Promise<void> {
-  const matchId: string | null = ledger?.match_id ?? pi.metadata?.match_id ?? null;
-  const playerId: string | null = ledger?.player_id ?? pi.metadata?.player_id ?? null;
+  const matchId: string | null = ledger?.match_id ?? pi.metadata?.match_id ??
+    null;
+  const playerId: string | null = ledger?.player_id ?? pi.metadata?.player_id ??
+    null;
   const stripeRefunded = Number(
     pi.latest_charge && typeof pi.latest_charge === "object"
       ? pi.latest_charge.amount_refunded ?? 0
@@ -255,6 +265,9 @@ async function inspectIntent(
       matchId,
       playerId,
       paymentIntentId: pi.id,
+      amountCents: Number(pi.amount),
+      pricingSnapshotId: pi.metadata?.pricing_snapshot_id || undefined,
+      pricingVersion: Number(pi.metadata?.pricing_version) || undefined,
       position: pi.metadata?.position || "any",
       note: pi.metadata?.note || null,
     });
@@ -271,7 +284,8 @@ async function inspectIntent(
       playerId,
       stripeAmountCents: Number(pi.amount ?? 0),
       ledgerAmountCents: ledger.amount_cents,
-      detail: "Restored a missing confirmed reservation from a succeeded payment.",
+      detail:
+        "Restored a missing confirmed reservation from a succeeded payment.",
       resolved: true,
     });
   } catch (error) {
@@ -286,12 +300,18 @@ async function inspectIntent(
       playerId,
       stripeAmountCents: Number(pi.amount ?? 0),
       ledgerAmountCents: ledger.amount_cents,
-      detail: `Succeeded payment has no confirmed reservation; recovery failed: ${message(error)}`,
+      detail:
+        `Succeeded payment has no confirmed reservation; recovery failed: ${
+          message(error)
+        }`,
     });
   }
 }
 
-async function ledgerForIntent(admin: any, paymentIntentId: string): Promise<LedgerRow | null> {
+async function ledgerForIntent(
+  admin: any,
+  paymentIntentId: string,
+): Promise<LedgerRow | null> {
   const { data, error } = await admin
     .from("payments")
     .select(
@@ -339,7 +359,9 @@ async function log(admin: any, finding: Finding): Promise<void> {
     resolved,
     resolved_at: resolved ? now : null,
     resolved_by: null,
-    resolution_note: resolved ? "Automatically recovered by reconciliation." : null,
+    resolution_note: resolved
+      ? "Automatically recovered by reconciliation."
+      : null,
     last_seen_at: now,
   }, { onConflict: "dedupe_key" });
   if (error) throw error;

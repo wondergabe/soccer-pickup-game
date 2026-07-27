@@ -65,7 +65,7 @@ struct SupportCaseViewModelTests {
         let context = SupportCaseContext.payment(payment)
 
         #expect(context.paymentID == payment.id)
-        #expect(context.paymentDisplay == payment.statusLabel)
+        #expect(context.paymentDisplay == "\(payment.facilityName) · \(payment.statusLabel)")
         #expect(context.sourceSurface == .paymentHistory)
     }
 

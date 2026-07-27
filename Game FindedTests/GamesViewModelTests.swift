@@ -63,6 +63,89 @@ struct GamesViewModelTests {
         if case .error = vm.state {} else { Issue.record("Expected .error, got \(vm.state)") }
     }
 
+    @Test func loadHostInventoryFailure_doesNotBlockPlayerCheckout() async {
+        let game = Fixtures.match()
+        let match = MockMatchService()
+        match.openMatchesResult = .success([game])
+        let slots = MockSlotService()
+        slots.slotsResult = .failure(TestError.notStubbed)
+        let payments = MockPaymentService()
+        let vm = makeVM(match: match, slot: slots, payments: payments)
+
+        await vm.load()
+        let joined = await vm.join(game, position: .midfield, note: nil)
+
+        #expect(vm.hasVerifiedLatest)
+        #expect(joined)
+        #expect(payments.payAndJoinCallCount == 1)
+    }
+
+    @Test func load_recoversInterruptedPaymentFromSupabaseLedger() async {
+        let game = Fixtures.match()
+        let match = MockMatchService()
+        match.openMatchesResult = .success([game])
+        let payments = MockPaymentService()
+        payments.recoveryResult = .success([game.id: .pending])
+        let vm = makeVM(match: match, payments: payments)
+
+        await vm.load()
+
+        #expect(vm.hasVerifiedLatest)
+        #expect(vm.joinState(for: game.id) == .paymentPending)
+        #expect(payments.fetchRecoveryCallCount == 1)
+    }
+
+    @Test func load_failedAttemptRemainsImmediatelyRetryable() async {
+        let game = Fixtures.match()
+        let match = MockMatchService()
+        match.openMatchesResult = .success([game])
+        let payments = MockPaymentService()
+        payments.recoveryResult = .success([game.id: .failed])
+        let vm = makeVM(match: match, payments: payments)
+        await vm.load()
+
+        if case .failed = vm.joinState(for: game.id) {} else {
+            Issue.record("Expected a retryable failed payment state.")
+        }
+
+        let joined = await vm.join(game, position: .midfield, note: nil)
+        #expect(joined)
+        #expect(payments.payAndJoinCallCount == 1)
+    }
+
+    @Test func load_paymentRecoveryFailureDisablesPaidMutation() async {
+        let game = Fixtures.match()
+        let match = MockMatchService()
+        match.openMatchesResult = .success([game])
+        let payments = MockPaymentService()
+        payments.recoveryResult = .failure(TestError.notStubbed)
+        let vm = makeVM(match: match, payments: payments)
+
+        await vm.load()
+        let joined = await vm.join(game, position: .midfield, note: nil)
+
+        #expect(!vm.hasVerifiedLatest)
+        #expect(joined == false)
+        #expect(payments.payAndJoinCallCount == 0)
+        if case .error = vm.state {} else {
+            Issue.record("Expected feed verification to fail closed.")
+        }
+    }
+
+    @Test func load_confirmedReservationWinsOverStalePaymentRecovery() async {
+        let session = MockSession()
+        let game = Fixtures.match(confirmedUser: session.userID)
+        let match = MockMatchService()
+        match.openMatchesResult = .success([game])
+        let payments = MockPaymentService()
+        payments.recoveryResult = .success([game.id: .pending])
+        let vm = makeVM(match: match, session: session, payments: payments)
+
+        await vm.load()
+
+        #expect(vm.joinState(for: game.id) == .confirmed)
+    }
+
     // MARK: Join → schedule reminder
 
     @Test func join_futureGame_schedulesGameAndHealthTrackingReminders() async {
@@ -70,10 +153,11 @@ struct GamesViewModelTests {
         let notifications = MockNotificationService()
         let game = Fixtures.match(startInHours: 24)
         let vm = makeVM(match: match, notifications: notifications)
+        match.openMatchesResult = .success([game])
+        await vm.load()
 
-        await vm.join(game, position: "cm", note: nil)
+        await vm.join(game, position: .midfield, note: nil)
 
-        #expect(match.joinCallCount == 1)
         #expect(notifications.scheduled.contains { $0.id == game.id.uuidString })
         #expect(notifications.scheduled.contains { $0.id == "health-\(game.id.uuidString)" })
     }
@@ -81,9 +165,12 @@ struct GamesViewModelTests {
     @Test func join_gameSoonerThanTwoHours_stillSchedulesFifteenMinuteHealthReminder() async {
         let notifications = MockNotificationService()
         let game = Fixtures.match(startInHours: 1)   // remind-at is in the past
-        let vm = makeVM(notifications: notifications)
+        let match = MockMatchService()
+        match.openMatchesResult = .success([game])
+        let vm = makeVM(match: match, notifications: notifications)
+        await vm.load()
 
-        await vm.join(game, position: "cm", note: nil)
+        await vm.join(game, position: .midfield, note: nil)
 
         #expect(notifications.scheduled.count == 1)
         #expect(notifications.scheduled.first?.id == "health-\(game.id.uuidString)")
@@ -93,13 +180,16 @@ struct GamesViewModelTests {
 
     @Test func join_failure_setsErrorAndDoesNotSchedule() async {
         let match = MockMatchService()
-        match.mutationError = TestError.notStubbed
+        let payments = MockPaymentService()
+        payments.payError = TestError.notStubbed
         let notifications = MockNotificationService()
-        let vm = makeVM(match: match, notifications: notifications)
+        let game = Fixtures.match()
+        match.openMatchesResult = .success([game])
+        let vm = makeVM(match: match, notifications: notifications, payments: payments)
+        await vm.load()
 
-        await vm.join(Fixtures.match(), position: "cm", note: nil)
+        await vm.join(game, position: .midfield, note: nil)
 
-        #expect(match.joinCallCount == 0)
         #expect(notifications.scheduled.isEmpty)
         #expect(vm.actionError != nil)
     }
@@ -112,16 +202,63 @@ struct GamesViewModelTests {
         let notifications = MockNotificationService()
         let game = Fixtures.match(startInHours: 24, pricePerPlayerCents: 1_499)
         let vm = makeVM(match: match, notifications: notifications, payments: payments)
+        match.openMatchesResult = .success([game])
+        await vm.load()
 
-        await vm.join(game, position: "cm", note: "hi")
+        await vm.join(game, position: .midfield, note: "hi")
 
         #expect(payments.payAndJoinCallCount == 1)
         #expect(payments.lastArgs?.matchId == game.id)
         #expect(payments.lastArgs?.expectedPriceCents == 1_499)
         #expect(payments.lastArgs?.pricingVersion == game.pricingVersion)
-        #expect(match.joinCallCount == 0)   // paid path skips the direct insert
         #expect(notifications.scheduled.contains { $0.id == game.id.uuidString })
         #expect(vm.actionError == nil)
+        #expect(vm.joinState(for: game.id) == .confirmed)
+    }
+
+    @Test func join_doubleTap_startsOnlyOnePaymentAttempt() async {
+        let match = MockMatchService()
+        let payments = MockPaymentService()
+        payments.suspendPayAndJoin = true
+        let game = Fixtures.match(startInHours: 24)
+        match.openMatchesResult = .success([game])
+        let vm = makeVM(match: match, payments: payments)
+        await vm.load()
+
+        let firstJoin = Task {
+            await vm.join(game, position: .midfield, note: "Keep this input")
+        }
+        await payments.waitUntilPayAndJoinStarted()
+
+        #expect(vm.joinState(for: game.id) == .creatingPayment)
+        let secondResult = await vm.join(game, position: .goalkeeper, note: "Duplicate")
+        #expect(secondResult == false)
+        #expect(payments.payAndJoinCallCount == 1)
+
+        payments.resumePayAndJoin()
+        #expect(await firstJoin.value == true)
+        #expect(payments.payAndJoinCallCount == 1)
+    }
+
+    @Test func join_confirmationVerificationFailure_neverReportsSuccess() async {
+        let match = MockMatchService()
+        let payments = MockPaymentService()
+        let notifications = MockNotificationService()
+        payments.payErrorAfterProgress = PaymentError.failed(
+            "Your payment is being reconciled. Refresh this game to check your spot."
+        )
+        let game = Fixtures.match(startInHours: 24)
+        match.openMatchesResult = .success([game])
+        let vm = makeVM(match: match, notifications: notifications, payments: payments)
+        await vm.load()
+
+        let result = await vm.join(game, position: .midfield, note: "Preserved by the sheet")
+
+        #expect(result == false)
+        if case .failed = vm.joinState(for: game.id) {} else {
+            Issue.record("Expected confirmation verification failure to remain unconfirmed.")
+        }
+        #expect(notifications.scheduled.isEmpty)
     }
 
     @Test func join_paidGame_userCancels_isSilentNoOp() async {
@@ -129,23 +266,33 @@ struct GamesViewModelTests {
         let payments = MockPaymentService()
         payments.payError = PaymentError.cancelled
         let notifications = MockNotificationService()
+        let game = Fixtures.match(basePrice: 180)
+        match.openMatchesResult = .success([game])
         let vm = makeVM(match: match, notifications: notifications, payments: payments)
+        await vm.load()
 
-        await vm.join(Fixtures.match(basePrice: 180), position: "cm", note: nil)
+        await vm.join(game, position: .midfield, note: nil)
 
-        #expect(match.joinCallCount == 0)
         #expect(notifications.scheduled.isEmpty)
         #expect(vm.actionError == nil)   // cancelling Apple Pay is not an error
+        #expect(vm.joinState(for: game.id) == .reviewing)
     }
 
     @Test func join_paidGame_failure_setsError() async {
         let payments = MockPaymentService()
         payments.payError = PaymentError.failed("Your card was declined.")
-        let vm = makeVM(payments: payments)
+        let match = MockMatchService()
+        let game = Fixtures.match(basePrice: 180)
+        match.openMatchesResult = .success([game])
+        let vm = makeVM(match: match, payments: payments)
+        await vm.load()
 
-        await vm.join(Fixtures.match(basePrice: 180), position: "cm", note: nil)
+        await vm.join(game, position: .midfield, note: nil)
 
         #expect(vm.actionError != nil)
+        if case .failed = vm.joinState(for: game.id) {} else {
+            Issue.record("Expected a retryable per-game failure state.")
+        }
     }
 
     @Test func join_stalePrice_requiresRefreshAndNeverFallsBackToWholesale() async {
@@ -153,10 +300,12 @@ struct GamesViewModelTests {
         let payments = MockPaymentService()
         payments.payError = PaymentError.priceChanged
         let vm = makeVM(match: match, payments: payments)
+        let game = Fixtures.match(pricePerPlayerCents: 1_499)
+        match.openMatchesResult = .success([game])
+        await vm.load()
 
-        await vm.join(Fixtures.match(pricePerPlayerCents: 1_499), position: "cm", note: nil)
+        await vm.join(game, position: .midfield, note: nil)
 
-        #expect(match.joinCallCount == 0)
         #expect(vm.actionError?.contains("price changed") == true)
     }
 
@@ -168,31 +317,44 @@ struct GamesViewModelTests {
         game.pricePerPlayerCents = nil
         game.pricingSnapshotId = nil
         game.pricingVersion = nil
+        match.openMatchesResult = .success([game])
+        await vm.load()
 
-        await vm.join(game, position: "cm", note: nil)
+        await vm.join(game, position: .midfield, note: nil)
 
-        #expect(match.joinCallCount == 0)
         #expect(payments.payAndJoinCallCount == 0)
         #expect(vm.actionError?.contains("unavailable") == true)
     }
 
-    @Test func join_freeGame_usesDirectInsertNotPayment() async {
+    @Test func join_zeroPriceGame_isRejectedWithoutMutation() async {
         let match = MockMatchService()
         let payments = MockPaymentService()
         let vm = makeVM(match: match, payments: payments)
+        let game = Fixtures.match(basePrice: 0, pricePerPlayerCents: 0)
+        match.openMatchesResult = .success([game])
+        await vm.load()
 
-        await vm.join(Fixtures.match(basePrice: 0), position: "cm", note: nil)
+        await vm.join(
+            game,
+            position: .midfield,
+            note: nil
+        )
 
-        #expect(match.joinCallCount == 1)
         #expect(payments.payAndJoinCallCount == 0)
+        #expect(vm.actionError != nil)
     }
 
     // MARK: Leave / cancel → cancel reminder
 
     @Test func leave_cancelsReminder() async {
+        let me = UUID()
+        let session = MockSession(); session.userID = me
+        let match = MockMatchService()
         let notifications = MockNotificationService()
-        let game = Fixtures.match()
-        let vm = makeVM(notifications: notifications)
+        let game = Fixtures.match(confirmedUser: me, hostId: me)
+        match.openMatchesResult = .success([game])
+        let vm = makeVM(match: match, session: session, notifications: notifications)
+        await vm.load()
 
         await vm.leave(game)
 
@@ -457,13 +619,13 @@ struct GamesViewModelTests {
         #expect(payments.lastPreviewMatchId == game.id)
     }
 
-    @Test func leaveFreeReservation_usesPlainLeave() async {
+    @Test func leaveHostExemption_usesPlainLeave() async {
         let me = UUID()
         let session = MockSession(); session.userID = me
         let match = MockMatchService()
         let payments = MockPaymentService()
-        let free = Fixtures.match(confirmedUser: me, basePrice: 0)   // free game
-        match.openMatchesResult = .success([free])
+        let hosted = Fixtures.match(confirmedUser: me, hostId: me)
+        match.openMatchesResult = .success([hosted])
         let vm = makeVM(match: match, session: session, payments: payments)
         await vm.load()
 
@@ -481,14 +643,18 @@ struct GamesViewModelTests {
         let session = MockSession(); session.userID = me
         let payments = MockPaymentService()
         let match = MockMatchService()
-        // After the claim + reload, the server reports the spot confirmed.
-        match.openMatchesResult = .success([Fixtures.match(id: mid, confirmedUser: me, basePrice: 180)])
         let vm = makeVM(match: match, session: session, payments: payments)
 
         // The player currently holds a promoted, unpaid spot.
         let pending = Fixtures.match(id: mid, pendingUser: me,
                                      paymentDeadline: Date().addingTimeInterval(1800), basePrice: 180)
-        await vm.payForClaim(pending)
+        match.openMatchesResult = .success([pending])
+        await vm.load()
+        // After payment, the server-authoritative reload reports confirmation.
+        match.openMatchesResult = .success([
+            Fixtures.match(id: mid, confirmedUser: me, basePrice: 180)
+        ])
+        await vm.payForClaim(vm.matches.first!)
 
         #expect(payments.payForClaimCallCount == 1)
         #expect(payments.lastClaimMatchId == mid)
@@ -500,9 +666,17 @@ struct GamesViewModelTests {
         let session = MockSession(); session.userID = me
         let payments = MockPaymentService()
         payments.claimError = PaymentError.cancelled
-        let vm = makeVM(session: session, payments: payments)
+        let match = MockMatchService()
+        let pending = Fixtures.match(
+            pendingUser: me,
+            paymentDeadline: Date().addingTimeInterval(1800),
+            basePrice: 180
+        )
+        match.openMatchesResult = .success([pending])
+        let vm = makeVM(match: match, session: session, payments: payments)
+        await vm.load()
 
-        await vm.payForClaim(Fixtures.match(pendingUser: me, basePrice: 180))
+        await vm.payForClaim(vm.matches.first!)
 
         #expect(payments.payForClaimCallCount == 0)   // threw before recording
         #expect(vm.actionError == nil)                // cancelling Apple Pay isn't an error
@@ -528,72 +702,35 @@ struct GamesViewModelTests {
         #expect(game.joinedCount == 0)            // …but isn't a confirmed player
     }
 
-    // MARK: Quick join (instant one-tap)
-
-    @Test func quickJoin_usesPrefsArgsAndPayAndJoin_neverPlainJoin() async {
-        let me = UUID()
-        let session = MockSession(); session.userID = me
-        let profile = MockProfileService()
-        profile.myProfileResult = .success(Fixtures.profile(
-            prefs: Fixtures.playerPrefs(defaultPosition: "gk", defaultNote: "Call me Gabe")))
-        let matchSvc = MockMatchService()
-        matchSvc.openMatchesResult = .success([Fixtures.match(basePrice: 180)])   // spots left, paid
-        let payments = MockPaymentService()
-        let vm = makeVM(match: matchSvc, profile: profile, session: session, payments: payments)
-        await vm.load()
-        let game = vm.matches.first!
-
-        #expect(vm.quickJoinEligible(game) == true)
-        await vm.quickJoin(game)
-
-        #expect(payments.payAndJoinCallCount == 1)
-        #expect(payments.lastArgs?.position == "gk")
-        #expect(payments.lastArgs?.note == "Call me Gabe")
-        #expect(matchSvc.joinCallCount == 0)   // never a plain join for a paid game
-    }
-
-    @Test func quickJoinEligible_falseWithoutDefaultPosition() async {
-        let me = UUID()
-        let session = MockSession(); session.userID = me
-        let profile = MockProfileService()
-        profile.myProfileResult = .success(Fixtures.profile(prefs: nil))   // no saved prefs
-        let matchSvc = MockMatchService()
-        matchSvc.openMatchesResult = .success([Fixtures.match(basePrice: 180)])
-        let vm = makeVM(match: matchSvc, profile: profile, session: session)
-        await vm.load()
-
-        #expect(vm.quickJoinEligible(vm.matches.first!) == false)
-    }
-
-    // MARK: Remember-my-position writes prefs
+    // MARK: Default position writes to Supabase
 
     @Test func rememberDefaultPosition_writesPrefs() async {
         let profile = MockProfileService()
         let vm = makeVM(profile: profile)
 
-        await vm.rememberDefaultPosition("gk", note: "Left foot")
+        await vm.rememberDefaultPosition(.goalkeeper)
 
         #expect(profile.updatedPrefs.count == 1)
-        #expect(profile.updatedPrefs.first?.defaultPosition == "gk")
-        #expect(profile.updatedPrefs.first?.defaultNote == "Left foot")
-        #expect(vm.prefs.defaultPosition == "gk")
+        #expect(profile.updatedPrefs.first?.defaultPosition == .goalkeeper)
+        #expect(vm.prefs.defaultPosition == .goalkeeper)
     }
 
-    // MARK: Waitlist join is free
+    // MARK: Waitlist join does not charge until a spot is offered
 
-    @Test func joinWhenFull_joinsWaitlistFree_noPaymentCall() async {
+    @Test func joinWhenFull_joinsWaitlistWithoutCharge_noPaymentCall() async {
         let session = MockSession()
         let matchSvc = MockMatchService()
         let payments = MockPaymentService()
         let full = Fixtures.match(confirmedCount: 12, basePrice: 180)   // cap 12 → full
         let vm = makeVM(match: matchSvc, session: session, payments: payments)
+        matchSvc.openMatchesResult = .success([full])
+        await vm.load()
 
         #expect(full.isFull == true)
-        await vm.join(full, position: "cm", note: nil)
+        await vm.join(full, position: .midfield, note: nil)
 
         #expect(payments.payAndJoinCallCount == 0)   // no charge to join a waitlist
         #expect(matchSvc.joinWaitlistCallCount == 1) // server-ordered waitlist RPC
-        #expect(matchSvc.joinCallCount == 0)
     }
 
     // MARK: "Changed my mind" undo visibility
@@ -657,19 +794,16 @@ struct GamesViewModelTests {
                 == [.promotedToClaim(matchId: mid, deadline: deadline)])
     }
 
-    @Test func diff_promotedDirectToConfirmed() {
+    @Test func diff_waitlistCannotPromoteDirectlyToConfirmed() {
         let me = UUID(); let mid = UUID()
         let previous = [Fixtures.match(id: mid, waitlistUser: me)]
         let current = [Fixtures.match(id: mid, confirmedUser: me)]
 
-        #expect(RosterPromotion.events(previous: previous, current: current, userId: me)
-                == [.promotedToConfirmedDirect(matchId: mid)])
+        #expect(RosterPromotion.events(previous: previous, current: current, userId: me).isEmpty)
     }
 
     @Test func diff_claimConfirmed_isTheCelebrationEvent() {
-        // pending_payment → confirmed is the only way (besides the direct branch) a
-        // spot becomes truly yours — the diff classifies it distinctly from a claim
-        // prompt, so the celebration fires only here.
+        // pending_payment → confirmed is the only promotion that makes a spot yours.
         let me = UUID(); let mid = UUID()
         let previous = [Fixtures.match(id: mid, pendingUser: me)]
         let current = [Fixtures.match(id: mid, confirmedUser: me)]
@@ -698,53 +832,6 @@ struct GamesViewModelTests {
             previous: [Fixtures.match(id: mid)],
             current: [Fixtures.match(id: mid, confirmedUser: me)],
             userId: me).isEmpty)
-    }
-
-    // MARK: Payments kill-switch
-
-    @Test func killSwitch_blocksPaidJoin_noPaymentCall() async {
-        let payments = MockPaymentService()
-        payments.paymentsEnabledResult = false
-        let match = MockMatchService()
-        match.openMatchesResult = .success([Fixtures.match(basePrice: 180)])
-        let vm = makeVM(match: match, payments: payments)
-        await vm.load()
-
-        #expect(vm.paymentsEnabled == false)
-        await vm.join(vm.matches.first!, position: "cm", note: nil)
-
-        #expect(payments.payAndJoinCallCount == 0)     // paid join blocked
-        #expect(vm.actionError != nil)
-    }
-
-    @Test func killSwitch_makesPaidGameNotQuickJoinable() async {
-        let me = UUID()
-        let session = MockSession(); session.userID = me
-        let profile = MockProfileService()
-        profile.myProfileResult = .success(Fixtures.profile(prefs: Fixtures.playerPrefs(defaultPosition: "cm")))
-        let payments = MockPaymentService()
-        payments.paymentsEnabledResult = false
-        let match = MockMatchService()
-        match.openMatchesResult = .success([Fixtures.match(basePrice: 180)])
-        let vm = makeVM(match: match, profile: profile, session: session, payments: payments)
-        await vm.load()
-
-        // Default position is set, but the paid game isn't quick-joinable while off.
-        #expect(vm.quickJoinEligible(vm.matches.first!) == false)
-    }
-
-    @Test func killSwitch_blocksClaim() async {
-        let payments = MockPaymentService()
-        payments.paymentsEnabledResult = false
-        let match = MockMatchService()
-        match.openMatchesResult = .success([])
-        let vm = makeVM(match: match, payments: payments)
-        await vm.load()
-
-        await vm.payForClaim(Fixtures.match(pendingUser: UUID(), basePrice: 180))
-
-        #expect(payments.payForClaimCallCount == 0)
-        #expect(vm.actionError != nil)
     }
 
     // MARK: Single claim notification per promotion

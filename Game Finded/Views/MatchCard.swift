@@ -4,7 +4,7 @@
 //
 //  The card used in the Games and My Games feeds. Reads top to bottom the way a
 //  player decides: where + when → who's hosting (trust) → the format → how full it
-//  is (an animated capacity meter + an honest urgency line) → a one-tap Quick Join.
+//  is (an animated capacity meter + an honest urgency line) → Review & Pay.
 //  Interaction haptics live here so favoriting/joining feel instant, not gated on
 //  the network round-trip.
 //
@@ -21,10 +21,7 @@ struct MatchCard: View {
     /// heart is hidden entirely (e.g. feeds that don't offer favoriting).
     var isFavorite = false
     var onToggleFavorite: (() -> Void)? = nil
-    /// When provided, shows a one-tap "Quick Join · $X" CTA that goes straight to
-    /// Apple Pay. The feed passes this only for quick-join-eligible games.
-    var onQuickJoin: (() -> Void)? = nil
-
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var urgency: MatchUrgency { MatchUrgency.evaluate(match) }
 
     var body: some View {
@@ -33,26 +30,7 @@ struct MatchCard: View {
             if match.hostId != nil { hostRow }
             chips
             capacity
-            if let onQuickJoin {
-                Button {
-                    // Instant press ack; the VM fires the signature "you're in" swell
-                    // once the join (or Apple Pay) actually lands.
-                    Haptics.tap()
-                    onQuickJoin()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "bolt.fill").font(.footnote.weight(.bold))
-                        Text(match.isPaid ? "Quick Join · \(match.perHeadFeeText)" : "Quick Join — Free")
-                            .font(.subheadline.bold())
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(Brand.primary, in: Capsule())
-                }
-                .buttonStyle(PressableCardStyle())
-                .accessibilityLabel(match.isPaid ? "Quick join for \(match.perHeadFeeText)" : "Quick join, free")
-            }
+            primaryCTA
         }
         .card()
     }
@@ -60,21 +38,53 @@ struct MatchCard: View {
     // MARK: - Header (where + when)
 
     private var header: some View {
+        ViewThatFits(in: .horizontal) {
+            horizontalHeader
+            expandedHeader
+        }
+    }
+
+    private var horizontalHeader: some View {
         HStack(alignment: .center, spacing: 12) {
             thumbnail
-            VStack(alignment: .leading, spacing: 2) {
-                Text(match.slot?.facility?.name ?? "Pickup game")
-                    .font(.headline)
-                if let subtitle {
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
-                }
-            }
+            facilitySummary
             Spacer()
             if let onToggleFavorite { favoriteButton(onToggleFavorite) }
             if let start = match.slot?.startTime {
                 Text(timeText(start))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Brand.primary)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+    }
+
+    private var expandedHeader: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                thumbnail
+                facilitySummary
+                Spacer(minLength: 4)
+                if let onToggleFavorite { favoriteButton(onToggleFavorite) }
+            }
+            if let start = match.slot?.startTime {
+                Label(timeText(start), systemImage: "clock")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Brand.primary)
+            }
+        }
+    }
+
+    private var facilitySummary: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(match.slot?.facility?.name ?? "Pickup game")
+                .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -88,12 +98,9 @@ struct MatchCard: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// Time-of-day normally; prefixes the weekday in the flattened near-me list where
-    /// there are no day headers to anchor it (e.g. "Sat 7:00 PM").
+    /// Every card carries its own date and kickoff, even inside a day section.
     private func timeText(_ start: Date) -> String {
-        distanceMiles != nil
-            ? start.formatted(.dateTime.weekday(.abbreviated).hour().minute())
-            : start.formatted(date: .omitted, time: .shortened)
+        start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
     }
 
     private func favoriteButton(_ toggle: @escaping () -> Void) -> some View {
@@ -106,7 +113,7 @@ struct MatchCard: View {
                 .foregroundStyle(isFavorite ? .pink : Color.secondary)
                 .symbolEffect(.bounce, value: isFavorite)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 32, height: 32)
+                .frame(width: 44, height: 44)
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(isFavorite ? "Remove favorite" : "Favorite this facility")
@@ -141,16 +148,28 @@ struct MatchCard: View {
     /// A single, quiet line answering "who's hosting?" — avatar, name, and one trust
     /// badge (rating → games hosted → "New host"). Reliability + experience only.
     private var hostRow: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 7) {
+                hostIdentity
+                Spacer(minLength: 8)
+                hostTrustBadge
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                hostIdentity
+                hostTrustBadge
+            }
+        }
+        .font(.caption)
+    }
+
+    private var hostIdentity: some View {
         HStack(spacing: 7) {
             InitialsAvatar(name: hostName, imageURL: hostProfile?.avatarURL,
                            preset: hostProfile?.avatarPreset, size: 22)
             Text("Hosted by \(Text(hostFirstName).fontWeight(.semibold))")
                 .foregroundStyle(.secondary)
-            Spacer(minLength: 8)
-            hostTrustBadge
+                .fixedSize(horizontal: true, vertical: false)
         }
-        .font(.caption)
-        .lineLimit(1)
     }
 
     private var hostProfile: PlayerProfile? {
@@ -165,16 +184,12 @@ struct MatchCard: View {
     @ViewBuilder
     private var hostTrustBadge: some View {
         if let rating = hostProfile?.hostRating, (hostProfile?.hostRatingCount ?? 0) > 0 {
-            Label {
-                Text("\(HostReputation.formatRating(rating)) · \(hostProfile?.hostRatingCount ?? 0)")
-                    .fontWeight(.semibold)
-            } icon: {
-                Image(systemName: "star.fill")
-            }
-            .foregroundStyle(.yellow)
-        } else if let hosted = hostProfile?.hostedGamesCount, hosted > 0 {
-            Label("\(hosted) hosted", systemImage: "sportscourt.fill")
+            let hosted = hostProfile?.hostedGamesCount ?? 0
+            Text("\(HostReputation.formatRating(rating)) ★\(hosted > 0 ? " · \(hosted) hosted" : "")")
+                .fontWeight(.semibold)
                 .foregroundStyle(.secondary)
+        } else if let hosted = hostProfile?.hostedGamesCount, hosted > 0 {
+            Text("\(hosted) hosted").foregroundStyle(.secondary)
         } else {
             Label("New host", systemImage: "sparkles")
                 .foregroundStyle(.secondary)
@@ -184,16 +199,16 @@ struct MatchCard: View {
     // MARK: - Format chips
 
     private var chips: some View {
-        HStack(spacing: 6) {
+        WrappingHStack(spacing: dynamicTypeSize.isAccessibilitySize ? 8 : 6) {
             if let size = match.slot?.fieldSize {
                 TagChip(text: size, systemImage: "sportscourt.fill", tint: Brand.primary)
             }
-            TagChip(text: match.vibe.chipLabel)
             TagChip(text: match.genderLabel)
+            TagChip(text: match.vibe.title)
             // Cost up front, so it isn't a surprise at the Join sheet.
             TagChip(text: match.perHeadFeeText,
-                    systemImage: match.isPaid ? "creditcard.fill" : nil,
-                    tint: match.isPaid ? Brand.primary : .secondary)
+                    systemImage: "creditcard.fill",
+                    tint: Brand.primary)
             if let promotion = match.pricingPromotionLabel {
                 TagChip(text: promotion, systemImage: "tag.fill", tint: Brand.teal)
             }
@@ -279,9 +294,33 @@ struct MatchCard: View {
     /// The viewer's own standing — never the plain "Full" game state, which the
     /// urgency pill ("Full · waitlist open") already covers with more useful copy.
     private var personalStatus: (text: String, tint: Color, systemImage: String)? {
-        if match.isHosted(by: currentUserId) { return ("Hosting", .secondary, "flag.fill") }
+        if match.isHosted(by: currentUserId) {
+            return ("Hosting · Your spot is covered", .secondary, "flag.fill")
+        }
         if match.isConfirmed(by: currentUserId) { return ("Joined", Brand.primary, "checkmark.circle.fill") }
         if match.isWaitlisted(by: currentUserId) { return ("Waitlist", .orange, "hourglass") }
         return nil
+    }
+
+    private var primaryCTA: some View {
+        HStack(spacing: 6) {
+            Image(systemName: match.isHosted(by: currentUserId) ? "flag.fill" : "arrow.right")
+                .font(.footnote.weight(.bold))
+            Text(primaryCTAText).font(.subheadline.bold())
+        }
+        .foregroundStyle(match.isHosted(by: currentUserId) ? Color.secondary : Color.white)
+        .frame(maxWidth: .infinity)
+        .frame(minHeight: 44)
+        .background(
+            match.isHosted(by: currentUserId) ? Color(.secondarySystemFill) : Brand.primary,
+            in: Capsule()
+        )
+        .accessibilityLabel(primaryCTAText)
+    }
+
+    private var primaryCTAText: String {
+        if match.isHosted(by: currentUserId) { return "Hosting · Your spot is covered" }
+        if match.isJoined(by: currentUserId) || match.isFull { return "View game" }
+        return "Review & Pay · \(match.priceAmountText)"
     }
 }

@@ -22,23 +22,51 @@ import StripePaymentSheet
 final class PaymentService: PaymentServicing {
     private let client = SupabaseManager.shared.client
 
-    func payAndJoin(matchId: UUID, quote: PaymentQuote, position: String, note: String?) async throws {
-        try await payViaSheet(matchId: matchId, quote: quote, position: position, note: note)
+    func payAndJoin(
+        matchId: UUID,
+        quote: PaymentQuote,
+        position: PlayerPosition,
+        note: String?,
+        onProgress: @escaping @MainActor (PaymentProgress) -> Void
+    ) async throws {
+        try await payViaSheet(
+            matchId: matchId,
+            quote: quote,
+            position: position,
+            note: note,
+            onProgress: onProgress
+        )
     }
 
     /// Pays for a promoted `pending_payment` spot through the same PaymentSheet path
     /// as a fresh join. The deployed backend flips the existing reservation from
     /// `pending_payment` to `confirmed` when `confirm-join` verifies the charge, so
     /// no separate endpoint is needed here.
-    func payForClaim(matchId: UUID, quote: PaymentQuote) async throws {
-        try await payViaSheet(matchId: matchId, quote: quote, position: "any", note: nil)
+    func payForClaim(
+        matchId: UUID,
+        quote: PaymentQuote,
+        onProgress: @escaping @MainActor (PaymentProgress) -> Void
+    ) async throws {
+        try await payViaSheet(
+            matchId: matchId,
+            quote: quote,
+            position: .any,
+            note: nil,
+            onProgress: onProgress
+        )
     }
 
     /// Shared create-intent → PaymentSheet → confirm-join flow.
-    private func payViaSheet(matchId: UUID, quote: PaymentQuote, position: String, note: String?) async throws {
-        // 1. Server creates the PaymentIntent for the per-head fee. A per-attempt
-        //    nonce makes intent creation idempotent (match + player + nonce), so a
-        //    retried attempt reuses the same intent instead of spawning duplicates.
+    private func payViaSheet(
+        matchId: UUID,
+        quote: PaymentQuote,
+        position: PlayerPosition,
+        note: String?,
+        onProgress: @escaping @MainActor (PaymentProgress) -> Void
+    ) async throws {
+        // The server reuses the player's open attempt for this game. No locally
+        // generated nonce is needed, so relaunches and retries remain idempotent.
+        onProgress(.creatingPayment)
         let intent: CreatePaymentResponse
         do {
             intent = try await client.functions.invoke(
@@ -49,9 +77,8 @@ final class PaymentService: PaymentServicing {
                         expectedPriceCents: quote.amountCents,
                         expectedPricingSnapshotId: quote.snapshotId.uuidString,
                         expectedPricingVersion: quote.version,
-                        position: position,
-                        note: note,
-                        attemptNonce: UUID().uuidString
+                        position: position.rawValue,
+                        note: note
                     )
                 )
             )
@@ -68,9 +95,6 @@ final class PaymentService: PaymentServicing {
             }
             throw error
         }
-        guard let clientSecret = intent.clientSecret, let paymentIntentId = intent.paymentIntentId else {
-            throw PaymentError.failed("This game is free — no payment needed.")
-        }
         guard
             intent.amountCents == quote.amountCents,
             intent.pricingSnapshotId == quote.snapshotId,
@@ -78,16 +102,27 @@ final class PaymentService: PaymentServicing {
         else {
             throw PaymentError.priceChanged
         }
+        if intent.confirmed == true {
+            onProgress(.confirmingReservation)
+            try await verifyConfirmedReservation(matchId: matchId)
+            return
+        }
+        guard let clientSecret = intent.clientSecret, let paymentIntentId = intent.paymentIntentId else {
+            throw PaymentError.failed("A secure payment could not be created for this game.")
+        }
 
         // 2. Present Apple Pay / card sheet.
+        onProgress(.awaitingPayment)
         try await presentPaymentSheet(clientSecret: clientSecret)
 
         // 3. Server verifies the charge and creates/confirms the reservation. No body
         //    needed back, so this resolves to the Void `invoke` overload.
+        onProgress(.confirmingReservation)
         try await client.functions.invoke(
             "confirm-join",
             options: FunctionInvokeOptions(body: ConfirmJoinRequest(paymentIntentId: paymentIntentId))
         )
+        try await verifyConfirmedReservation(matchId: matchId)
     }
 
     // MARK: - Leaving / refunds
@@ -113,20 +148,7 @@ final class PaymentService: PaymentServicing {
         Decimal(cents) / 100
     }
 
-    // MARK: - Kill-switch & history
-
-    func paymentsEnabled() async -> Bool {
-        struct Row: Decodable { let bool_value: Bool? }
-        let rows: [Row]? = try? await client
-            .from("app_settings")
-            .select("bool_value")
-            .eq("key", value: "payments_enabled")
-            .limit(1)
-            .execute()
-            .value
-        // Fail open: a read hiccup shouldn't strand a paying player.
-        return rows?.first?.bool_value ?? true
-    }
+    // MARK: - History
 
     func fetchPaymentHistory() async throws -> [PaymentRecord] {
         let userId = try await client.auth.session.user.id
@@ -137,6 +159,35 @@ final class PaymentService: PaymentServicing {
             .order("created_at", ascending: false)
             .execute()
             .value
+    }
+
+    func fetchLatestPaymentStates(
+        matchIds: [UUID]
+    ) async throws -> [UUID: PaymentRecoveryStatus] {
+        guard !matchIds.isEmpty else { return [:] }
+        let userId = try await client.auth.session.user.id
+        let rows: [PaymentRecoveryRow] = try await client
+            .from("payments")
+            .select("match_id, status, refunded_at, refund_status, created_at")
+            .eq("player_id", value: userId)
+            .in("match_id", values: matchIds.map(\.uuidString))
+            .order("created_at", ascending: false)
+            .execute()
+            .value
+
+        var seen = Set<UUID>()
+        var states: [UUID: PaymentRecoveryStatus] = [:]
+        for row in rows where seen.insert(row.matchId).inserted {
+            // A processed leave/refund is terminal, not an interrupted checkout.
+            guard row.refundedAt == nil, row.refundStatus == nil else { continue }
+            switch row.status {
+            case "pending": states[row.matchId] = .pending
+            case "succeeded": states[row.matchId] = .succeeded
+            case "failed": states[row.matchId] = .failed
+            default: continue
+            }
+        }
+        return states
     }
 
     // MARK: - PaymentSheet presentation
@@ -182,6 +233,26 @@ final class PaymentService: PaymentServicing {
         return top
     }
 
+    /// Stripe completion is not membership. Read the user's Supabase reservation
+    /// after server fulfillment and only return once it is confirmed.
+    private func verifyConfirmedReservation(matchId: UUID) async throws {
+        struct ReservationStatus: Decodable { let status: String }
+        let userId = try await client.auth.session.user.id
+        let row: ReservationStatus = try await client
+            .from("reservations")
+            .select("status")
+            .eq("match_id", value: matchId)
+            .eq("player_id", value: userId)
+            .single()
+            .execute()
+            .value
+        guard row.status == "confirmed" else {
+            throw PaymentError.failed(
+                "Your payment is being reconciled. Refresh this game to check your spot."
+            )
+        }
+    }
+
     // MARK: - Wire payloads
 
     private struct CreatePaymentRequest: Encodable {
@@ -191,7 +262,6 @@ final class PaymentService: PaymentServicing {
         let expectedPricingVersion: Int
         let position: String
         let note: String?
-        let attemptNonce: String
     }
 
     private struct CreatePaymentResponse: Decodable {
@@ -200,11 +270,25 @@ final class PaymentService: PaymentServicing {
         let amountCents: Int?
         let pricingSnapshotId: UUID?
         let pricingVersion: Int?
-        let free: Bool?
+        let confirmed: Bool?
     }
 
     private struct FunctionErrorResponse: Decodable {
         let errorCode: String?
+    }
+
+    private struct PaymentRecoveryRow: Decodable {
+        let matchId: UUID
+        let status: String
+        let refundedAt: Date?
+        let refundStatus: String?
+
+        enum CodingKeys: String, CodingKey {
+            case status
+            case matchId = "match_id"
+            case refundedAt = "refunded_at"
+            case refundStatus = "refund_status"
+        }
     }
 
     private struct ConfirmJoinRequest: Encodable {

@@ -83,6 +83,27 @@ struct LegalDocumentTests {
         #expect(LegalDocument.privacyPolicy.rawValue == "privacy_policy")
     }
 
+    @Test(arguments: LegalDocument.allCases)
+    func publishedDocumentsContainNoDraftMarkersOrPlaceholders(_ document: LegalDocument) {
+        let body = document.body.lowercased()
+        let forbidden = [
+            "not yet effective",
+            "not approved",
+            "[counsel",
+            "[approved",
+            "[monitored",
+            "[early stoppage",
+            "[host insurance",
+            "[dmca",
+            "[notice address",
+            "placeholder text"
+        ]
+
+        for marker in forbidden {
+            #expect(!body.contains(marker))
+        }
+    }
+
     // MARK: Published policy vs. enforced behavior
 
     @Test func publishedRefundWindowsMatchTheOnesTheAppEnforces() {

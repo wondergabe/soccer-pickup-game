@@ -10,10 +10,12 @@
 
 import {
   corsHeaders,
+  fulfillJoin,
   serviceClient,
   stripe,
   userClient,
 } from "../_shared/supabase.ts";
+import { refundUnavailablePayment } from "../_shared/payments.ts";
 import { pricingQuoteMatches } from "../_shared/pricing.ts";
 
 Deno.serve(async (req) => {
@@ -36,42 +38,34 @@ Deno.serve(async (req) => {
       expectedPricingVersion,
       position,
       note,
-      attemptNonce,
     } = await req.json();
     if (!matchId) return json({ error: "Missing matchId." }, 400);
     if (
-      !Number.isSafeInteger(expectedPriceCents) || expectedPriceCents < 0 ||
+      !Number.isSafeInteger(expectedPriceCents) || expectedPriceCents <= 0 ||
       !Number.isSafeInteger(expectedPricingVersion) ||
       expectedPricingVersion <= 0 ||
       typeof expectedPricingSnapshotId !== "string"
     ) {
       return json({ error: "Missing or invalid expected pricing quote." }, 400);
     }
-    // The client sends a per-attempt nonce; combined with match+player it makes the
-    // PaymentIntent creation idempotent, so a retried attempt reuses the same intent
-    // instead of spawning duplicates (and duplicate pending ledger rows).
-    const nonce = typeof attemptNonce === "string" && attemptNonce.length > 0
-      ? attemptNonce
-      : crypto.randomUUID();
-
     // Read the match + slot the caller is allowed to see (RLS-scoped).
     const { data: match, error } = await user
       .from("matches")
       .select(
-        "id, status, price_per_player, pricing_snapshot_id, pricing_version, slot:slots(start_time)",
+        "id, status, price_per_player_cents, pricing_snapshot_id, pricing_version, slot:slots(start_time)",
       )
       .eq("id", matchId)
       .single();
     if (error || !match) return json({ error: "Game not found." }, 404);
 
     const admin = serviceClient();
-    const amountCents = Number(match.price_per_player);
+    const amountCents = Number(match.price_per_player_cents);
     const pricingSnapshotId = String(match.pricing_snapshot_id ?? "");
     const pricingVersion = Number(match.pricing_version);
     // deno-lint-ignore no-explicit-any
     const startTime = new Date((match as any).slot?.start_time ?? 0);
     if (
-      !Number.isSafeInteger(amountCents) || amountCents < 0 ||
+      !Number.isSafeInteger(amountCents) || amountCents <= 0 ||
       !pricingSnapshotId || !Number.isSafeInteger(pricingVersion)
     ) {
       return json({
@@ -109,15 +103,6 @@ Deno.serve(async (req) => {
         pricingVersion,
       }, 409);
     }
-    if (amountCents === 0) {
-      return json({
-        free: true,
-        amountCents,
-        pricingSnapshotId,
-        pricingVersion,
-      });
-    }
-
     const { data: snapshot, error: snapshotError } = await admin
       .from("match_pricing_snapshots")
       .select(
@@ -167,6 +152,77 @@ Deno.serve(async (req) => {
       return json({ error: "This paid spot is no longer available." }, 409);
     }
 
+    // Supabase owns the attempt identity. Concurrent requests and relaunches get
+    // the same pending row and therefore the same Stripe idempotency key.
+    let { data: attempt, error: attemptError } = await admin.rpc(
+      "begin_join_payment_attempt",
+      {
+        p_match_id: matchId,
+        p_player_id: player.id,
+        p_amount_cents: amountCents,
+        p_pricing_snapshot_id: pricingSnapshotId,
+        p_pricing_version: pricingVersion,
+      },
+    );
+    if (attemptError) throw attemptError;
+
+    if (attempt?.stripe_payment_intent_id) {
+      const existingIntent = await stripe.paymentIntents.retrieve(
+        attempt.stripe_payment_intent_id,
+      );
+      if (existingIntent.status === "succeeded") {
+        const confirmed = await fulfillJoin(admin, {
+          matchId,
+          playerId: player.id,
+          paymentIntentId: existingIntent.id,
+          amountCents: existingIntent.amount,
+          pricingSnapshotId,
+          pricingVersion,
+          position: existingIntent.metadata?.position || position || "any",
+          note: existingIntent.metadata?.note || note || null,
+        });
+        if (!confirmed) {
+          await refundUnavailablePayment(admin, stripe, existingIntent.id);
+          return json({
+            error:
+              "Your prior claim expired. Its completed charge has been automatically refunded.",
+          }, 409);
+        }
+        return json({
+          confirmed: true,
+          paymentIntentId: existingIntent.id,
+          amountCents,
+          pricingSnapshotId,
+          pricingVersion,
+          reused: true,
+        });
+      }
+      if (existingIntent.status !== "canceled") {
+        return json({
+          clientSecret: existingIntent.client_secret,
+          paymentIntentId: existingIntent.id,
+          amountCents,
+          pricingSnapshotId,
+          pricingVersion,
+          reused: true,
+        });
+      }
+      const { error: closeError } = await admin.from("payments")
+        .update({ status: "failed" })
+        .eq("id", attempt.id);
+      if (closeError) throw closeError;
+      const restarted = await admin.rpc("begin_join_payment_attempt", {
+        p_match_id: matchId,
+        p_player_id: player.id,
+        p_amount_cents: amountCents,
+        p_pricing_snapshot_id: pricingSnapshotId,
+        p_pricing_version: pricingVersion,
+      });
+      if (restarted.error) throw restarted.error;
+      attempt = restarted.data;
+    }
+    if (!attempt?.id) throw new Error("Could not create a payment attempt.");
+
     const intent = await stripe.paymentIntents.create({
       amount: amountCents,
       currency: "usd",
@@ -182,21 +238,12 @@ Deno.serve(async (req) => {
         quoted_amount_cents: String(amountCents),
       },
     }, {
-      idempotencyKey: `join_${matchId}_${player.id}_${nonce}`,
+      idempotencyKey: `join_attempt_${attempt.id}`,
     });
 
-    // Ledger row (service role — clients can't write payments). Upsert makes a
-    // retried request with the same nonce reuse the PaymentIntent cleanly.
-    const { error: ledgerError } = await admin.from("payments").upsert({
-      match_id: matchId,
-      player_id: player.id,
-      amount_cents: amountCents,
-      pricing_snapshot_id: pricingSnapshotId,
-      pricing_version: pricingVersion,
-      currency: "usd",
-      status: "pending",
+    const { error: ledgerError } = await admin.from("payments").update({
       stripe_payment_intent_id: intent.id,
-    }, { onConflict: "stripe_payment_intent_id" });
+    }).eq("id", attempt.id);
     if (ledgerError) throw ledgerError;
 
     await admin.from("pricing_events").insert({

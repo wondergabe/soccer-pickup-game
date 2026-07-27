@@ -10,11 +10,21 @@
 // Preview:  { preview: true, tier, percent, refundCents, amountCents, currency, graceUntil }
 // Execute:  { ok: true, tier, refundCents, amountCents, currency }
 
-import { computeRefund, refundCents as calcRefundCents } from "../_shared/refund.ts";
-import { corsHeaders, serviceClient, stripe, userClient } from "../_shared/supabase.ts";
+import {
+  computeRefund,
+  refundCents as calcRefundCents,
+} from "../_shared/refund.ts";
+import {
+  corsHeaders,
+  serviceClient,
+  stripe,
+  userClient,
+} from "../_shared/supabase.ts";
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
   try {
@@ -34,7 +44,9 @@ Deno.serve(async (req) => {
     // and (via refunded_at) the idempotency marker for retries after deletion.
     const { data: payment, error: paymentError } = await admin
       .from("payments")
-      .select("id, amount_cents, currency, status, stripe_payment_intent_id, refunded_at, refunded_cents, refund_status")
+      .select(
+        "id, amount_cents, currency, status, stripe_payment_intent_id, refunded_at, refunded_cents, refund_status",
+      )
       .eq("match_id", matchId)
       .eq("player_id", player.id)
       .eq("status", "succeeded")
@@ -56,13 +68,23 @@ Deno.serve(async (req) => {
     if (!reservation || reservation.status !== "confirmed") {
       // Retry replay: a prior call already refunded + removed the reservation.
       if (!preview && payment?.refunded_at) {
-        return json({ ok: true, alreadyProcessed: true, refundCents: payment.refunded_cents ?? 0 });
+        return json({
+          ok: true,
+          alreadyProcessed: true,
+          refundCents: payment.refunded_cents ?? 0,
+        });
       }
-      return json({ error: "You don't have a confirmed spot in this game." }, 403);
+      return json(
+        { error: "You don't have a confirmed spot in this game." },
+        403,
+      );
     }
 
     if (!payment) {
-      return json({ error: "No successful payment was found for this paid reservation. Your spot was not changed." }, 409);
+      return json({
+        error:
+          "No successful payment was found for this paid reservation. Your spot was not changed.",
+      }, 409);
     }
 
     // Kickoff time drives the policy tiers.
@@ -75,18 +97,25 @@ Deno.serve(async (req) => {
     // deno-lint-ignore no-explicit-any
     const startsAt = new Date((match as any).slot?.start_time);
     if (Number.isNaN(startsAt.getTime())) {
-      return json({ error: "This game has an invalid kickoff time. Your spot was not changed." }, 409);
+      return json({
+        error:
+          "This game has an invalid kickoff time. Your spot was not changed.",
+      }, 409);
     }
 
     const amountCents = Number(payment.amount_cents);
     const currency = payment.currency ?? "usd";
     if (!(amountCents > 0) || !payment.stripe_payment_intent_id) {
-      return json({ error: "The payment record is incomplete. Your spot was not changed." }, 409);
+      return json({
+        error: "The payment record is incomplete. Your spot was not changed.",
+      }, 409);
     }
 
     // Recovery after Stripe + ledger succeeded but the reservation delete did
     // not: finish the local cleanup without issuing another refund.
-    if (!preview && payment.refund_status === "refunded" && payment.refunded_at) {
+    if (
+      !preview && payment.refund_status === "refunded" && payment.refunded_at
+    ) {
       const { error: recoveryDeleteError } = await admin.from("reservations")
         .delete()
         .eq("match_id", matchId)
@@ -109,21 +138,31 @@ Deno.serve(async (req) => {
       startsAt,
     });
     const refundCents = calcRefundCents(amountCents, percent);
-    const graceUntil = new Date(new Date(reservation.created_at).getTime() + 10 * 60 * 1000).toISOString();
+    const graceUntil = new Date(
+      new Date(reservation.created_at).getTime() + 10 * 60 * 1000,
+    ).toISOString();
 
     // Preview: compute only, change nothing. Powers the confirm dialog + undo.
     if (preview) {
-      return json({ preview: true, tier, percent, refundCents, amountCents, currency, graceUntil });
+      return json({
+        preview: true,
+        tier,
+        percent,
+        refundCents,
+        amountCents,
+        currency,
+        graceUntil,
+      });
     }
 
     // 1) Stripe refund — the amount is durably claimed first and the idempotency
     //    key is derived from the payment row, so retries cannot double-refund or
     //    change amounts after crossing a policy boundary.
-    const unfinishedRefundCents =
-      (payment.refund_status === "processing" || payment.refund_status === "failed")
-      && Number(payment.refunded_cents ?? 0) > 0
-        ? Math.min(amountCents, Number(payment.refunded_cents))
-        : null;
+    const unfinishedRefundCents = (payment.refund_status === "processing" ||
+        payment.refund_status === "failed") &&
+        Number(payment.refunded_cents ?? 0) > 0
+      ? Math.min(amountCents, Number(payment.refunded_cents))
+      : null;
     let canonicalRefundCents = unfinishedRefundCents ?? refundCents;
     let refundId: string | null = null;
 
@@ -153,7 +192,9 @@ Deno.serve(async (req) => {
           .eq("id", payment.id)
           .single();
         if (claimedError) throw claimedError;
-        canonicalRefundCents = Number(claimed.refunded_cents ?? canonicalRefundCents);
+        canonicalRefundCents = Number(
+          claimed.refunded_cents ?? canonicalRefundCents,
+        );
         refundId = claimed.stripe_refund_id ?? null;
 
         if (claimed.refund_status === "failed") {
@@ -168,7 +209,10 @@ Deno.serve(async (req) => {
       if (payment.refund_status !== "refunded" && !refundId) {
         try {
           const refund = await stripe.refunds.create(
-            { payment_intent: payment.stripe_payment_intent_id, amount: canonicalRefundCents },
+            {
+              payment_intent: payment.stripe_payment_intent_id,
+              amount: canonicalRefundCents,
+            },
             { idempotencyKey: `player_refund_${payment.id}` },
           );
           refundId = refund.id;
@@ -179,7 +223,10 @@ Deno.serve(async (req) => {
             refund_error: message,
             failed_at: new Date().toISOString(),
           }).eq("id", payment.id);
-          return json({ error: "The refund could not be completed. Your spot is still reserved; please try again." }, 502);
+          return json({
+            error:
+              "The refund could not be completed. Your spot is still reserved; please try again.",
+          }, 502);
         }
       }
     }
@@ -198,20 +245,31 @@ Deno.serve(async (req) => {
         refunded_cents: 0,
         refunded_at: new Date().toISOString(),
       };
-    const { error: ledgerError } = await admin.from("payments").update(ledgerUpdate).eq("id", payment.id);
+    const { error: ledgerError } = await admin.from("payments").update(
+      ledgerUpdate,
+    ).eq("id", payment.id);
     if (ledgerError) throw ledgerError;
 
-    // 3) Remove the reservation. The DB trigger promotes only free-game
-    // waitlists; paid replacement offers are handled by the paid-waitlist flow.
+    // 3) Remove the reservation. The DB trigger offers the released seat to the
+    // next waitlisted player as a time-limited pending-payment claim.
     const { error: deleteError } = await admin.from("reservations")
       .delete()
       .eq("match_id", matchId)
       .eq("player_id", player.id);
     if (deleteError) throw deleteError;
 
-    return json({ ok: true, tier, refundCents: canonicalRefundCents, amountCents, currency });
+    return json({
+      ok: true,
+      tier,
+      refundCents: canonicalRefundCents,
+      amountCents,
+      currency,
+    });
   } catch (e) {
-    return json({ error: String((e as { message?: string })?.message ?? e) }, 500);
+    return json(
+      { error: String((e as { message?: string })?.message ?? e) },
+      500,
+    );
   }
 });
 

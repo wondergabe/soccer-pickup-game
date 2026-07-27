@@ -31,6 +31,13 @@ protocol FacilityAdminServicing {
     /// whether to surface the Facility section at all.
     func managedFacilities() async throws -> [Facility]
 
+    /// Admin-only list of every owner-approved facility assignment.
+    func facilityManagerAssignments() async throws -> [FacilityManagerAssignment]
+
+    /// Admin-only, idempotent approval of a registered account as a manager for
+    /// one explicit facility.
+    func approveFacilityManager(email: String, facilityId: UUID) async throws
+
     /// At-a-glance dashboard metrics for one facility.
     func dashboard(facilityId: UUID) async throws -> FacilityDashboard
 

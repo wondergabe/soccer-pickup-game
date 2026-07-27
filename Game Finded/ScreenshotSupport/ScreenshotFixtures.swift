@@ -95,14 +95,14 @@ struct DemoData {
                   desc: String?) {
             let slot = Slot.demo(facility: facility, start: start, minutes: minutes, size: size, price: price)
             var roster = confirmed.map { RosterEntry.confirmed($0.id, at: start) }
-            if meConfirmed { roster.append(RosterEntry.confirmed(me, at: start, position: "st")) }
+            if meConfirmed { roster.append(RosterEntry.confirmed(me, at: start, position: .striker)) }
             roster += waitlist.map { RosterEntry.waitlist($0.id, at: start) }
             if meWaitlist { roster.append(RosterEntry.waitlist(me, at: start)) }
             let match = Match(
                 id: UUID(), slotId: slot.id, hostId: host?.id,
                 skillLevel: vibe.storedSkillLevel, genderMix: gender,
                 playerCap: cap, minPlayers: min, description: desc, status: "open",
-                pricePerPlayerCents: price > 0 ? 1_499 : 0,
+                pricePerPlayerCents: 1_499,
                 pricingSnapshotId: UUID(), pricingVersion: 1,
                 slot: slot, reservations: roster
             )
@@ -116,7 +116,7 @@ struct DemoData {
              confirmed: [marcus, sam, leo, aisha, mateo, kenji, noah], meConfirmed: true,
              desc: "Fast, friendly 6v6 on turf. Pinnies provided — just bring black & white shirts.")
 
-        // 2) Tonight, plenty of room, free → shows the one-tap Quick Join CTA.
+        // 2) Tonight, plenty of room.
         game(dome, start: hours(4.5), minutes: 60, size: "5v5", price: 0, vibe: .casual,
              gender: "coed", cap: 10, min: 6, host: diego,
              confirmed: [diego, omar, theo, jonas],
@@ -147,7 +147,7 @@ struct DemoData {
              confirmed: [marcus, leo, mateo, kenji, noah, sam, aisha, omar],
              desc: "Weekend warm-up. All levels — we balance the teams so every game's close.")
 
-        // 7) In two days, small-sided, free.
+        // 7) In two days, small-sided.
         game(riverside, start: day(2, hour: 20), minutes: 60, size: "5v5", price: 0, vibe: .casual,
              gender: "coed", cap: 10, min: 6, host: diego,
              confirmed: [diego, theo, jonas, omar, sam],
@@ -170,12 +170,12 @@ struct DemoData {
 
         // --- The player's own profile (feeds host-gating, prefs, quick-join) ------
         self.profile = Profile(
-            id: me, displayName: "Alex Morgan", preferredPosition: "st", avatarURL: nil,
+            id: me, displayName: "Alex Morgan", preferredPosition: .striker, avatarURL: nil,
             avatarPreset: "ball", skillLevel: nil, isHost: false, hostRating: nil, hostRatingCount: 0,
             isAdmin: false, bio: nil, gamesPlayed: 27, hostedGamesCount: 0,
             onboardingCompleted: true,
             prefs: PlayerPrefs(preferredDays: [2, 4, 6], preferredTimesOfDay: ["evening"],
-                               defaultPosition: "st", defaultNote: nil)
+                               defaultPosition: .striker, defaultNote: nil)
         )
 
         // Favorite a couple of facilities so the feed's hearts read as filled.
@@ -218,9 +218,15 @@ struct DemoData {
             let match = Match(
                 id: UUID(), slotId: slot.id, hostId: nil,
                 skillLevel: "all", genderMix: "coed", playerCap: 12, minPlayers: 8,
-                description: nil, status: "open", pricePerPlayerCents: 0,
+                description: nil, status: "open", pricePerPlayerCents: 1_499,
                 pricingSnapshotId: UUID(), pricingVersion: 1, slot: slot,
-                reservations: [RosterEntry.confirmed(me, at: start, position: position)]
+                reservations: [
+                    RosterEntry.confirmed(
+                        me,
+                        at: start,
+                        position: PlayerPosition(normalizing: position)
+                    )
+                ]
             )
             return GameStat(id: UUID(), matchId: match.id, playerId: me, goals: goals,
                             assists: assists, result: result, selfRating: rating,
@@ -273,13 +279,13 @@ private extension Slot {
 }
 
 private extension RosterEntry {
-    static func confirmed(_ id: UUID, at date: Date, position: String = "any") -> RosterEntry {
+    static func confirmed(_ id: UUID, at date: Date, position: PlayerPosition = .any) -> RosterEntry {
         RosterEntry(playerId: id, status: "confirmed", createdAt: date.addingTimeInterval(-86_400),
                     position: position, note: nil, paymentDeadline: nil)
     }
     static func waitlist(_ id: UUID, at date: Date) -> RosterEntry {
         RosterEntry(playerId: id, status: "waitlist", createdAt: date.addingTimeInterval(-3_600),
-                    position: "any", note: nil, paymentDeadline: nil)
+                    position: .any, note: nil, paymentDeadline: nil)
     }
 }
 #endif

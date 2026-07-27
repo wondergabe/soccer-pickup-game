@@ -155,3 +155,19 @@ owners run an admin panel.
 - New/changed code must follow **MVVM + protocol DI + Swift Testing**. Do impact analysis first; present work as **Plan / Implementation / Tests / QA**
 - Prefer async/await over Combine. PascalCase types, camelCase members, 4-space indent, no force-unwrapping
 - Search Apple docs for unfamiliar/new APIs (Liquid Glass, FoundationModels, latest SwiftUI) — don't assume
+
+## Engineering workflow
+
+- Run Edge Function gates with `./scripts/check-edge-functions.sh`.
+- Run migration filename checks with `./scripts/check-migrations.sh`.
+- Run the iOS build and unit tests with `./scripts/test-ios.sh`.
+- Use [`docs/ENGINEERING_BASELINE.md`](docs/ENGINEERING_BASELINE.md) to track
+  stabilization evidence.
+- Follow
+  [`docs/DATABASE_BASELINE_RECOVERY.md`](docs/DATABASE_BASELINE_RECOVERY.md)
+  before changing migration history or attempting a fresh database replay.
+- Use
+  [`docs/WORKTREE_STABILIZATION_INVENTORY.md`](docs/WORKTREE_STABILIZATION_INVENTORY.md)
+  to split the current mixed worktree into dependency-ordered changes.
+- Copy [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md) into every
+  release pull request.

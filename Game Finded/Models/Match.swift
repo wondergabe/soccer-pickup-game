@@ -15,8 +15,11 @@ struct RosterEntry: Codable, Hashable {
     let playerId: UUID
     let status: String        // "confirmed" | "waitlist" | "pending_payment"
     let createdAt: Date?
-    let position: String?     // "any" | "goalkeeper" | "outfield"
+    let position: PlayerPosition?
     let note: String?         // optional note to the host
+    var paymentStatus: String? = nil
+    var exemptionReason: String? = nil
+    var amountPaidCents: Int? = nil
     /// When a promoted-off-the-waitlist player must pay by before losing the spot;
     /// only present while `status == "pending_payment"`.
     let paymentDeadline: Date?
@@ -28,6 +31,9 @@ struct RosterEntry: Codable, Hashable {
         case position
         case note
         case paymentDeadline = "payment_deadline"
+        case paymentStatus = "payment_status"
+        case exemptionReason = "exemption_reason"
+        case amountPaidCents = "amount_paid_cents"
     }
 }
 
@@ -63,7 +69,7 @@ struct Match: Codable, Identifiable, Hashable {
         case minPlayers = "min_players"
         case description
         case status
-        case pricePerPlayerCents = "price_per_player"
+        case pricePerPlayerCents = "price_per_player_cents"
         case pricingSnapshotId = "pricing_snapshot_id"
         case pricingVersion = "pricing_version"
         case pricingPromotionLabel = "pricing_promotion_label"
@@ -100,16 +106,20 @@ struct Match: Codable, Identifiable, Hashable {
     /// True when joining this game costs money (drives the Apple Pay path).
     var isPaid: Bool { hasAuthoritativePrice && (pricePerPlayerCents ?? 0) > 0 }
 
-    /// Both free and paid games require a versioned server quote after launch.
+    /// Every player-joinable game requires a positive, versioned server quote.
     var hasAuthoritativePrice: Bool {
-        pricePerPlayerCents != nil && pricingSnapshotId != nil && pricingVersion != nil
+        (pricePerPlayerCents ?? 0) > 0 && pricingSnapshotId != nil && (pricingVersion ?? 0) > 0
     }
 
     /// The same all-in label is reused by feed, detail, join, and checkout copy.
+    var priceAmountText: String {
+        guard hasAuthoritativePrice, let cents = pricePerPlayerCents else { return "Price unavailable" }
+        return CurrencyFormat.string(cents: cents)
+    }
+
     var perHeadFeeText: String {
         guard hasAuthoritativePrice else { return "Price unavailable" }
-        guard let cents = pricePerPlayerCents, cents > 0 else { return "Free" }
-        return "\(CurrencyFormat.string(cents: cents)) total"
+        return "\(priceAmountText) total"
     }
 
     func myStatus(_ userId: UUID?) -> String? {
@@ -188,9 +198,6 @@ enum RosterPromotion: Equatable {
     /// waitlist → pending_payment: a spot opened; the player must claim + pay by the
     /// deadline. Fires the claim banner + notification.
     case promotedToClaim(matchId: UUID, deadline: Date?)
-    /// waitlist → confirmed with no payment step. Kept for schema completeness — in
-    /// practice all player promotions route through the claim flow.
-    case promotedToConfirmedDirect(matchId: UUID)
     /// pending_payment → confirmed: the claim payment landed. This is the celebration.
     case claimConfirmed(matchId: UUID)
 
@@ -213,8 +220,6 @@ enum RosterPromotion: Equatable {
             switch (previousStatus[match.id], newStatus) {
             case ("waitlist", "pending_payment"):
                 events.append(.promotedToClaim(matchId: match.id, deadline: match.claimDeadline(for: userId)))
-            case ("waitlist", "confirmed"):
-                events.append(.promotedToConfirmedDirect(matchId: match.id))
             case ("pending_payment", "confirmed"):
                 events.append(.claimConfirmed(matchId: match.id))
             default:

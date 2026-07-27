@@ -3,7 +3,8 @@
 //  Game Finded
 //
 //  Testable contract for reading a finished Soccer workout from Apple Health and
-//  a tiny on-device link store that associates a workout UUID with a kickr match.
+//  a transient link store that associates a workout UUID with a kickr match while
+//  the current stats screen is alive.
 //
 
 import Foundation
@@ -23,19 +24,14 @@ protocol HealthWorkoutLinkStoring {
     func setWorkoutID(_ workoutID: UUID, for matchID: UUID)
 }
 
-struct HealthWorkoutLinkStore: HealthWorkoutLinkStoring {
-    private let defaults: UserDefaults
-    private let keyPrefix = "healthWorkoutLink."
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+final class HealthWorkoutLinkStore: HealthWorkoutLinkStoring {
+    private var links: [UUID: UUID] = [:]
 
     func workoutID(for matchID: UUID) -> UUID? {
-        defaults.string(forKey: keyPrefix + matchID.uuidString).flatMap(UUID.init(uuidString:))
+        links[matchID]
     }
 
     func setWorkoutID(_ workoutID: UUID, for matchID: UUID) {
-        defaults.set(workoutID.uuidString, forKey: keyPrefix + matchID.uuidString)
+        links[matchID] = workoutID
     }
 }

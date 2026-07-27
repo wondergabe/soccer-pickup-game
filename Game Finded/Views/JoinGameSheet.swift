@@ -2,193 +2,325 @@
 //  JoinGameSheet.swift
 //  Game Finded
 //
-//  The sign-up step shown when a player taps Join: a summary, a position
-//  preference, an optional note to the host, and a "show up + agree to rules"
-//  confirmation before the spot is reserved.
+//  Compact review-and-pay / waitlist sheet. Form state is transient, payment
+//  progress is owned per game by GamesViewModel, and success is shown only after
+//  Supabase confirms the reservation.
 //
 
+import MapKit
 import SwiftUI
 
 struct JoinGameSheet: View {
     let match: Match
     let isWaitlist: Bool
-    /// Performs the RSVP with the chosen position + note, plus whether to remember
-    /// the position as the player's default. Sheet dismisses after.
-    let onConfirm: (_ position: String, _ note: String?, _ remember: Bool) async -> Void
+    let joinState: GamesViewModel.JoinState
+    let onConfirm: (_ position: PlayerPosition, _ note: String?) async -> Bool
+    let onAddCalendar: () async -> Bool
+    let onDismiss: () -> Void
 
     @Environment(\.dismiss) private var dismiss
-
-    @State private var position = "cm"
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var position: PlayerPosition
     @State private var note = ""
-    @State private var agreed = false
-    @State private var remember = true
-    @State private var isSubmitting = false
+    @State private var noteExpanded = false
+    @State private var completed = false
+    @State private var calendarAdded = false
+
+    init(
+        match: Match,
+        isWaitlist: Bool,
+        joinState: GamesViewModel.JoinState,
+        initialPosition: PlayerPosition?,
+        onConfirm: @escaping (_ position: PlayerPosition, _ note: String?) async -> Bool,
+        onAddCalendar: @escaping () async -> Bool,
+        onDismiss: @escaping () -> Void
+    ) {
+        self.match = match
+        self.isWaitlist = isWaitlist
+        self.joinState = joinState
+        self.onConfirm = onConfirm
+        self.onAddCalendar = onAddCalendar
+        self.onDismiss = onDismiss
+        _position = State(initialValue: initialPosition ?? .any)
+    }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    if let slot = match.slot {
-                        LabeledContent("Where", value: slot.facility?.name ?? "—")
-                        LabeledContent("When", value: slot.startTime.formatted(date: .abbreviated, time: .shortened))
-                        LabeledContent("Format", value: "\(slot.fieldSize) · \(genderLabel)")
-                        LabeledContent("Cost", value: feeText)
-                        if let promotion = match.pricingPromotionLabel {
-                            LabeledContent("Price offer", value: promotion)
-                        }
-                    }
-                } header: {
-                    Text("Game")
-                } footer: {
-                    if match.isPaid {
-                        Text("Paid securely with Apple Pay.")
-                    }
-                }
-
-                Section {
-                    Picker("Position", selection: $position) {
-                        Text("ST").tag("st")
-                        Text("CM").tag("cm")
-                        Text("CB").tag("cb")
-                        Text("GK").tag("gk")
-                    }
-                    .pickerStyle(.segmented)
-
-                    Toggle("Remember my position", isOn: $remember)
-                        .font(.subheadline)
-                } header: {
-                    Text("Your position")
-                } footer: {
-                    Text("ST striker · CM midfield · CB defense · GK keeper"
-                         + (remember ? "\nWe'll prefill this so joining is one tap next time." : ""))
-                }
-
-                Section("Note to host (optional)") {
-                    TextField("First-timer, might be 5 min late…", text: $note, axis: .vertical)
-                        .lineLimit(2...4)
-                }
-
-                if let slot = match.slot {
-                    Section {
-                        RefundTimelineView(policy: RefundPolicy(kickoff: slot.startTime), now: Date())
-                            .padding(.vertical, 4)
-                    } header: {
-                        Text("Cancellation policy")
-                    } footer: {
-                        Text("Cancel more than 24 hours before kickoff for a full refund.")
-                    }
-                }
-
-                Section {
-                    Toggle(isOn: $agreed) {
-                        Text("I'll show up on time and follow the house rules.")
-                            .font(.footnote)
-                    }
-                } footer: {
-                    if isWaitlist {
-                        Text("No charge now. If a spot opens, you'll have 10 minutes to pay and claim it.")
-                    }
+            Group {
+                if completed {
+                    confirmation
+                } else {
+                    review
                 }
             }
-            .navigationTitle(isWaitlist ? "Join Waitlist" : "Join Game")
+            .navigationTitle(completed ? (isWaitlist ? "Waitlist joined" : "You’re in!") : sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
-            .sensoryFeedback(.selection, trigger: position)
-            .sensoryFeedback(.selection, trigger: agreed)
-            .sensoryFeedback(.selection, trigger: remember)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(completed ? "Done" : "Cancel") { close() }
+                        .disabled(isProcessing)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(confirmTitle) {
-                        Task {
-                            isSubmitting = true
-                            let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-                            await onConfirm(position, trimmed.isEmpty ? nil : trimmed, remember)
-                            isSubmitting = false
-                            dismiss()
-                        }
+            }
+        }
+        .interactiveDismissDisabled(isProcessing)
+        .sensoryFeedback(.selection, trigger: position)
+    }
+
+    private var review: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                gameSummary
+                positionPicker
+                noteSection
+                priceAndPolicy
+                if isWaitlist { waitlistExplanation }
+                primaryAction
+            }
+            .padding(20)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var gameSummary: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(match.slot?.fieldSize ?? "Pickup") · \(match.genderLabel) · \(match.vibe.title)")
+                .font(.headline)
+            Text(match.slot?.facility?.name ?? "Facility")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            if let kickoff = match.slot?.startTime {
+                Label(
+                    kickoff.formatted(.dateTime.weekday(.wide).month(.abbreviated).day().hour().minute()),
+                    systemImage: "calendar"
+                )
+                .font(.subheadline.weight(.medium))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    private var positionPicker: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Position").font(.headline)
+            if GameAccessibilityLayout.usesExpandedLayout(dynamicTypeSize) {
+                Picker("Position", selection: $position) {
+                    ForEach(PlayerPosition.allCases) { option in
+                        Text(option.selectionLabel).tag(option)
                     }
-                    .disabled(!agreed || isSubmitting || !match.hasAuthoritativePrice)
                 }
-            }
-        }
-    }
-
-    private var genderLabel: String {
-        switch match.genderMix {
-        case "mens": "Men's"
-        case "womens": "Women's"
-        default: "Co-ed"
-        }
-    }
-
-    private var feeText: String {
-        match.perHeadFeeText
-    }
-
-    /// Confirm CTA reflects free vs. paid and the waitlist state.
-    private var confirmTitle: String {
-        switch (match.isPaid, isWaitlist) {
-        case (true, true):  "Join Waitlist"
-        case (true, false): "Pay \(feeText) & Join"
-        case (false, true): "Join Waitlist"
-        case (false, false): match.hasAuthoritativePrice ? "Confirm" : "Refresh Price"
-        }
-    }
-}
-
-// MARK: - Refund timeline
-
-/// A visual full → none refund timeline, with the tier that applies right
-/// now highlighted. Display-only: it sets expectations up front, where ambiguous
-/// cancellation terms would otherwise generate support tickets.
-private struct RefundTimelineView: View {
-    let policy: RefundPolicy
-    let now: Date
-
-    private var currentTier: RefundPolicy.Tier { policy.current(now: now) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 4) {
-                ForEach(Array(RefundPolicy.orderedTiers.enumerated()), id: \.offset) { _, tier in
-                    Capsule()
-                        .fill(Self.color(tier).opacity(tier == currentTier ? 1 : 0.22))
-                        .frame(height: 6)
+                .pickerStyle(.menu)
+                .frame(minHeight: GameAccessibilityLayout.minimumTapTarget)
+            } else {
+                Picker("Position", selection: $position) {
+                    ForEach(PlayerPosition.allCases) { option in
+                        Text(option.shortLabel).tag(option)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .frame(minHeight: GameAccessibilityLayout.minimumTapTarget)
             }
-
-            VStack(spacing: 10) {
-                tierRow(.full, window: "Until \(dateText(policy.fullUntil))")
-                tierRow(.none, window: "Within 24 hours")
-            }
-        }
-    }
-
-    private func tierRow(_ tier: RefundPolicy.Tier, window: String) -> some View {
-        let active = tier == currentTier
-        return HStack(spacing: 10) {
-            Circle().fill(Self.color(tier)).frame(width: 10, height: 10)
-            Text(tier.label).font(.subheadline.weight(active ? .semibold : .regular))
-            Spacer()
-            Text(window).font(.caption).foregroundStyle(.secondary)
-            Image(systemName: "checkmark.circle.fill")
+            Text(position.selectionLabel)
                 .font(.caption)
-                .foregroundStyle(Self.color(tier))
-                .opacity(active ? 1 : 0)
+                .foregroundStyle(.secondary)
         }
-        .opacity(active ? 1 : 0.6)
     }
 
-    private func dateText(_ date: Date) -> String {
-        date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+    private var noteSection: some View {
+        DisclosureGroup("Note to host (optional)", isExpanded: $noteExpanded) {
+            TextField("First-timer, might be 5 min late…", text: $note, axis: .vertical)
+                .lineLimit(2...4)
+                .textFieldStyle(.roundedBorder)
+                .padding(.top, 10)
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.vertical, 8)
     }
 
-    private static func color(_ tier: RefundPolicy.Tier) -> Color {
-        switch tier {
-        case .full: .green
-        case .none: .red
+    private var priceAndPolicy: some View {
+        VStack(spacing: 12) {
+            policyRow(
+                title: isWaitlist ? "Price if a spot opens" : "Player total",
+                value: match.perHeadFeeText,
+                valueColor: .primary
+            )
+            if let kickoff = match.slot?.startTime {
+                let tier = RefundPolicy(kickoff: kickoff).current(now: Date())
+                policyRow(
+                    title: "Cancellation",
+                    value: tier.refundLabel,
+                    valueColor: tier == .none ? .red : Brand.primary
+                )
+            }
         }
+        .font(.subheadline)
+        .card()
+    }
+
+    private func policyRow(title: String, value: String, valueColor: Color) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).foregroundStyle(.secondary)
+                Spacer()
+                Text(value)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(valueColor)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).foregroundStyle(.secondary)
+                Text(value)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(valueColor)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var waitlistExplanation: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Label("Estimated position: #\(match.waitlistCount + 1)", systemImage: "number")
+            Label("No charge until a spot opens", systemImage: "creditcard")
+            Label("We’ll notify you when it’s your turn", systemImage: "bell")
+            Label("You’ll have 10 minutes to review and pay", systemImage: "timer")
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var primaryAction: some View {
+        VStack(spacing: 9) {
+            Button {
+                Task {
+                    let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+                    completed = await onConfirm(position, trimmed.isEmpty ? nil : trimmed)
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if isProcessing { ProgressView().tint(.white) }
+                    Text(actionTitle).font(.headline)
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 52)
+                .background(Brand.primary, in: Capsule())
+            }
+            .buttonStyle(PressableCardStyle())
+            .disabled(isProcessing || (!isWaitlist && !match.hasAuthoritativePrice))
+
+            if !isWaitlist {
+                Label("Secure Apple Pay with card fallback", systemImage: "lock.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Text("By joining, you agree to the game rules and cancellation policy.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private var confirmation: some View {
+        ScrollView {
+            VStack(spacing: 22) {
+                Image(systemName: isWaitlist ? "hourglass.circle.fill" : "checkmark.circle.fill")
+                    .font(.system(size: 64))
+                    .foregroundStyle(isWaitlist ? .orange : Brand.primary)
+                Text(isWaitlist ? "You’re on the waitlist" : "You’re in!")
+                    .font(.largeTitle.bold())
+                if let slot = match.slot {
+                    VStack(spacing: 5) {
+                        Text(slot.facility?.name ?? "Facility").font(.headline)
+                        Text(slot.startTime.formatted(date: .abbreviated, time: .shortened))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if isWaitlist {
+                    Text("No charge now. We’ll notify you when a spot opens, then you’ll have 10 minutes to review and pay \(match.perHeadFeeText).")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                } else {
+                    successActions
+                }
+                Button("Done") { close() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Brand.primary)
+                    .controlSize(.large)
+            }
+            .padding(24)
+        }
+    }
+
+    private var successActions: some View {
+        VStack(spacing: 10) {
+            Button {
+                Task { calendarAdded = await onAddCalendar() }
+            } label: {
+                Label(calendarAdded ? "Added to Calendar" : "Add to Calendar",
+                      systemImage: calendarAdded ? "checkmark" : "calendar.badge.plus")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+
+            ShareLink(item: DeepLink.webURL(matchId: match.id)) {
+                Label("Share game", systemImage: "square.and.arrow.up")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+
+            Button {
+                openDirections()
+            } label: {
+                Label("View directions", systemImage: "arrow.triangle.turn.up.right.diamond")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(match.slot?.facility == nil)
+        }
+        .controlSize(.large)
+    }
+
+    private var sheetTitle: String { isWaitlist ? "Join Waitlist" : "Review & Pay" }
+
+    private var isProcessing: Bool { joinState.isProcessing }
+
+    private var actionTitle: String {
+        switch joinState {
+        case .creatingPayment, .awaitingPayment:
+            return "Opening Apple Pay…"
+        case .confirmingReservation:
+            return "Confirming your spot…"
+        case .paymentPending:
+            return "Resume Payment"
+        case .failed:
+            return "Try Payment Again"
+        default:
+            return isWaitlist ? "Join Waitlist" : "Pay \(match.priceAmountText) & Join"
+        }
+    }
+
+    private func close() {
+        onDismiss()
+        dismiss()
+    }
+
+    private func openDirections() {
+        guard let facility = match.slot?.facility,
+              let latitude = facility.latitude,
+              let longitude = facility.longitude else { return }
+        let item = MKMapItem(
+            placemark: MKPlacemark(
+                coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+            )
+        )
+        item.name = facility.name
+        item.openInMaps(launchOptions: [
+            MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving
+        ])
     }
 }

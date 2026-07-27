@@ -2,7 +2,7 @@
 //  LegalServicing.swift
 //  Game Finded
 //
-//  Contract for signup acceptance records and account-deletion requests.
+//  Contract for signup acceptance records and self-service account deletion.
 //
 
 import Foundation
@@ -15,6 +15,5 @@ protocol LegalServicing {
     func recordSignupAcceptance() async throws
 
     func fetchAccountDeletionPolicy() async throws -> AccountDeletionPolicy
-    func fetchAccountDeletionRequest() async throws -> AccountDeletionRequest?
-    func requestAccountDeletion() async throws -> AccountDeletionRequest
+    func deleteAccount() async throws
 }

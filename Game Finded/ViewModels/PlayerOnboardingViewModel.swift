@@ -31,7 +31,7 @@ final class PlayerOnboardingViewModel {
     /// Chosen `PresetAvatar` slug, or nil to keep initials. Picked from the curated
     /// catalog — there is no upload path, so this never needs network work.
     var avatarPreset: String?
-    var preferredPosition: String?     // "st" | "cm" | "cb" | "gk"
+    var preferredPosition: PlayerPosition?
     var skillLevel: String?            // collected on positionSkill; UI state
     /// Saved matchmaking preferences (preferred days/times + default note). The
     /// default position is synced from `preferredPosition` on finish.
@@ -82,7 +82,7 @@ final class PlayerOnboardingViewModel {
             return nil
 
         case .positionSkill:
-            if (preferredPosition ?? "").trimmed.isEmpty { return "Pick your preferred position." }
+            if preferredPosition == nil { return "Pick your preferred position." }
             return nil
 
         case .permissions:

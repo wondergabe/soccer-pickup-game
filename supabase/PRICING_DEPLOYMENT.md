@@ -1,10 +1,11 @@
 # Feature 1 pricing deployment
 
 The migration and functions implement server-authoritative, all-in game pricing
-for 60-minute 7v7 and 8v8 games. The migration installs an active launch default,
-so there is no separate finance or policy-activation step that can disable
-hosting. Publication fails closed only when a slot lacks its inventory allocation
-or its actual economics do not clear the active guardrail.
+for every valid field size, duration, capacity, and minimum. The migration
+installs an active launch default, and every open slot receives an automatic
+server-owned price when a host publishes it. Purchased-block allocations remain
+available for more precise accounting, but they are never a prerequisite for
+hosting.
 
 ## Launch defaults
 
@@ -24,24 +25,29 @@ passes through a no-policy window.
 
 ## Deployment order
 
-1. Back up the database and apply migrations through
-   `20260726070000_sustainable_game_pricing.sql`.
+1. Back up the database and apply all migrations through
+   `20260726200000_self_service_host_activation.sql`.
 2. Confirm `launch-default-v1` is active. No activation call is required.
-3. For each purchased 60-minute field block, call
-   `create_field_booking_block(...)`.
-4. Create one open slot per playable partition and call
-   `configure_slot_pricing(...)` for each. Allocated costs may sum to less than
+3. Optionally, for purchased field blocks that need partition-level accounting,
+   call `create_field_booking_block(...)`.
+4. Optionally call `configure_slot_pricing(...)` for each partition. Allocated
+   costs may sum to less than
    block wholesale cost (the uncovered amount remains visible), but may never
    exceed it. Partition count may never exceed `max_partitions`.
-5. Confirm `calculate_match_pricing(...)` returns
-   `"guardrail_passed": true` for each slot before allowing a host to claim it.
+5. Verify at least one configured slot and one ordinary unconfigured slot. The
+   unconfigured slot must publish with a calculated immutable snapshot.
 6. Deploy:
 
    ```sh
    supabase functions deploy create-join-payment
    supabase functions deploy confirm-join
+   supabase functions deploy leave-paid-match
+   supabase functions deploy cancel-match
    supabase functions deploy cancel-booking-block
+   supabase functions deploy delete-account
    supabase functions deploy enforce-min-players --no-verify-jwt
+   supabase functions deploy dispatch-push --no-verify-jwt
+   supabase functions deploy reconcile-payments --no-verify-jwt
    supabase functions deploy stripe-webhook --no-verify-jwt
    ```
 
@@ -53,7 +59,8 @@ passes through a no-policy window.
 
 ## Verification
 
-- Run `deno test supabase/functions/_shared/pricing.test.ts`.
+- Run `deno check supabase/functions/*/index.ts`.
+- Run `deno test supabase/functions/_shared/*.test.ts`.
 - Confirm no charge code reads `slots.base_price`.
 - Create one $14.99 7v7 test game with an $117.50 allocation. The snapshot must
   report 11 minimum paid players, $8.08 estimated processing, and $29.31 modeled
@@ -80,8 +87,9 @@ matches are subject to the publication trigger.
 
 ## Operational caveats
 
-- Hosts can only publish preconfigured 60-minute slots. Unconfigured or 90-minute
-  legacy slots fail closed.
+- Unconfigured slots derive allocated cost from the slot's legacy wholesale
+  amount and automatically use the sustainable floor. Every player-joinable
+  game still receives a positive public player price.
 - Capacity/minimum are immutable after publication because they are pricing
   inputs.
 - A controlled lower-price repricing workflow for already-paid games is not

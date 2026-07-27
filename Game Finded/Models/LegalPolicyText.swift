@@ -2,9 +2,7 @@
 //  LegalPolicyText.swift
 //  Game Finded
 //
-//  Counsel-review drafts for the additional player-facing legal document set.
-//  Bracketed decisions intentionally keep every draft behind the publication
-//  gate; release builds never render an unapproved body.
+//  Complete player-facing policies bundled with and rendered by the app.
 //
 
 import Foundation
@@ -16,38 +14,43 @@ extension LegalDocumentText {
 
     **\(AppLegal.entityName)**
 
-    **Effective Date:** Not yet effective
+    **Effective Date:** July 26, 2026
     **Last Updated:** July 26, 2026
 
     ---
 
-    This draft describes the refund behavior implemented by kickr. It is not
-    approved for publication.
+    This policy explains the cancellation and refund rules for player spots
+    purchased through kickr.
 
     ## All-in player price
 
-    The price displayed for a player spot is the total charged by kickr,
-    including mandatory player-facing fees. Facility compensation is governed
-    by a separate partner agreement and is not a split or payout from the
-    player's transaction. The standard host benefit is one complimentary
-    playing spot; no cash host payment is promised.
+    The price displayed before purchase is the total charged by kickr, including
+    mandatory player-facing fees. Facility compensation is governed by a
+    separate partner agreement. The standard host benefit is one complimentary
+    playing spot; no cash host payment is promised unless separately agreed in
+    writing.
 
     ## Cancellation outcomes
 
-    | Situation | Current product behavior |
+    | Situation | Refund |
     |---|---|
     | kickr, the host, or the facility cancels before play | Full refund to the original payment method |
     | Game does not reach its minimum by the cutoff | Full refund to the original payment method |
     | Player cancels more than 24 hours before kickoff | Full refund |
     | Player cancels within 24 hours of kickoff | No refund |
-    | Game stops early | [EARLY-STOPPAGE REFUND RULE] |
+    | Player does not attend | No refund |
+    | Game stops after play begins | No automatic refund; kickr may issue a full or partial refund or credit after reviewing the circumstances |
 
-    Exceptional credits, if offered, are discretionary goodwill and are recorded
-    separately from a policy refund.
+    The app displays the applicable cancellation outcome before a player leaves
+    a paid game. Refunds are submitted to the original payment method. Banks and
+    card issuers typically take 5–10 business days to post them.
+
+    A failed automated refund remains recorded for reconciliation and retry; it
+    is not treated as completed merely because the game or account was removed.
 
     ## Contact
 
-    [MONITORED REFUND SUPPORT ROUTE AND OWNER]
+    Refund questions: hello@getkickr.com
     """
 
     static let communityStandards = """
@@ -55,28 +58,44 @@ extension LegalDocumentText {
 
     **\(AppLegal.entityName)**
 
-    **Effective Date:** Not yet effective
+    **Effective Date:** July 26, 2026
     **Last Updated:** July 26, 2026
 
     ---
 
-    This counsel-review draft is not approved for publication.
+    kickr games must be welcoming, lawful, and safe.
 
-    kickr games must be welcoming and safe. Violence, credible threats,
-    harassment, discrimination, hateful conduct, sexual misconduct, stalking,
-    fraud, impersonation, deliberate dangerous play, weapons, illegal drugs,
-    sharing another person's private information, retaliation, and serious or
-    repeated game abandonment are prohibited.
+    ## Prohibited conduct
+
+    Users may not engage in violence, credible threats, harassment,
+    discrimination, hateful conduct, sexual misconduct, stalking, retaliation,
+    fraud, impersonation, deliberate dangerous play, weapons possession,
+    illegal-drug activity, disclosure of another person's private information,
+    manipulation of ratings, or serious or repeated game abandonment.
 
     Ordinary competitive disagreement and accidental soccer contact are not
     automatically misconduct. Reviews consider context, severity, available
     evidence, and patterns of substantiated behavior.
 
-    [COUNSEL-APPROVED ENFORCEMENT, APPEAL, AND REPORTER-PRIVACY LANGUAGE]
+    ## Reporting and enforcement
+
+    Players can report a person, game, facility, or safety condition from the
+    in-app Help & Safety tools. Reports are private. The reported person does not
+    receive the reporter's identity or the report narrative through kickr.
+
+    kickr may issue education, warnings, content removal, hosting or joining
+    restrictions, temporary suspension, permanent removal, or facility
+    restrictions. Serious or credible immediate threats may be escalated to
+    emergency services or law enforcement when necessary.
+
+    A person subject to a material restriction may use the in-app appeal process.
+    Appeals are reviewed with the original evidence, the user's statement, and a
+    written decision. The app owner may decide an appeal when no separate
+    moderator is available; the decision and rationale remain audit logged.
 
     ## Contact
 
-    [MONITORED COMMUNITY-STANDARDS ROUTE AND OWNER]
+    Community and conduct reports: safety@getkickr.com
     """
 
     static let safetyGuidelines = """
@@ -84,27 +103,51 @@ extension LegalDocumentText {
 
     **\(AppLegal.entityName)**
 
-    **Effective Date:** Not yet effective
+    **Effective Date:** July 26, 2026
     **Last Updated:** July 26, 2026
 
     ---
 
-    This counsel-review draft is not approved for publication.
+    Soccer and in-person venue participation involve physical risk. These
+    guidelines supplement the Terms of Service and venue rules.
 
-    Soccer and real-world venue participation involve physical risk. Players
-    should follow venue rules, use appropriate equipment, stop participation
-    when conditions appear unsafe, and contact the appropriate local emergency
-    service when anyone is in immediate danger or needs urgent medical help.
-    Submitting information to kickr does not contact emergency responders.
+    ## Before playing
 
-    kickr does not claim to provide medical care, on-site security, background
-    screening, or emergency dispatch unless a real program is implemented and
-    separately disclosed.
+    - Use footwear and protective equipment appropriate for the surface.
+    - Do not play while impaired or against medical advice.
+    - Inspect the immediate playing area and tell the host or facility about
+      unsafe conditions.
+    - Follow posted venue access, parking, equipment, and emergency rules.
 
-    [COUNSEL-APPROVED SAFETY, INCIDENT, INSURANCE, AND CONTACT LANGUAGE]
+    ## During a game
+
+    Stop play when an injury, unsafe condition, fight, credible threat, or other
+    emergency makes continued play unsafe. Do not move a seriously injured
+    person unless remaining in place creates a greater danger.
+
+    If anyone is in immediate danger or needs urgent medical help, contact the
+    local emergency service first. Submitting a kickr report does not contact
+    emergency responders and is not a substitute for emergency assistance.
+
+    ## What kickr provides
+
+    kickr provides booking, roster, communication, reporting, blocking, and
+    moderation tools. Unless expressly stated for a specific game, kickr does
+    not provide medical care, on-site security, background screening, athletic
+    trainers, or emergency dispatch. Players remain responsible for deciding
+    whether they are fit to participate and for carrying any health or accident
+    insurance they consider appropriate.
+
+    ## Reporting
+
+    Use Help & Safety in the app to document unsafe conduct or conditions after
+    urgent needs have been addressed. Reports and submitted evidence are
+    restricted to authorized safety operations and may be retained when needed
+    to investigate an incident, enforce the Terms, or comply with law.
 
     ## Contact
 
-    [MONITORED SAFETY ROUTE AND OWNER]
+    Safety and incident reports: safety@getkickr.com
+    General support: hello@getkickr.com
     """
 }

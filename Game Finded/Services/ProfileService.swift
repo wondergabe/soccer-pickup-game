@@ -30,12 +30,12 @@ struct ProfileService: ProfileServicing {
         (try? await fetchMyProfile().isHost) ?? false
     }
 
-    func updateProfile(displayName: String, preferredPosition: String?, avatarPreset: String?) async throws {
+    func updateProfile(displayName: String, preferredPosition: PlayerPosition?, avatarPreset: String?) async throws {
         let userId = try await client.auth.session.user.id
         try await client
             .from("profiles")
             .update(ProfileUpdate(display_name: displayName,
-                                  preferred_position: preferredPosition,
+                                  preferred_position: preferredPosition?.rawValue,
                                   avatar_preset: avatarPreset))
             .eq("id", value: userId)
             .execute()
@@ -129,33 +129,29 @@ struct ProfileService: ProfileServicing {
     }
 
     func applyToHost(_ draft: HostApplicationDraft) async throws {
-        let userId = try await client.auth.session.user.id
         try await client
-            .from("host_applications")
-            .insert(NewApplication(
-                user_id: userId,
-                message: draft.trimmedPitch,
-                phone: draft.trimmedPhone,
-                city: draft.trimmedCity.isEmpty ? nil : draft.trimmedCity,
-                postal_code: draft.trimmedPostalCode.isEmpty ? nil : draft.trimmedPostalCode,
-                intended_frequency: draft.frequency?.rawValue,
-                is_adult: draft.isAdult,
-                agreed_conduct: draft.agreedConduct,
-                agreed_liability: draft.agreedLiability
+            .rpc("activate_host_self_service", params: HostActivationParams(
+                p_message: draft.trimmedPitch,
+                p_phone: draft.trimmedPhone,
+                p_city: draft.trimmedCity.isEmpty ? nil : draft.trimmedCity,
+                p_postal_code: draft.trimmedPostalCode.isEmpty ? nil : draft.trimmedPostalCode,
+                p_intended_frequency: draft.frequency?.rawValue,
+                p_is_adult: draft.isAdult,
+                p_agreed_conduct: draft.agreedConduct,
+                p_agreed_liability: draft.agreedLiability
             ))
             .execute()
     }
 
-    private struct NewApplication: Encodable {
-        let user_id: UUID
-        let message: String?
-        let phone: String?
-        let city: String?
-        let postal_code: String?
-        let intended_frequency: String?
-        let is_adult: Bool
-        let agreed_conduct: Bool
-        let agreed_liability: Bool
+    private struct HostActivationParams: Encodable {
+        let p_message: String
+        let p_phone: String
+        let p_city: String?
+        let p_postal_code: String?
+        let p_intended_frequency: String?
+        let p_is_adult: Bool
+        let p_agreed_conduct: Bool
+        let p_agreed_liability: Bool
     }
 
     func fetchProfile(id: UUID) async throws -> Profile {

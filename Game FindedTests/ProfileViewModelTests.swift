@@ -26,7 +26,7 @@ struct ProfileViewModelTests {
         #expect(vm.profile != nil)
         #expect(vm.isHost == false)
         #expect(vm.canApplyToHost == true)
-        #expect(vm.applyButtonTitle == "Apply to be a host")
+        #expect(vm.applyButtonTitle == "Become a host")
         #expect(profiles.fetchMyHostApplicationCallCount == 1)
     }
 
@@ -62,7 +62,7 @@ struct ProfileViewModelTests {
 
     // MARK: Application states
 
-    @Test func pendingApplication_blocksApplying() async {
+    @Test func pendingApplication_offersImmediateSetupCompletion() async {
         let profiles = MockProfileService()
         profiles.myProfileResult = .success(Fixtures.profile(isHost: false))
         profiles.hostApplicationResult = .success(Fixtures.application(status: "pending"))
@@ -71,7 +71,8 @@ struct ProfileViewModelTests {
         await vm.load()
 
         #expect(vm.hasPendingApplication == true)
-        #expect(vm.canApplyToHost == false)
+        #expect(vm.canApplyToHost == true)
+        #expect(vm.applyButtonTitle == "Finish host setup")
     }
 
     @Test func rejectedApplication_offersReapply() async {
@@ -110,15 +111,17 @@ struct ProfileViewModelTests {
         let vm = ProfileViewModel(profileService: profiles, facilityService: MockFacilityAdminService())
         await vm.load()
 
-        // Application now shows as pending after submit.
-        profiles.hostApplicationResult = .success(Fixtures.application(status: "pending"))
+        // The server activates hosting atomically; the refresh returns the new role.
+        profiles.myProfileResult = .success(Fixtures.profile(isHost: true))
         let ok = await vm.submitHostApplication(Fixtures.hostDraft())
 
         #expect(ok == true)
         #expect(vm.actionError == nil)
         #expect(profiles.applyToHostDrafts.count == 1)
         #expect(profiles.applyToHostDrafts.first?.frequency == .weekly)
-        #expect(vm.hasPendingApplication == true)   // reloaded
+        #expect(vm.isHost == true)
+        #expect(vm.hostApplication == nil)
+        #expect(profiles.fetchMyProfileCallCount == 2)
     }
 
     @Test func submitApplication_failure_surfacesActionError() async {

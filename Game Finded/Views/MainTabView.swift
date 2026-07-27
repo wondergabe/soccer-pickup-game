@@ -2,8 +2,7 @@
 //  MainTabView.swift
 //  Game Finded
 //
-//  The signed-in shell: three tabs. Games and My Games are placeholders for now
-//  (Steps 2–3); Profile has a working Sign Out button.
+//  The signed-in five-tab app shell.
 //
 
 import SwiftUI
@@ -168,6 +167,17 @@ private struct ProfileView: View {
                             sectionLabel("OPERATIONS")
                             SettingsCard {
                                 NavigationLink {
+                                    FacilityManagerApprovalsView(
+                                        facilities: viewModel.managedFacilities
+                                    )
+                                } label: {
+                                    SettingsRowLabel(
+                                        title: "Facility managers",
+                                        systemImage: "person.2.badge.gearshape.fill"
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                NavigationLink {
                                     ReconciliationView()
                                 } label: {
                                     SettingsRowLabel(
@@ -185,17 +195,9 @@ private struct ProfileView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             sectionLabel("HOSTING")
                             SettingsCard {
-                                if viewModel.hasPendingApplication {
-                                    SettingsRow(title: "Host application pending review",
-                                                systemImage: "clock",
-                                                tint: .secondary,
-                                                showsChevron: false) {}
-                                        .disabled(true)
-                                } else {
-                                    SettingsRow(title: viewModel.applyButtonTitle,
-                                                systemImage: "megaphone.fill",
-                                                titleColor: Brand.primary) { showApply = true }
-                                }
+                                SettingsRow(title: viewModel.applyButtonTitle,
+                                            systemImage: "megaphone.fill",
+                                            titleColor: Brand.primary) { showApply = true }
                             }
                         }
                     }

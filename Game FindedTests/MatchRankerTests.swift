@@ -21,7 +21,7 @@ struct MatchRankerTests {
 
     private func score(
         _ match: Match,
-        position: String? = nil,
+        position: PlayerPosition? = nil,
         location: CLLocationCoordinate2D? = nil,
         favorites: Set<UUID> = [],
         prefs: PlayerPrefs? = nil
@@ -65,12 +65,14 @@ struct MatchRankerTests {
         for i in 0..<confirmed {
             let keeper = confirmedKeeper && i == 0
             roster.append(RosterEntry(playerId: UUID(), status: "confirmed",
-                                      createdAt: Self.now, position: keeper ? "gk" : "cm", note: nil,
+                                      createdAt: Self.now,
+                                      position: keeper ? .goalkeeper : .midfield,
+                                      note: nil,
                                       paymentDeadline: nil))
         }
         if let confirmedUser {
             roster.append(RosterEntry(playerId: confirmedUser, status: "confirmed",
-                                      createdAt: Self.now, position: "cm", note: nil, paymentDeadline: nil))
+                                      createdAt: Self.now, position: .midfield, note: nil, paymentDeadline: nil))
         }
         return Match(id: id, slotId: slot.id, hostId: UUID(), skillLevel: skill,
                      genderMix: "coed", playerCap: cap, minPlayers: 0, description: nil,
@@ -167,12 +169,12 @@ struct MatchRankerTests {
 
     @Test func goalkeeper_boostForKeeperWhenGameNeedsOne() {
         let needsKeeper = makeMatch(confirmed: 3, confirmedKeeper: false)
-        #expect(score(needsKeeper, position: "gk") > score(needsKeeper, position: "cm"))
+        #expect(score(needsKeeper, position: .goalkeeper) > score(needsKeeper, position: .midfield))
     }
 
     @Test func goalkeeper_noBoostWhenGameAlreadyHasKeeper() {
         let hasKeeper = makeMatch(confirmed: 3, confirmedKeeper: true)
-        #expect(score(hasKeeper, position: "gk") == score(hasKeeper, position: "cm"))
+        #expect(score(hasKeeper, position: .goalkeeper) == score(hasKeeper, position: .midfield))
     }
 
     // MARK: - Combined ordering
@@ -196,7 +198,7 @@ struct MatchRankerTests {
 
     @Test func combined_prefsAndKeeperTipTheOrder() {
         // Two otherwise-similar all-levels games; prefs + a keeper opening tip m1 up.
-        let keeper = "gk"
+        let keeper = PlayerPosition.goalkeeper
         let m1 = makeMatch(skill: "all", cap: 12, confirmed: 4, confirmedKeeper: false, startInHours: 48)
         let m2 = makeMatch(skill: "all", cap: 12, confirmed: 4, confirmedKeeper: true, startInHours: 24 * 10)
 

@@ -6,8 +6,8 @@
 //  host-application status. All I/O is delegated to injected service protocols so
 //  the view does no networking and this type is testable against mocks.
 //
-//  Facility management and admin tools now live in the getkickr.com backend portal;
-//  the app reads facility/slot/match data but no longer surfaces those write flows.
+//  Facility configuration lives in the getkickr.com portal. The app exposes the
+//  narrow owner-only facility-manager approval action and read-only dashboards.
 //
 
 import Foundation
@@ -56,19 +56,18 @@ final class ProfileViewModel {
             : "Facility Dashboards (\(managedFacilities.count))"
     }
     var hasPendingApplication: Bool { hostApplication?.status == "pending" }
-    /// A non-host with no pending application may apply (or re-apply if rejected).
-    var canApplyToHost: Bool { profile != nil && !isHost && !hasPendingApplication }
+    /// Every active non-host can complete the server-validated activation flow.
+    /// Legacy pending rows never trap the player behind an unowned review queue.
+    var canApplyToHost: Bool { profile != nil && !isHost }
     var applyButtonTitle: String {
-        hostApplication?.status == "rejected" ? "Re-apply to host" : "Apply to be a host"
+        switch hostApplication?.status {
+        case "pending": "Finish host setup"
+        case "rejected": "Re-apply to host"
+        default: "Become a host"
+        }
     }
     var preferredPositionLabel: String? {
-        switch profile?.preferredPosition {
-        case "st": "Striker"
-        case "cm": "Midfielder"
-        case "cb": "Defender"
-        case "gk": "Goalkeeper"
-        default: nil
-        }
+        profile?.preferredPosition?.title
     }
 
     // MARK: - Loading
@@ -94,7 +93,10 @@ final class ProfileViewModel {
 
     /// Called after a host application is submitted.
     func reloadApplication() async {
-        hostApplication = try? await profileService.fetchMyHostApplication()
+        if let refreshed = try? await profileService.fetchMyProfile() {
+            profile = refreshed
+        }
+        hostApplication = isHost ? nil : (try? await profileService.fetchMyHostApplication())
     }
 
     /// Submits a completed host-application draft. Returns `true` on success (the
@@ -107,7 +109,7 @@ final class ProfileViewModel {
             await reloadApplication()
             return true
         } catch {
-            actionError = "Couldn't submit your application. You may already have one pending — pull to refresh and try again."
+            actionError = "Couldn't activate hosting. Check your connection and try again."
             return false
         }
     }

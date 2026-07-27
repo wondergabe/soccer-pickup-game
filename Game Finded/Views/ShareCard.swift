@@ -159,10 +159,10 @@ private let previewMatch: Match = {
                     status: "open", facility: facility)
     let roster = (0..<9).map { _ in
         RosterEntry(playerId: UUID(), status: "confirmed", createdAt: Date(),
-                    position: "cm", note: nil, paymentDeadline: nil)
+                    position: .midfield, note: nil, paymentDeadline: nil)
     }
     return Match(id: UUID(), slotId: slot.id, hostId: UUID(), skillLevel: "all", genderMix: "coed",
                  playerCap: 12, minPlayers: 8, description: nil, status: "open",
-                 pricePerPlayerCents: 0, pricingSnapshotId: UUID(), pricingVersion: 1, slot: slot,
+                 pricePerPlayerCents: 1_499, pricingSnapshotId: UUID(), pricingVersion: 1, slot: slot,
                  reservations: roster)
 }()

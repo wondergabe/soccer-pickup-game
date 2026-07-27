@@ -2,8 +2,8 @@
 //  LegalDocumentView.swift
 //  Game Finded
 //
-//  Reads a `LegalDocument` in-app: the Terms of Service and Privacy Policy,
-//  rendered from their Markdown rather than opened in a browser. Keeping them
+//  Reads every bundled `LegalDocument` in-app, rendered from its Markdown rather
+//  than opened in a browser. Keeping the full policy set
 //  in-app means they're readable offline, they inherit Dynamic Type, and the
 //  signup consent row can link straight to the exact text being agreed to.
 //

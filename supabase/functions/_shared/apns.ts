@@ -41,7 +41,8 @@ export async function sendAPNs(
   const expiration = message.expiresAt
     ? Math.max(0, Math.floor(new Date(message.expiresAt).getTime() / 1000))
     : Math.floor(Date.now() / 1000) + 24 * 60 * 60;
-  const collapseId = `${message.eventType}:${message.matchId ?? "account"}`.slice(0, 64);
+  const collapseId = `${message.eventType}:${message.matchId ?? "account"}`
+    .slice(0, 64);
 
   const response = await fetch(
     `https://${host}/3/device/${encodeURIComponent(message.deviceToken)}`,
@@ -61,18 +62,33 @@ export async function sendAPNs(
   );
 
   if (response.ok) {
-    return { ok: true, status: response.status, retryable: false, invalidToken: false };
+    return {
+      ok: true,
+      status: response.status,
+      retryable: false,
+      invalidToken: false,
+    };
   }
 
   const error = await response.json().catch(() => ({})) as { reason?: string };
   const reason = error.reason ?? `APNs HTTP ${response.status}`;
   const invalidToken = response.status === 410 ||
-    ["BadDeviceToken", "DeviceTokenNotForTopic", "Unregistered"].includes(reason);
+    ["BadDeviceToken", "DeviceTokenNotForTopic", "Unregistered"].includes(
+      reason,
+    );
   const retryable = response.status === 429 || response.status >= 500;
-  return { ok: false, status: response.status, reason, retryable, invalidToken };
+  return {
+    ok: false,
+    status: response.status,
+    reason,
+    retryable,
+    invalidToken,
+  };
 }
 
-export function notificationPayload(message: APNsMessage): Record<string, unknown> {
+export function notificationPayload(
+  message: APNsMessage,
+): Record<string, unknown> {
   return {
     aps: {
       alert: { title: message.title, body: message.body },
@@ -89,12 +105,16 @@ export async function providerJWT(
   now = Date.now(),
 ): Promise<string> {
   const issuedAt = Math.floor(now / 1000);
-  if (cachedProviderToken && issuedAt - cachedProviderToken.issuedAt < 50 * 60) {
+  if (
+    cachedProviderToken && issuedAt - cachedProviderToken.issuedAt < 50 * 60
+  ) {
     return cachedProviderToken.value;
   }
 
   const header = base64URL(JSON.stringify({ alg: "ES256", kid: config.keyId }));
-  const claims = base64URL(JSON.stringify({ iss: config.teamId, iat: issuedAt }));
+  const claims = base64URL(
+    JSON.stringify({ iss: config.teamId, iat: issuedAt }),
+  );
   const signingInput = `${header}.${claims}`;
   const key = await importPrivateKey(config.privateKey);
   const signature = await crypto.subtle.sign(
@@ -113,9 +133,14 @@ async function importPrivateKey(pem: string): Promise<CryptoKey> {
     .replace("-----BEGIN PRIVATE KEY-----", "")
     .replace("-----END PRIVATE KEY-----", "")
     .replace(/\s/g, "");
-  if (!base64) throw new Error("APNS_PRIVATE_KEY is not a valid PKCS#8 private key.");
+  if (!base64) {
+    throw new Error("APNS_PRIVATE_KEY is not a valid PKCS#8 private key.");
+  }
 
-  const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+  const bytes = Uint8Array.from(
+    atob(base64),
+    (character) => character.charCodeAt(0),
+  );
   return await crypto.subtle.importKey(
     "pkcs8",
     bytes,
@@ -126,8 +151,13 @@ async function importPrivateKey(pem: string): Promise<CryptoKey> {
 }
 
 function base64URL(value: string | Uint8Array): string {
-  const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
+  const bytes = typeof value === "string"
+    ? new TextEncoder().encode(value)
+    : value;
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(
+    /=+$/,
+    "",
+  );
 }

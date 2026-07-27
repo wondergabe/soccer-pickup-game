@@ -12,10 +12,5 @@ build/
 .swiftpm/
 .build/
 
-# --- Secrets ---
-# The real Supabase + Stripe configs live here. Both hold *public* client keys
-# (Supabase anon key protected by RLS; Stripe publishable key) — no server
-# secrets — so this is about good habit + avoiding accidental commits rather
-# than hiding a true secret. See SupabaseConfig.example.swift for the template.
-Game Finded/Config/SupabaseConfig.swift
-Game Finded/Config/StripeConfig.swift
+# Public client configuration is tracked so clean checkouts and CI archives are
+# complete. Server credentials remain only in Supabase Edge Function secrets.

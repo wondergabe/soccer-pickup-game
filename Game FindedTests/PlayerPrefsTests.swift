@@ -30,7 +30,7 @@ struct PlayerPrefsTests {
         let prefs = try decoder.decode(PlayerPrefs.self, from: Data(json.utf8))
         #expect(prefs.preferredDays == [1, 3, 5])
         #expect(prefs.preferredTimesOfDay == ["morning", "evening"])
-        #expect(prefs.defaultPosition == "gk")
+        #expect(prefs.defaultPosition == .goalkeeper)
         #expect(prefs.defaultNote == "Might be 5 min late")
     }
 
@@ -85,7 +85,7 @@ struct PlayerPrefsTests {
         #expect(profile.onboardingCompleted == true)
         #expect(profile.prefs?.preferredDays == [2, 4])
         #expect(profile.prefs?.preferredTimesOfDay == ["afternoon"])
-        #expect(profile.prefs?.defaultPosition == "cm")
+        #expect(profile.prefs?.defaultPosition == .midfield)
         #expect(profile.prefs?.defaultNote == nil)
     }
 

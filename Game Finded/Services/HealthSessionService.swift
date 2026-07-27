@@ -12,20 +12,14 @@ import HealthKit
 @MainActor
 final class HealthSessionService: HealthSessionServicing {
     private let store = HKHealthStore()
-    private let defaults: UserDefaults
-    private let authorizationKey = "healthAuthorizationRequested"
-    private let legacyConnectedKey = "healthConnected"
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
+    private var didRequestAuthorization = false
 
     var isAvailable: Bool {
         HKHealthStore.isHealthDataAvailable()
     }
 
     var authorizationRequested: Bool {
-        defaults.bool(forKey: authorizationKey) || defaults.bool(forKey: legacyConnectedKey)
+        didRequestAuthorization
     }
 
     private var readTypes: Set<HKObjectType> {
@@ -41,8 +35,7 @@ final class HealthSessionService: HealthSessionServicing {
     func requestAuthorization() async throws {
         guard isAvailable else { return }
         try await store.requestAuthorization(toShare: [], read: readTypes)
-        defaults.set(true, forKey: authorizationKey)
-        defaults.set(true, forKey: legacyConnectedKey)
+        didRequestAuthorization = true
     }
 
     func soccerWorkouts(from start: Date, to end: Date) async throws -> [HealthWorkoutCandidate] {

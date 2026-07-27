@@ -217,7 +217,7 @@ nonisolated enum ShareLinkKind: Equatable {
 
     /// "Mon, Jul 21, 1:00 PM" — the full when, for the card.
     private static func whenFull(_ match: Match) -> String {
-        guard let start = match.slot?.startTime else { return "Time TBD" }
+        guard let start = match.slot?.startTime else { return "See game details for time" }
         return start.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
     }
 

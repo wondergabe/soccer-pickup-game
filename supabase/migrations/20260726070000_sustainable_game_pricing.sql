@@ -99,8 +99,7 @@ create table if not exists public.slot_pricing_plans (
             and subsidy_maximum_cents is not null
             and subsidy_cents <= subsidy_maximum_cents
         )
-    ),
-    check (proposed_price_cents >= 1499 or nullif(btrim(promotion_label), '') is not null)
+    )
 );
 
 create or replace function public.enforce_booking_block_allocation()
@@ -390,6 +389,39 @@ begin
         end if;
     end loop;
 
+    -- A high-cost or unusual field must not become unpublishable merely because
+    -- its sustainable price sits above the launch ladder. Continue in $1 steps
+    -- until the same contribution and margin rules pass.
+    if v_floor is null then
+        v_candidate := greatest(
+            coalesce(
+                v_policy.approved_price_ladder_cents[
+                    array_upper(v_policy.approved_price_ladder_cents, 1)
+                ],
+                0
+            ),
+            0
+        );
+        loop
+            v_candidate := v_candidate + 100;
+            v_candidate_gross := v_candidate::bigint * v_min_paid;
+            v_candidate_processing :=
+                round(v_candidate_gross * v_policy.percentage_processing_fee_bps / 10000.0)::bigint
+                + v_policy.fixed_processing_fee_cents::bigint * v_min_paid;
+            v_candidate_revenue := v_candidate_gross + p_subsidy_cents;
+            v_candidate_contribution :=
+                v_candidate_revenue - v_candidate_processing - p_allocated_cost_cents
+                - v_policy.operating_reserve_cents - p_absorbed_tax_cents
+                - p_cash_host_compensation_cents;
+            if v_candidate_contribution >= v_policy.target_contribution_cents
+               and v_candidate_contribution * 10000
+                   >= v_policy.target_margin_bps::bigint * v_candidate_revenue then
+                v_floor := v_candidate;
+                exit;
+            end if;
+        end loop;
+    end if;
+
     v_gross := p_proposed_price_cents::bigint * v_min_paid;
     v_processing :=
         round(v_gross * v_policy.percentage_processing_fee_bps / 10000.0)::bigint
@@ -423,8 +455,7 @@ begin
         end if;
     end loop;
     v_guardrail :=
-        p_proposed_price_cents = any(v_policy.approved_price_ladder_cents)
-        and v_floor is not null
+        v_floor is not null
         and v_contribution >= v_policy.target_contribution_cents
         and v_contribution * 10000 >= v_policy.target_margin_bps::bigint * v_revenue;
 
@@ -559,8 +590,8 @@ declare
     v_id uuid;
 begin
     if not public.is_admin() then raise exception 'Administrator access required.'; end if;
-    if p_end_time <= p_start_time or extract(epoch from (p_end_time - p_start_time)) <> 3600 then
-        raise exception 'Launch booking blocks must be exactly 60 minutes.';
+    if p_end_time <= p_start_time then
+        raise exception 'Booking block end time must be after its start time.';
     end if;
     if p_wholesale_cents < 0 or p_max_partitions not between 1 and 8 then
         raise exception 'Invalid wholesale cents or partition capacity.';
@@ -606,10 +637,8 @@ declare
     v_quote jsonb;
 begin
     if not public.is_admin() then raise exception 'Administrator access required.'; end if;
-    if (p_format = '7v7' and (p_player_cap <> 14 or p_min_players <> 12))
-       or (p_format = '8v8' and (p_player_cap <> 16 or p_min_players <> 14))
-       or p_format not in ('7v7', '8v8') then
-        raise exception 'Launch formats are 7v7 (14/12) and 8v8 (16/14).';
+    if p_player_cap < 2 or p_min_players < 2 or p_min_players > p_player_cap then
+        raise exception 'Player capacity and minimum attendance are invalid.';
     end if;
     select * into v_block from public.field_booking_blocks where id = p_booking_block_id;
     if not found then raise exception 'Booking block not found.'; end if;
@@ -719,9 +748,17 @@ begin
     end if;
 
     v_format := v_slot.field_size;
-    if v_format = '7v7' then v_cap := 14; v_min := 12;
-    elsif v_format = '8v8' then v_cap := 16; v_min := 14;
-    else raise exception 'Launch paid inventory must be 7v7 or 8v8.'; end if;
+    v_cap := greatest(
+        2,
+        least(
+            30,
+            coalesce(
+                nullif(substring(v_format from '([0-9]+)'), '')::integer * 2,
+                12
+            )
+        )
+    );
+    v_min := greatest(2, v_cap - 2);
 
     insert into public.slot_booking_allocations(
         slot_id, booking_block_id, partition_label, allocated_cost_cents,
@@ -829,11 +866,13 @@ set search_path = ''
 as $$
 declare
     v_plan record;
-    v_slot record;
     v_quote jsonb;
     v_snapshot_id uuid;
+    v_allocated_cost_cents integer;
+    v_complimentary_spots integer;
+    v_retail_price_cents integer;
 begin
-    select s.start_time, s.end_time, s.field_size, s.facility_id,
+    select s.start_time, s.end_time, s.field_size, s.facility_id, s.base_price,
            a.booking_block_id, a.partition_label, a.allocated_cost_cents,
            a.allocation_method, a.allocation_reason,
            p.proposed_price_cents, p.promotion_label, p.complimentary_spots, p.subsidy_cents,
@@ -841,39 +880,78 @@ begin
            p.absorbed_tax_cents, p.cash_host_compensation_cents
       into v_plan
       from public.slots s
-      join public.slot_booking_allocations a on a.slot_id = s.id
-      join public.slot_pricing_plans p on p.slot_id = s.id
+      left join public.slot_booking_allocations a on a.slot_id = s.id
+      left join public.slot_pricing_plans p on p.slot_id = s.id
      where s.id = new.slot_id;
     if not found then
-        raise exception 'Slot has no administrator-approved pricing allocation.';
-    end if;
-    if extract(epoch from (v_plan.end_time - v_plan.start_time)) <> 3600 then
-        raise exception 'Launch games must be exactly 60 minutes.';
+        raise exception 'Game slot not found.';
     end if;
     if new.host_id is null then raise exception 'A standard game requires one complimentary host.'; end if;
-    if (v_plan.field_size = '7v7' and (new.player_cap <> 14 or new.min_players <> 12))
-       or (v_plan.field_size = '8v8' and (new.player_cap <> 16 or new.min_players <> 14))
-       or v_plan.field_size not in ('7v7', '8v8') then
-        raise exception 'Launch formats are 7v7 (14 capacity, 12 minimum) or 8v8 (16 capacity, 14 minimum).';
+    if new.player_cap < 2 or new.min_players < 2 or new.min_players > new.player_cap then
+        raise exception 'Player capacity and minimum attendance are invalid.';
+    end if;
+
+    -- Explicit operations configuration wins when present. Otherwise derive a
+    -- complete, server-owned quote from the slot itself so a host never hits a
+    -- hidden "ask an administrator to configure this slot" dead end.
+    v_allocated_cost_cents := coalesce(
+        v_plan.allocated_cost_cents,
+        greatest(round(coalesce(v_plan.base_price, 0) * 100)::integer, 0)
+    );
+    v_complimentary_spots := least(
+        coalesce(v_plan.complimentary_spots, 1),
+        new.min_players - 1
+    );
+    v_retail_price_cents := v_plan.proposed_price_cents;
+
+    if v_retail_price_cents is null then
+        v_quote := public.compute_match_pricing_quote(
+            v_allocated_cost_cents, new.player_cap, new.min_players,
+            v_complimentary_spots, 0,
+            coalesce(v_plan.subsidy_cents, 0),
+            coalesce(v_plan.absorbed_tax_cents, 0),
+            coalesce(v_plan.cash_host_compensation_cents, 0)
+        );
+        v_retail_price_cents := greatest(
+            (v_quote->>'floor_price_cents')::integer,
+            1
+        );
     end if;
 
     v_quote := public.compute_match_pricing_quote(
-        v_plan.allocated_cost_cents, new.player_cap, new.min_players,
-        v_plan.complimentary_spots, v_plan.proposed_price_cents,
-        v_plan.subsidy_cents, v_plan.absorbed_tax_cents,
-        v_plan.cash_host_compensation_cents
+        v_allocated_cost_cents, new.player_cap, new.min_players,
+        v_complimentary_spots, v_retail_price_cents,
+        coalesce(v_plan.subsidy_cents, 0),
+        coalesce(v_plan.absorbed_tax_cents, 0),
+        coalesce(v_plan.cash_host_compensation_cents, 0)
     );
-    if not (v_quote->>'guardrail_passed')::boolean then
-        raise exception 'Contribution guardrail failed. Preview pricing and configure an approved subsidy.';
+
+    -- A configured price below the sustainable floor is raised automatically.
+    if v_retail_price_cents > 0
+       and not (v_quote->>'guardrail_passed')::boolean
+       and (v_quote->>'floor_price_cents') is not null then
+        v_retail_price_cents := greatest(
+            v_retail_price_cents,
+            (v_quote->>'floor_price_cents')::integer
+        );
+        v_quote := public.compute_match_pricing_quote(
+            v_allocated_cost_cents, new.player_cap, new.min_players,
+            v_complimentary_spots, v_retail_price_cents,
+            coalesce(v_plan.subsidy_cents, 0),
+            coalesce(v_plan.absorbed_tax_cents, 0),
+            coalesce(v_plan.cash_host_compensation_cents, 0)
+        );
     end if;
 
-    insert into public.match_allocations(
-        match_id, booking_block_id, partition_label, allocated_cost_cents,
-        allocation_method, allocation_reason
-    ) values (
-        new.id, v_plan.booking_block_id, v_plan.partition_label,
-        v_plan.allocated_cost_cents, v_plan.allocation_method, v_plan.allocation_reason
-    );
+    if v_plan.booking_block_id is not null then
+        insert into public.match_allocations(
+            match_id, booking_block_id, partition_label, allocated_cost_cents,
+            allocation_method, allocation_reason
+        ) values (
+            new.id, v_plan.booking_block_id, v_plan.partition_label,
+            v_allocated_cost_cents, v_plan.allocation_method, v_plan.allocation_reason
+        );
+    end if;
 
     insert into public.match_pricing_snapshots(
         match_id, version, pricing_policy_id, retail_price_cents, promotion_label,
@@ -886,17 +964,19 @@ begin
     ) values (
         new.id, 1, (v_quote->>'pricing_policy_id')::uuid,
         (v_quote->>'retail_price_cents')::integer, v_plan.promotion_label,
-        (v_quote->>'minimum_paid_players')::integer, v_plan.complimentary_spots,
-        v_plan.allocated_cost_cents, (v_quote->>'estimated_processing_cents')::integer,
+        (v_quote->>'minimum_paid_players')::integer, v_complimentary_spots,
+        v_allocated_cost_cents, (v_quote->>'estimated_processing_cents')::integer,
         (v_quote->>'operating_reserve_cents')::integer,
         (v_quote->>'target_contribution_cents')::integer,
         (v_quote->>'target_margin_bps')::integer,
         (v_quote->>'floor_price_cents')::integer,
-        v_plan.subsidy_cents, v_plan.subsidy_reason, v_plan.subsidy_budget_owner,
-        case when v_plan.subsidy_cents > 0 then v_plan.configured_by else null end,
-        v_plan.absorbed_tax_cents, v_plan.cash_host_compensation_cents,
+        coalesce(v_plan.subsidy_cents, 0), v_plan.subsidy_reason, v_plan.subsidy_budget_owner,
+        case when coalesce(v_plan.subsidy_cents, 0) > 0 then v_plan.configured_by else null end,
+        coalesce(v_plan.absorbed_tax_cents, 0),
+        coalesce(v_plan.cash_host_compensation_cents, 0),
         (v_quote->>'contribution_cents')::integer,
-        (v_quote->>'contribution_margin_bps')::integer, true
+        (v_quote->>'contribution_margin_bps')::integer,
+        (v_quote->>'guardrail_passed')::boolean
     )
     returning id into v_snapshot_id;
 

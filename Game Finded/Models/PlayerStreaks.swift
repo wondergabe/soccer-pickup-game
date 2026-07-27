@@ -106,7 +106,7 @@ enum PlayerStreaks {
     /// Whether the player kept goal in this game, read from their own roster entry.
     static func playedGoalkeeper(_ stat: GameStat) -> Bool {
         let position = stat.match?.reservation(of: stat.playerId)?.position
-        return position == "gk" || position == "goalkeeper"
+        return position == .goalkeeper
     }
 
     /// Distinct facility ids across the logged games.

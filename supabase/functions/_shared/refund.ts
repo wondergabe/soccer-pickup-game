@@ -20,15 +20,17 @@ export interface RefundComputation {
   percent: number;
 }
 
-export const GRACE_WINDOW_MS = 10 * 60 * 1000;   // joined this recently…
+export const GRACE_WINDOW_MS = 10 * 60 * 1000; // joined this recently…
 export const GRACE_MIN_LEAD_MS = 24 * 60 * 60 * 1000; // …and this far from kickoff
-export const FULL_CUTOFF_MS = 24 * 60 * 60 * 1000;   // >24h before → full
+export const FULL_CUTOFF_MS = 24 * 60 * 60 * 1000; // >24h before → full
 
 /**
  * The refund tier for a leave happening `now`, given when the player joined and
  * when the game starts. All inputs are Dates; comparison is in epoch millis.
  */
-export function computeRefund(opts: { now: Date; joinedAt: Date; startsAt: Date }): RefundComputation {
+export function computeRefund(
+  opts: { now: Date; joinedAt: Date; startsAt: Date },
+): RefundComputation {
   const now = opts.now.getTime();
   const joined = opts.joinedAt.getTime();
   const start = opts.startsAt.getTime();
@@ -53,8 +55,28 @@ export function refundCents(amountCents: number, percent: number): number {
  * This deliberately tops up a prior partial player-cancellation refund instead
  * of skipping the payment merely because `refund_status` is already "refunded".
  */
-export function remainingRefundCents(amountCents: number, refundedCents: number | null | undefined): number {
+export function remainingRefundCents(
+  amountCents: number,
+  refundedCents: number | null | undefined,
+): number {
   if (!(amountCents > 0)) return 0;
-  const alreadyRefunded = Math.max(0, Math.min(amountCents, Number(refundedCents ?? 0)));
+  const alreadyRefunded = Math.max(
+    0,
+    Math.min(amountCents, Number(refundedCents ?? 0)),
+  );
   return amountCents - alreadyRefunded;
+}
+
+/**
+ * Whether an unavailable-seat refund has already reached a terminal decision.
+ * `refundedAt` also records an intentional zero-refund leave, which must never
+ * be reversed by a delayed payment-success webhook.
+ */
+export function shouldSkipUnavailableRefund(
+  amountCents: number,
+  refundedCents: number | null | undefined,
+  refundedAt: string | null | undefined,
+): boolean {
+  return Boolean(refundedAt) ||
+    remainingRefundCents(amountCents, refundedCents) === 0;
 }

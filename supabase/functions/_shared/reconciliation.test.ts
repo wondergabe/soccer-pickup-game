@@ -1,14 +1,17 @@
-import { assertEquals, assertThrows } from "jsr:@std/assert";
+import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
   amountsDiffer,
   findingDedupeKey,
   isMissingStripeResource,
-  reconciliationWindow,
   RECONCILIATION_LOOKBACK_DAYS,
+  reconciliationWindow,
 } from "./reconciliation.ts";
 
 Deno.test("defaults to the previous UTC day", () => {
-  const window = reconciliationWindow(undefined, new Date("2026-07-26T00:03:00Z"));
+  const window = reconciliationWindow(
+    undefined,
+    new Date("2026-07-26T00:03:00Z"),
+  );
   assertEquals(window.runDate, "2026-07-25");
   assertEquals(window.start.toISOString(), "2026-07-25T00:00:00.000Z");
   assertEquals(window.end.toISOString(), "2026-07-26T00:00:00.000Z");
@@ -44,5 +47,8 @@ Deno.test("only a real Stripe 404 is classified as a missing resource", () => {
   assertEquals(isMissingStripeResource({ code: "resource_missing" }), true);
   assertEquals(isMissingStripeResource({ statusCode: 404 }), true);
   assertEquals(isMissingStripeResource({ code: "rate_limit" }), false);
-  assertEquals(isMissingStripeResource(new Error("network unavailable")), false);
+  assertEquals(
+    isMissingStripeResource(new Error("network unavailable")),
+    false,
+  );
 });

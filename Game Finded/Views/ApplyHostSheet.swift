@@ -88,7 +88,7 @@ struct ApplyHostSheet: View {
             .softCardShadow()
             Text("Become a host")
                 .font(.system(size: 28, weight: .heavy)).tracking(-0.4)
-            Text("Claim open field slots and run pickup games your way. Tell us about you and agree to a few basics — we'll review and get you hosting.")
+            Text("Claim open field slots and run pickup games your way. Complete the requirements below and your host access activates immediately.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -340,9 +340,9 @@ struct ApplyHostSheet: View {
                         .symbolEffect(.bounce, value: submitted)
                 }
                 VStack(spacing: 8) {
-                    Text("You're in the queue!")
+                    Text("You’re ready to host!")
                         .font(.system(size: 26, weight: .heavy)).tracking(-0.3)
-                    Text("Nice work — your host application is in. We'll review it and email you within a few days. Then it's game on. ⚽️")
+                    Text("Your host access is active. You can claim an open field slot and create your first game now. ⚽️")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

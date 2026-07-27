@@ -267,7 +267,7 @@ struct StatsView: View {
         .card()
         .overlay(alignment: .bottomLeading) {
             if health.setupIssue {
-                Text("Health permission not configured yet.")
+                Text("Apple Health couldn’t be opened. Check Health access in Settings and try again.")
                     .font(.caption2)
                     .foregroundStyle(.orange)
                     .padding(.horizontal, 20)

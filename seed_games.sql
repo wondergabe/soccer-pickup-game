@@ -77,8 +77,11 @@ begin
     returning id into v_match;
 
     -- Put the host on the roster as confirmed (mirrors what host_match does).
-    insert into public.reservations (match_id, player_id, status, position)
-    values (v_match, v_host, 'confirmed', 'any');
+    insert into public.reservations (
+      match_id, player_id, status, payment_status, exemption_reason,
+      amount_paid_cents, position
+    )
+    values (v_match, v_host, 'confirmed', 'exempt_host', 'host', 0, 'any');
   end loop;
 end $$;
 

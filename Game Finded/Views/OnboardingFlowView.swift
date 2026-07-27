@@ -334,12 +334,13 @@ struct OnboardingFlowView: View {
 
     // MARK: - Options
 
-    /// Positions in the roster's own vocabulary (any / goalkeeper / outfield) — no
-    /// skill tiers, ever.
+    /// Canonical roster positions — no legacy aliases or skill tiers.
     private static let positions: [ChoiceOption] = [
-        ChoiceOption(value: "any", label: "Anywhere"),
-        ChoiceOption(value: "goalkeeper", label: "Goalkeeper"),
-        ChoiceOption(value: "outfield", label: "Outfield"),
+        ChoiceOption(value: .any),
+        ChoiceOption(value: .striker),
+        ChoiceOption(value: .midfield),
+        ChoiceOption(value: .defense),
+        ChoiceOption(value: .goalkeeper),
     ]
 }
 
@@ -364,16 +365,16 @@ private struct ProgressTrack: View {
 // MARK: - Choice chips
 
 private struct ChoiceOption: Identifiable {
-    let value: String
-    let label: String
-    var id: String { value }
+    let value: PlayerPosition
+    var label: String { value.selectionLabel }
+    var id: PlayerPosition { value }
 }
 
 /// A responsive grid of tappable choice chips (flows to as many columns as fit).
 private struct ChoiceGrid: View {
     let options: [ChoiceOption]
-    let selection: String?
-    let onSelect: (String) -> Void
+    let selection: PlayerPosition?
+    let onSelect: (PlayerPosition) -> Void
 
     private let columns = [GridItem(.adaptive(minimum: 104), spacing: 10)]
 

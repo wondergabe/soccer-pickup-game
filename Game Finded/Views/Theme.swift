@@ -186,6 +186,71 @@ struct TagChip: View {
     }
 }
 
+// MARK: - Accessible game layout
+
+enum GameAccessibilityLayout {
+    static let minimumTapTarget: CGFloat = 44
+
+    static func usesExpandedLayout(_ size: DynamicTypeSize) -> Bool {
+        size.isAccessibilitySize
+    }
+}
+
+/// Intrinsic-width rows that wrap instead of clipping when Dynamic Type enlarges
+/// game metadata chips. Unlike a horizontal scroller, every value remains visible
+/// to sighted users and VoiceOver in the card's normal reading order.
+struct WrappingHStack: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) -> CGSize {
+        layout(subviews: subviews, width: proposal.width ?? .infinity).size
+    }
+
+    func placeSubviews(
+        in bounds: CGRect,
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) {
+        let result = layout(subviews: subviews, width: bounds.width)
+        for (index, point) in result.points.enumerated() {
+            subviews[index].place(
+                at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y),
+                anchor: .topLeading,
+                proposal: .unspecified
+            )
+        }
+    }
+
+    private func layout(subviews: Subviews, width: CGFloat) -> (size: CGSize, points: [CGPoint]) {
+        var points: [CGPoint] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var lineHeight: CGFloat = 0
+        var widest: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += lineHeight + spacing
+                lineHeight = 0
+            }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+            widest = max(widest, max(0, x - spacing))
+        }
+
+        let resolvedWidth = width.isFinite ? min(width, widest) : widest
+        return (CGSize(width: resolvedWidth, height: y + lineHeight), points)
+    }
+}
+
 // MARK: - Button style
 
 /// Subtle press-scale for tappable cards (also keeps the label's own colors).
@@ -212,6 +277,7 @@ struct FilterChip: View {
         .font(.subheadline.weight(.medium))
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
+        .frame(minHeight: 44)
         .background(Capsule().fill(active ? Brand.primary.opacity(0.18) : Color(.secondarySystemFill)))
         .foregroundStyle(active ? Brand.primary : .primary)
     }

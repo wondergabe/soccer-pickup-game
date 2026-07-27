@@ -59,7 +59,7 @@ export async function fulfillJoin(
   const { data: payment, error: paymentError } = await admin
     .from("payments")
     .select(
-      "id, match_id, player_id, amount_cents, pricing_snapshot_id, pricing_version",
+      "id, match_id, player_id, amount_cents, pricing_snapshot_id, pricing_version, refunded_cents, refunded_at",
     )
     .eq("stripe_payment_intent_id", opts.paymentIntentId)
     .maybeSingle();
@@ -76,15 +76,20 @@ export async function fulfillJoin(
       "Payment quote does not match the immutable ledger snapshot.",
     );
   }
+  // Stripe can replay payment_intent.succeeded after a refund or after a player
+  // intentionally leaves with no refund. Never recreate a released reservation.
+  if (payment.refunded_at || Number(payment.refunded_cents ?? 0) > 0) {
+    return false;
+  }
 
   const { data: match, error: matchError } = await admin
     .from("matches")
-    .select("price_per_player, pricing_snapshot_id, pricing_version")
+    .select("price_per_player_cents, pricing_snapshot_id, pricing_version")
     .eq("id", opts.matchId)
     .maybeSingle();
   if (matchError) throw matchError;
   if (
-    !match || match.price_per_player !== payment.amount_cents ||
+    !match || match.price_per_player_cents !== payment.amount_cents ||
     match.pricing_snapshot_id !== payment.pricing_snapshot_id ||
     match.pricing_version !== payment.pricing_version
   ) {
@@ -121,6 +126,15 @@ export async function fulfillJoin(
     return false;
   }
 
+  // Stripe has already been verified by the caller. Record that authoritative
+  // success before the reservation transition so the database trigger can enforce
+  // "no non-host confirmation without a succeeded payment."
+  const { error: succeedError } = await admin
+    .from("payments")
+    .update({ status: "succeeded" })
+    .eq("id", payment.id);
+  if (succeedError) throw succeedError;
+
   const { data: confirmed, error: confirmError } = await admin.rpc(
     "confirm_paid_spot",
     {
@@ -130,11 +144,5 @@ export async function fulfillJoin(
   );
   if (confirmError) throw confirmError;
   if (confirmed !== true) return false;
-
-  const { error: succeedError } = await admin
-    .from("payments")
-    .update({ status: "succeeded" })
-    .eq("id", payment.id);
-  if (succeedError) throw succeedError;
   return true;
 }
