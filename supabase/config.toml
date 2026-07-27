@@ -2,6 +2,14 @@
 # Stripe's webhook and the Vault-authenticated scheduler do their own request
 # verification. Player/host endpoints require a signed-in user.
 
+project_id = "kickr"
+
+[db]
+major_version = 17
+
+[db.seed]
+enabled = false
+
 [functions.create-join-payment]
 verify_jwt = true
 
