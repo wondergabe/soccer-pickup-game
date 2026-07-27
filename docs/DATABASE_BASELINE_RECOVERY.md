@@ -13,7 +13,8 @@ successfully in CI.
 
 - The first audit found 37 applied migration versions. The 2026-07-27 release
   preflight found 50, including the recorded baseline and twelve launch
-  migrations applied after the audit. Their local files are hash-locked by
+  migrations applied after the audit. The release then added the forward-only
+  profile RLS correction as version 51. Their local files are hash-locked by
   `supabase/deployed_migrations.sha256`.
 - A read-only `supabase gen types typescript --linked --schema public` snapshot
   found 29 tables, 73 functions, and 3 enums in `public`.

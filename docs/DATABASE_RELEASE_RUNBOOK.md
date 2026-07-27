@@ -96,12 +96,13 @@ Production already contains the recovered foundation objects. Never execute
 `supabase db reset --linked` while linked to production.
 
 The 2026-07-27 production preflight confirmed that the recovered baseline and
-twelve later launch migrations are already recorded as applied. Repository
-promotion must therefore be verification-only:
+twelve later launch migrations were already recorded as applied. The release
+subsequently applied the reviewed private profile RLS correction. Repository
+promotion and follow-up verification must therefore preserve all 51 versions:
 
 1. Link a clean release worktree explicitly to `xrduhifwueagtlwibhme`.
 2. Re-run `supabase migration list --linked`.
-3. Verify all 50 deployed versions and their local hashes with
+3. Verify all 51 deployed versions and their local hashes with
    `./scripts/check-migrations.sh`.
 4. Confirm there are no local-only or remote-only versions.
 5. Run `supabase db push --linked --dry-run`. It must not propose the recovered
