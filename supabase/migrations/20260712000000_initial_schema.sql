@@ -829,6 +829,275 @@ create event trigger ensure_rls
   when tag in ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
   execute function public.rls_auto_enable();
 
+-- CMS and SEO foundation recovered from the saved production SQL Editor
+-- queries. Content seeds and superseded operator-gated write RPCs are
+-- deliberately excluded; the immutable 20260726122843 and 20260726123319
+-- migrations install the current CMS operator gate and write APIs.
+create table public.cms_pages (
+  slug text primary key
+    check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+  title text not null
+    check (btrim(title) <> ''),
+  meta_description text
+    check (
+      meta_description is null
+      or char_length(meta_description) <= 160
+    ),
+  og_image_url text,
+  body_html text not null default '',
+  status text not null default 'draft'
+    check (status in ('draft', 'published')),
+  published_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  body_json jsonb not null default '[]'::jsonb,
+  page_type text not null default 'page',
+  author_name text,
+  canonical_url text,
+  noindex boolean not null default false,
+  is_template boolean not null default false,
+  template_label text,
+  constraint cms_pages_page_type_check
+    check (page_type in ('page', 'article'))
+);
+
+create index cms_pages_status_published
+  on public.cms_pages (status, published_at desc);
+
+alter table public.cms_pages enable row level security;
+revoke all on public.cms_pages from public, anon, authenticated;
+grant all on public.cms_pages to service_role;
+
+create function public.list_published_cms_pages()
+returns table (
+  slug text,
+  title text,
+  noindex boolean,
+  published_at timestamptz,
+  updated_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select
+    p.slug,
+    p.title,
+    p.noindex,
+    p.published_at,
+    p.updated_at
+  from public.cms_pages p
+  where p.status = 'published'
+  order by p.published_at desc nulls last, p.slug asc;
+$$;
+
+revoke execute on function public.list_published_cms_pages() from public;
+grant execute on function public.list_published_cms_pages()
+  to anon, authenticated, service_role;
+
+create table public.seo_page_meta (
+  path text primary key,
+  title text,
+  description text
+    check (
+      description is null
+      or char_length(description) <= 160
+    ),
+  updated_at timestamptz not null default now()
+);
+
+create table public.seo_faqs (
+  id uuid primary key default gen_random_uuid(),
+  page_group text not null
+    check (page_group in ('home', 'facilities')),
+  question text not null
+    check (btrim(question) <> ''),
+  answer text not null
+    check (btrim(answer) <> ''),
+  sort_order integer not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+create index seo_faqs_group_order
+  on public.seo_faqs (page_group, sort_order, id);
+
+create table public.seo_resource_pillars (
+  slug text primary key
+    check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+  title text not null
+    check (btrim(title) <> ''),
+  meta_description text not null
+    check (char_length(meta_description) <= 160),
+  quick_answer text not null
+    check (btrim(quick_answer) <> ''),
+  anchor text not null
+    check (btrim(anchor) <> ''),
+  intro text[] not null default '{}',
+  sections jsonb not null default '[]',
+  sort_order integer not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+create table public.seo_resource_spokes (
+  pillar_slug text not null
+    references public.seo_resource_pillars(slug) on delete cascade,
+  slug text not null
+    check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+  title text not null
+    check (btrim(title) <> ''),
+  meta_description text not null
+    check (char_length(meta_description) <= 160),
+  quick_answer text not null
+    check (btrim(quick_answer) <> ''),
+  anchor text not null
+    check (btrim(anchor) <> ''),
+  date_published date not null default current_date,
+  sections jsonb not null default '[]',
+  sort_order integer not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (pillar_slug, slug)
+);
+
+alter table public.seo_page_meta enable row level security;
+alter table public.seo_faqs enable row level security;
+alter table public.seo_resource_pillars enable row level security;
+alter table public.seo_resource_spokes enable row level security;
+
+revoke all on public.seo_page_meta from public, anon, authenticated;
+revoke all on public.seo_faqs from public, anon, authenticated;
+revoke all on public.seo_resource_pillars from public, anon, authenticated;
+revoke all on public.seo_resource_spokes from public, anon, authenticated;
+
+grant all on public.seo_page_meta to service_role;
+grant all on public.seo_faqs to service_role;
+grant all on public.seo_resource_pillars to service_role;
+grant all on public.seo_resource_spokes to service_role;
+
+create function public.get_seo_page_meta(p_path text)
+returns table (
+  title text,
+  description text
+)
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select m.title, m.description
+  from public.seo_page_meta m
+  where m.path = p_path;
+$$;
+
+create function public.list_seo_faqs(p_group text)
+returns table (
+  id uuid,
+  question text,
+  answer text,
+  sort_order integer
+)
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select f.id, f.question, f.answer, f.sort_order
+  from public.seo_faqs f
+  where f.page_group = p_group
+  order by f.sort_order asc, f.id asc;
+$$;
+
+create function public.list_seo_pillars()
+returns table (
+  slug text,
+  title text,
+  meta_description text,
+  quick_answer text,
+  anchor text,
+  intro text[],
+  sections jsonb,
+  sort_order integer,
+  updated_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select
+    p.slug,
+    p.title,
+    p.meta_description,
+    p.quick_answer,
+    p.anchor,
+    p.intro,
+    p.sections,
+    p.sort_order,
+    p.updated_at
+  from public.seo_resource_pillars p
+  order by p.sort_order asc, p.slug asc;
+$$;
+
+create function public.list_seo_spokes(
+  p_pillar_slug text default null
+)
+returns table (
+  pillar_slug text,
+  slug text,
+  title text,
+  meta_description text,
+  quick_answer text,
+  anchor text,
+  date_published date,
+  sections jsonb,
+  sort_order integer,
+  updated_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select
+    s.pillar_slug,
+    s.slug,
+    s.title,
+    s.meta_description,
+    s.quick_answer,
+    s.anchor,
+    s.date_published,
+    s.sections,
+    s.sort_order,
+    s.updated_at
+  from public.seo_resource_spokes s
+  where p_pillar_slug is null
+     or s.pillar_slug = p_pillar_slug
+  order by s.pillar_slug asc, s.sort_order asc, s.slug asc;
+$$;
+
+revoke execute on function public.get_seo_page_meta(text) from public;
+revoke execute on function public.list_seo_faqs(text) from public;
+revoke execute on function public.list_seo_pillars() from public;
+revoke execute on function public.list_seo_spokes(text) from public;
+
+grant execute on function public.get_seo_page_meta(text)
+  to anon, authenticated, service_role;
+grant execute on function public.list_seo_faqs(text)
+  to anon, authenticated, service_role;
+grant execute on function public.list_seo_pillars()
+  to anon, authenticated, service_role;
+grant execute on function public.list_seo_spokes(text)
+  to anon, authenticated, service_role;
+
+insert into storage.buckets (id, name, public)
+values ('cms-media', 'cms-media', true)
+on conflict (id) do nothing;
+
+create policy "cms-media public read"
+  on storage.objects for select
+  to anon, authenticated
+  using (bucket_id = 'cms-media');
+
 -- Administration and host applications --------------------------------------
 
 alter table public.profiles

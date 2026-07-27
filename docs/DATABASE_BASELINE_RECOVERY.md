@@ -39,6 +39,12 @@ successfully in CI.
   function definition, `ensure_rls` event-trigger configuration, and final ACL
   were recovered read-only from the live PostgreSQL catalogs and restored to
   the baseline. The deployed migration that references it remains unchanged.
+- The next clean replay reached the final CMS migration and exposed a second
+  manual foundation: `cms_pages` plus the four `seo_*` content tables. Their
+  saved table definitions, constraints, indexes, RLS/grants, public read RPCs,
+  and `cms-media` bucket setup were consolidated into the baseline. Content
+  seed rows and superseded write-RPC definitions were deliberately excluded;
+  the deployed CMS operator migrations remain unchanged.
 
 Generated API types are discovery evidence only. They omit policies, grants,
 indexes, triggers, constraints, extensions, and other DDL required for a
