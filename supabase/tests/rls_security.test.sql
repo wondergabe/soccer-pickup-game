@@ -36,9 +36,15 @@ insert into auth.users (id, email) values
     ('11111111-1111-1111-1111-111111111111', 'alice@test.dev'),
     ('22222222-2222-2222-2222-222222222222', 'bob@test.dev');
 
-insert into public.profiles (id, display_name, is_host, is_admin) values
-    ('11111111-1111-1111-1111-111111111111', 'Alice', false, false),
-    ('22222222-2222-2222-2222-222222222222', 'Bob',   true,  false);
+-- handle_new_user() creates both profile rows, just as it does for real
+-- signups. Set the fixture-specific names and roles on those rows.
+update public.profiles
+set display_name = 'Alice', is_host = false, is_admin = false
+where id = '11111111-1111-1111-1111-111111111111';
+
+update public.profiles
+set display_name = 'Bob', is_host = true, is_admin = false
+where id = '22222222-2222-2222-2222-222222222222';
 
 insert into public.facilities (id, name) values
     ('aaaaaaaa-0000-0000-0000-000000000001', 'Test Arena');
