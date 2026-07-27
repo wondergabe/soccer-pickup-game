@@ -42,8 +42,11 @@ applied during the 2026-07-27 production preflight:
 - `20260726180000` paid player reservations
 - `20260726190000` operational schedulers
 - `20260726200000` self-service host activation
+- `20260727010000` private profile RLS helper
 
 The same preflight confirmed that the recovered `20260712000000` baseline is
-recorded as applied. The manifest now locks all 50 production migration files.
+recorded as applied. The final release verification confirmed the forward-only
+profile RLS correction as applied and a subsequent dry-run reported the remote
+database up to date. The manifest now locks all 51 production migration files.
 This remains an audit snapshot, not deployment authorization. Re-run the linked
 migration inventory immediately before every release.
