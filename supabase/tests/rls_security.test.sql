@@ -87,12 +87,16 @@ select lives_ok(
 select throws_ok(
     $$ insert into public.reservations (match_id, player_id)
        values ('66660000-0000-0000-0000-000000000002','11111111-1111-1111-1111-111111111111') $$,
+    '42501',
+    null,
     'player CANNOT self-RSVP to a PAID game — no joining without paying');
 
 -- 5 · Alice CANNOT RSVP on Bob's behalf (even for a free game)
 select throws_ok(
     $$ insert into public.reservations (match_id, player_id)
        values ('66660000-0000-0000-0000-000000000001','22222222-2222-2222-2222-222222222222') $$,
+    '42501',
+    null,
     'player CANNOT RSVP on another player''s behalf');
 
 -- 6 · Alice CANNOT read Bob's payments (RLS filters to own rows)
@@ -103,17 +107,17 @@ select is(
     'player cannot read another player''s payment ledger');
 
 -- 7 · Alice CANNOT edit Bob's profile (UPDATE affects 0 rows under RLS)
-select is(
-    (with u as (
-        update public.profiles set display_name = 'hacked'
-        where id = '22222222-2222-2222-2222-222222222222' returning 1
-    ) select count(*)::int from u),
-    0,
+select is_empty(
+    $$ update public.profiles set display_name = 'hacked'
+       where id = '22222222-2222-2222-2222-222222222222'
+       returning 1 $$,
     'player cannot edit another player''s profile');
 
 -- 8 · Alice (non-admin) CANNOT grant host via the admin RPC (internal guard raises)
 select throws_ok(
     $$ select public.admin_set_host('bob@test.dev', true) $$,
+    'P0001',
+    null,
     'non-admin cannot call admin_set_host');
 
 -- 9 · Alice (a plain player, not a facility account) CANNOT create a facility.
@@ -124,6 +128,8 @@ select throws_ok(
     $$ select public.create_facility_full(
          '{"name":"Sneaky FC","address":"1 Main St","latitude":40.0,"longitude":-105.0,
            "fields":[{"size":"5v5","surface":"turf","default_price":50}]}'::jsonb) $$,
+    '42501',
+    null,
     'a non-operator player cannot create a facility (operator-gated)');
 
 -- ── Grant-surface guard (no execution) ───────────────────────────────────────
