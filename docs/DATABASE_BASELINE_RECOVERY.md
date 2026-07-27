@@ -48,9 +48,11 @@ successfully in CI.
 - Both clean replays then passed, but the RLS suite showed that the migration
   runner lacked the table privileges production grants before RLS evaluation.
   A read-only `pg_default_acl` inspection confirmed matching table, sequence,
-  and function defaults for both `postgres` and `supabase_admin`. Those defaults
-  are now reproduced before the foundation objects are created, allowing the
-  existing hardening migrations to apply their targeted revokes unchanged.
+  and function defaults for both `postgres` and platform-owned
+  `supabase_admin`. The baseline restores the `postgres` defaults used by the
+  migration owner before foundation objects are created; Supabase bootstrap
+  remains responsible for `supabase_admin`. Existing hardening migrations can
+  then apply their targeted revokes unchanged.
 
 Generated API types are discovery evidence only. They omit policies, grants,
 indexes, triggers, constraints, extensions, and other DDL required for a

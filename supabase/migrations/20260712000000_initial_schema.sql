@@ -24,15 +24,6 @@ alter default privileges for role postgres in schema public
 alter default privileges for role postgres in schema public
   grant execute on functions to anon, authenticated, service_role;
 
-alter default privileges for role supabase_admin in schema public
-  grant all on tables to postgres, anon, authenticated, service_role;
-alter default privileges for role supabase_admin in schema public
-  grant all on sequences to postgres, anon, authenticated, service_role;
-alter default privileges for role supabase_admin in schema public
-  revoke execute on functions from public;
-alter default privileges for role supabase_admin in schema public
-  grant execute on functions to postgres, anon, authenticated, service_role;
-
 -- Profiles -------------------------------------------------------------------
 
 create table public.profiles (
