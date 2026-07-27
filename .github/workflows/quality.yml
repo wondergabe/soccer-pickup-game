@@ -1,0 +1,47 @@
+name: Quality
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migrations:
+    name: Migration Static Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/check-migrations.sh
+
+  database:
+    name: Fresh Database Replay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.109.1
+      - name: Start Postgres and apply migrations
+        run: supabase db start
+      - name: Replay migrations from an empty database
+        run: supabase db reset
+      - name: Run database tests when present
+        run: |
+          if [[ -d supabase/tests ]]; then
+            supabase test db
+          else
+            echo "No database tests exist yet."
+          fi
+      - name: Stop local database
+        if: always()
+        run: supabase stop --no-backup
