@@ -335,6 +335,14 @@ final class GamesViewModel {
         return matches(boundarySafe, within: radiusFilter)
     }
 
+    /// The discovery cards that remain after the player's next confirmed game is
+    /// promoted into the Up Next hero. Keeping this distinction in the view model
+    /// prevents an Up Next-only feed from reading like a generic empty result.
+    func browseMatches() -> [Match] {
+        let upNextID = upNextMatch?.id
+        return visibleMatches().filter { $0.id != upNextID }
+    }
+
     /// Refreshes blocker-owned relationships independently from the primary feed.
     /// Failure is intentionally nonfatal: game/payment state still loads, while the
     /// previous block snapshot remains in force.

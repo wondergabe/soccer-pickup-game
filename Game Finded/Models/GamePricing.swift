@@ -22,8 +22,8 @@ enum GameFormat: String, CaseIterable, Identifiable {
     }
     var minimumAttendance: Int {
         switch self {
-        case .sevenVSeven: 12
-        case .eightVEight: 14
+        case .sevenVSeven: 10
+        case .eightVEight: 12
         }
     }
     var complimentarySpots: Int { 1 }

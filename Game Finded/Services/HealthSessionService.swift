@@ -11,15 +11,27 @@ import HealthKit
 
 @MainActor
 final class HealthSessionService: HealthSessionServicing {
-    private let store = HKHealthStore()
-    private var didRequestAuthorization = false
+    private let store: HKHealthStore
+    private let connectionStore: HealthConnectionStoring
+    private let authorizationService: HealthAuthorizationServicing
+
+    init(
+        connectionStore: HealthConnectionStoring = UserDefaultsHealthConnectionStore(),
+        authorizationService: HealthAuthorizationServicing? = nil
+    ) {
+        let healthStore = HKHealthStore()
+        store = healthStore
+        self.connectionStore = connectionStore
+        self.authorizationService = authorizationService
+            ?? HealthAuthorizationService(store: healthStore)
+    }
 
     var isAvailable: Bool {
         HKHealthStore.isHealthDataAvailable()
     }
 
     var authorizationRequested: Bool {
-        didRequestAuthorization
+        connectionStore.hasCompletedAuthorizationRequest
     }
 
     private var readTypes: Set<HKObjectType> {
@@ -32,10 +44,18 @@ final class HealthSessionService: HealthSessionServicing {
         ]
     }
 
+    func restoreAuthorizationState() async {
+        guard isAvailable, !authorizationRequested else { return }
+        guard let requestStatus = try? await authorizationService.requestStatusForAuthorization(
+            readTypes: readTypes
+        ), requestStatus == .unnecessary else { return }
+        connectionStore.markAuthorizationRequestCompleted()
+    }
+
     func requestAuthorization() async throws {
         guard isAvailable else { return }
-        try await store.requestAuthorization(toShare: [], read: readTypes)
-        didRequestAuthorization = true
+        try await authorizationService.requestAuthorization(readTypes: readTypes)
+        connectionStore.markAuthorizationRequestCompleted()
     }
 
     func soccerWorkouts(from start: Date, to end: Date) async throws -> [HealthWorkoutCandidate] {

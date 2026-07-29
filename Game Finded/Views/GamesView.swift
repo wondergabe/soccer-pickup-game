@@ -179,7 +179,7 @@ struct GamesView: View {
 
     @ViewBuilder
     private var feed: some View {
-        let games = viewModel.visibleMatches().filter { $0.id != viewModel.upNextMatch?.id }
+        let games = viewModel.browseMatches()
         ScrollView {
             LazyVStack(alignment: .leading, spacing: cardSpacing, pinnedViews: [.sectionHeaders]) {
                 if let upNext = viewModel.upNextMatch {
@@ -197,8 +197,13 @@ struct GamesView: View {
                 }
 
                 if games.isEmpty {
-                    filteredEmptyState
-                        .padding(.top, viewModel.upNextMatch == nil ? 40 : 24)
+                    if viewModel.upNextMatch != nil {
+                        upNextOnlyState
+                            .padding(.top, 6)
+                    } else {
+                        filteredEmptyState
+                            .padding(.top, 40)
+                    }
                 } else if viewModel.userLocation != nil {
                     // Location granted → one nearest-first list with a distance per card.
                     nearbySection(viewModel.sortedByDistance(games))
@@ -278,6 +283,36 @@ struct GamesView: View {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// A compact acknowledgement below Up Next when it is the only result. The
+    /// large generic empty state made the confirmed game above it feel like a
+    /// contradiction ("No games match"), especially on a nearly empty week.
+    private var upNextOnlyState: some View {
+        VStack(spacing: 8) {
+            Label("Your next game is set", systemImage: "checkmark.circle.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Brand.primary)
+            Text(
+                viewModel.hasActiveFilters
+                    ? "No other games match these filters."
+                    : "No other games are available right now. New games post throughout the week."
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+
+            if viewModel.hasActiveFilters {
+                Button("Clear Filters") {
+                    withAnimation { viewModel.clearFilters() }
+                }
+                .font(.footnote.weight(.semibold))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
     }
 
     private var filteredEmptyTitle: String {

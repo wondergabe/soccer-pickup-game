@@ -14,9 +14,16 @@ protocol HealthSessionServicing {
     var isAvailable: Bool { get }
     var authorizationRequested: Bool { get }
 
+    func restoreAuthorizationState() async
     func requestAuthorization() async throws
     func soccerWorkouts(from start: Date, to end: Date) async throws -> [HealthWorkoutCandidate]
     func metrics(for workout: HealthWorkoutCandidate) async throws -> HealthSessionMetrics
+}
+
+extension HealthSessionServicing {
+    /// Test doubles and alternate readers can opt out of the production-only
+    /// HealthKit migration check.
+    func restoreAuthorizationState() async {}
 }
 
 protocol HealthWorkoutLinkStoring {

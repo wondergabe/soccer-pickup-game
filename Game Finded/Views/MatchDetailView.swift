@@ -108,8 +108,10 @@ struct MatchDetailView: View {
                             .buttonStyle(.bordered)
                         }
                         hostCard(match)
-                        helpSafetySection(match)
                         playersSection(match)
+                            .padding(.top, 8)
+                        helpSafetySection(match)
+                            .padding(.top, 8)
                         Color.clear.frame(height: 8)
                     }
                     .padding(.horizontal, hPad)
@@ -964,11 +966,16 @@ struct MatchDetailView: View {
     // MARK: - Sticky Join bar
 
     private func helpSafetySection(_ match: Match) -> some View {
-        VStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Help & safety")
+                .font(.headline)
+            Text("Support for game logistics and private reporting.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
             NavigationLink {
                 HelpSafetyView(
-                    context: .match(match, currentUserID: viewModel.currentUserId),
-                    initialCategory: .cannotFindGame
+                    context: .match(match, currentUserID: viewModel.currentUserId)
                 )
             } label: {
                 Label("Get help with this game", systemImage: "lifepreserver.fill")

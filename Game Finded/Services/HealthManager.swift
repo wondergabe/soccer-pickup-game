@@ -17,16 +17,37 @@ import HealthKit
 struct HealthSummary: Equatable {
     var soccerSessions: Int
     var activeCalories: Int
-    var distanceKm: Double
+    var distanceMiles: Double
     var restingHR: Double?
     var stepsToday: Int
+}
+
+/// Pure distance rules shared by the HealthKit reader and its regression tests.
+nonisolated enum HealthDistance {
+    private static let metersPerMile = 1_609.344
+
+    static func miles(fromMeters meters: Double) -> Double {
+        meters / metersPerMile
+    }
+
+    /// Prefer the workout's own aggregate. Some workout sources omit it (or publish
+    /// zero) while still writing walking/running samples during the session.
+    static func bestAvailableMeters(
+        workoutMeters: Double?,
+        intervalMeters: Double?
+    ) -> Double {
+        if let workoutMeters, workoutMeters > 0 {
+            return workoutMeters
+        }
+        return max(intervalMeters ?? 0, 0)
+    }
 }
 
 @MainActor
 @Observable
 final class HealthManager {
 
-    enum Status {
+    enum Status: Equatable {
         case unavailable      // device has no Health data (e.g. iPad)
         case notConnected
         case connected
@@ -39,10 +60,25 @@ final class HealthManager {
     /// Set when the Health read-permission string is missing from Info (setup issue).
     private(set) var setupIssue = false
 
-    nonisolated private let store = HKHealthStore()
-    init() {
-        if !HKHealthStore.isHealthDataAvailable() {
+    nonisolated private let store: HKHealthStore
+    private let connectionStore: HealthConnectionStoring
+    private let authorizationService: HealthAuthorizationServicing
+
+    init(
+        connectionStore: HealthConnectionStoring = UserDefaultsHealthConnectionStore(),
+        healthDataAvailable: Bool = HKHealthStore.isHealthDataAvailable(),
+        authorizationService: HealthAuthorizationServicing? = nil
+    ) {
+        let healthStore = HKHealthStore()
+        store = healthStore
+        self.connectionStore = connectionStore
+        self.authorizationService = authorizationService
+            ?? HealthAuthorizationService(store: healthStore)
+
+        if !healthDataAvailable {
             status = .unavailable
+        } else if connectionStore.hasCompletedAuthorizationRequest {
+            status = .connected
         } else {
             status = .notConnected
         }
@@ -70,13 +106,40 @@ final class HealthManager {
         }
         setupIssue = false
         do {
-            try await store.requestAuthorization(toShare: [], read: readTypes)
+            try await authorizationService.requestAuthorization(readTypes: readTypes)
+            connectionStore.markAuthorizationRequestCompleted()
             status = .connected
             Haptics.success()
             await refresh()
         } catch {
             // Authorization failed (e.g. missing entitlement); stay disconnected.
             status = .notConnected
+        }
+    }
+
+    /// Restores the connected presentation without showing Apple's permission sheet.
+    ///
+    /// HealthKit keeps the actual permission choice across launches but, for privacy,
+    /// does not expose read authorization as granted/denied. The local marker records
+    /// that the flow completed. `getRequestStatusForAuthorization` supplies a one-time
+    /// migration path for players who connected before that marker existed.
+    func restoreConnection() async {
+        guard status != .unavailable, status != .connected else { return }
+        guard Bundle.main.object(forInfoDictionaryKey: "NSHealthShareUsageDescription") != nil else {
+            setupIssue = true
+            return
+        }
+
+        do {
+            let requestStatus = try await authorizationService.requestStatusForAuthorization(
+                readTypes: readTypes
+            )
+            guard requestStatus == .unnecessary else { return }
+            connectionStore.markAuthorizationRequestCompleted()
+            status = .connected
+        } catch {
+            // A status check should never block Stats. Leave the Connect card in place
+            // so the player can explicitly retry Apple's authorization flow.
         }
     }
 
@@ -87,14 +150,27 @@ final class HealthManager {
 
         let workouts = await soccerWorkoutsThisWeek()
         let calories = workouts.reduce(0.0) { $0 + energy(of: $1) }
-        let meters = workouts.reduce(0.0) { $0 + distance(of: $1) }
+        var meters = 0.0
+        for workout in workouts {
+            let workoutMeters = distance(of: workout)
+            let intervalMeters: Double?
+            if workoutMeters == nil || workoutMeters == 0 {
+                intervalMeters = await distanceDuringWorkout(workout)
+            } else {
+                intervalMeters = nil
+            }
+            meters += HealthDistance.bestAvailableMeters(
+                workoutMeters: workoutMeters,
+                intervalMeters: intervalMeters
+            )
+        }
         let resting = await latestRestingHR()
         let steps = await stepsToday()
 
         summary = HealthSummary(
             soccerSessions: workouts.count,
             activeCalories: Int(calories.rounded()),
-            distanceKm: meters / 1000,
+            distanceMiles: HealthDistance.miles(fromMeters: meters),
             restingHR: resting,
             stepsToday: steps
         )
@@ -152,8 +228,31 @@ final class HealthManager {
             .sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0
     }
 
-    nonisolated private func distance(of workout: HKWorkout) -> Double {
+    nonisolated private func distance(of workout: HKWorkout) -> Double? {
         workout.statistics(for: HKQuantityType(.distanceWalkingRunning))?
-            .sumQuantity()?.doubleValue(for: .meter()) ?? 0
+            .sumQuantity()?.doubleValue(for: .meter())
+    }
+
+    /// Third-party and older workout writers do not always attach distance totals
+    /// to the workout object. Query the walking/running samples recorded entirely
+    /// inside the Soccer workout as the same fallback used by the post-game reader.
+    nonisolated private func distanceDuringWorkout(_ workout: HKWorkout) async -> Double? {
+        await withCheckedContinuation { continuation in
+            let type = HKQuantityType(.distanceWalkingRunning)
+            let predicate = HKQuery.predicateForSamples(
+                withStart: workout.startDate,
+                end: workout.endDate,
+                options: [.strictStartDate, .strictEndDate]
+            )
+            let query = HKStatisticsQuery(
+                quantityType: type,
+                quantitySamplePredicate: predicate,
+                options: .cumulativeSum
+            ) { _, statistics, _ in
+                let meters = statistics?.sumQuantity()?.doubleValue(for: .meter())
+                continuation.resume(returning: meters)
+            }
+            store.execute(query)
+        }
     }
 }
