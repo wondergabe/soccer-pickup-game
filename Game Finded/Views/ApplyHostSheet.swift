@@ -25,7 +25,6 @@ struct ApplyHostSheet: View {
     @State private var attemptedSubmit = false
     @State private var showError = false
     @State private var submitted = false
-    @State private var showConfetti = false
 
     var body: some View {
         NavigationStack {
@@ -88,7 +87,7 @@ struct ApplyHostSheet: View {
             .softCardShadow()
             Text("Become a host")
                 .font(.system(size: 28, weight: .heavy)).tracking(-0.4)
-            Text("Claim open field slots and run pickup games your way. Complete the requirements below and your host access activates immediately.")
+            Text("Apply to run pickup games at kickr facilities. Complete the requirements below and we’ll review your application.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -340,9 +339,9 @@ struct ApplyHostSheet: View {
                         .symbolEffect(.bounce, value: submitted)
                 }
                 VStack(spacing: 8) {
-                    Text("You’re ready to host!")
+                    Text("Application submitted")
                         .font(.system(size: 26, weight: .heavy)).tracking(-0.3)
-                    Text("Your host access is active. You can claim an open field slot and create your first game now. ⚽️")
+                    Text("Your application is waiting for review. We’ll update your account after it has been approved.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -361,10 +360,6 @@ struct ApplyHostSheet: View {
                 .buttonStyle(PressableCardStyle())
                 .padding(.horizontal, 32)
                 .padding(.top, 4)
-            }
-            if showConfetti {
-                ConfettiView { showConfetti = false }
-                    .ignoresSafeArea()
             }
         }
     }
@@ -413,10 +408,9 @@ struct ApplyHostSheet: View {
             isSaving = true
             defer { isSaving = false }
             if await onSubmit(draft) {
-                HapticEngine.shared.playCelebration()
+                Haptics.success()
                 withAnimation(Motion.gentleSpring) {
                     submitted = true
-                    showConfetti = true
                 }
             } else {
                 Haptics.warning()

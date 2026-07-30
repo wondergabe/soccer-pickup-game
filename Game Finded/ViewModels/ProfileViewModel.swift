@@ -56,12 +56,11 @@ final class ProfileViewModel {
             : "Facility Dashboards (\(managedFacilities.count))"
     }
     var hasPendingApplication: Bool { hostApplication?.status == "pending" }
-    /// Every active non-host can complete the server-validated activation flow.
-    /// Legacy pending rows never trap the player behind an unowned review queue.
-    var canApplyToHost: Bool { profile != nil && !isHost }
+    /// A pending application must be reviewed before the player can submit again.
+    var canApplyToHost: Bool { profile != nil && !isHost && !hasPendingApplication }
     var applyButtonTitle: String {
         switch hostApplication?.status {
-        case "pending": "Finish host setup"
+        case "pending": "Host application pending"
         case "rejected": "Re-apply to host"
         default: "Become a host"
         }
@@ -91,7 +90,7 @@ final class ProfileViewModel {
         profile = updated
     }
 
-    /// Called after a host application is submitted.
+    /// Called after a host application is submitted or its review state changes.
     func reloadApplication() async {
         if let refreshed = try? await profileService.fetchMyProfile() {
             profile = refreshed
@@ -109,7 +108,7 @@ final class ProfileViewModel {
             await reloadApplication()
             return true
         } catch {
-            actionError = "Couldn't activate hosting. Check your connection and try again."
+            actionError = "Couldn't submit your host application. Check your connection and try again."
             return false
         }
     }

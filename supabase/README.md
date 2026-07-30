@@ -13,7 +13,8 @@ reservation. The Stripe **secret** key lives only here — never in the app.
 | `migrations/20260726172000_facility_manager_approvals.sql` | Owner-only manager approval/list RPCs with a durable approval audit |
 | `migrations/20260726180000_paid_player_reservations.sql` | Positive player prices, explicit host exemptions, service-only reservation creation, and reusable payment attempts |
 | `migrations/20260726190000_operational_schedulers.sql` | Automatic push delivery and nightly Stripe/Supabase reconciliation |
-| `migrations/20260726200000_self_service_host_activation.sql` | Immediate server-validated host activation with an immutable audit record |
+| `migrations/20260726200000_self_service_host_activation.sql` | Historical self-service activation behavior, superseded by manual approval |
+| `migrations/20260730030000_manual_host_application_approval.sql` | Pending host applications with operator-only approval |
 | `functions/create-join-payment/` | Creates a PaymentIntent from the immutable retail snapshot and rejects stale quotes |
 | `functions/confirm-join/` | Verifies the PaymentIntent and confirms the paid reservation (instant path) |
 | `functions/leave-paid-match/` | Applies the server refund policy, records the result, and releases the reservation |

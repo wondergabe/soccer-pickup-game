@@ -130,7 +130,7 @@ struct ProfileService: ProfileServicing {
 
     func applyToHost(_ draft: HostApplicationDraft) async throws {
         try await client
-            .rpc("activate_host_self_service", params: HostActivationParams(
+            .rpc("submit_host_application", params: HostActivationParams(
                 p_message: draft.trimmedPitch,
                 p_phone: draft.trimmedPhone,
                 p_city: draft.trimmedCity.isEmpty ? nil : draft.trimmedCity,

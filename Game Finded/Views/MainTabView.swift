@@ -198,6 +198,7 @@ private struct ProfileView: View {
                                 SettingsRow(title: viewModel.applyButtonTitle,
                                             systemImage: "megaphone.fill",
                                             titleColor: Brand.primary) { showApply = true }
+                                    .disabled(!viewModel.canApplyToHost)
                             }
                         }
                     }
