@@ -7,6 +7,27 @@
 
 create extension if not exists pgcrypto with schema extensions;
 
+-- Prod already has this helper, but keep the migration self-contained so a
+-- fresh database can replay the canonical history without relying on a
+-- dashboard-era definition.
+create or replace function public.is_portal_operator()
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select exists (
+    select 1
+      from public.portal_operators po
+     where po.user_id = auth.uid()
+  );
+$function$;
+
+revoke execute on function public.is_portal_operator() from public;
+grant execute on function public.is_portal_operator()
+    to anon, authenticated, service_role;
+
 create table if not exists public.operator_game_creation_audit (
     actor_id        uuid not null,
     client_key      uuid not null,
