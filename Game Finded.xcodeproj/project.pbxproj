@@ -388,7 +388,6 @@
 				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Game Finded adds games you join to your calendar so you don't miss kickoff.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Game Finded uses the camera so you can scan your payment card when paying for a game.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Game Finded reads your Apple Health data to show your soccer stats.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Game Finded asks permission to update Apple Health so your pickup games can be saved as soccer workouts.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 kickr LLC. All rights reserved.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Game Finder uses your location to show pickup games near you";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -431,7 +430,6 @@
 				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Game Finded adds games you join to your calendar so you don't miss kickoff.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Game Finded uses the camera so you can scan your payment card when paying for a game.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Game Finded reads your Apple Health data to show your soccer stats.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Game Finded asks permission to update Apple Health so your pickup games can be saved as soccer workouts.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 kickr LLC. All rights reserved.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Game Finder uses your location to show pickup games near you";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

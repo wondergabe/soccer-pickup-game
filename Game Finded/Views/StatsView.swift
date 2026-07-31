@@ -33,11 +33,13 @@ struct StatsView: View {
                 .background(Brand.background)
                 .refreshable {
                     await viewModel.load()
+                    await health.restoreConnection()
                     await health.refresh()
                 }
                 .onAppear {
                     Task {
                         await viewModel.load()
+                        await health.restoreConnection()
                         await health.refresh()
                     }
                 }
@@ -287,10 +289,10 @@ struct StatsView: View {
                              label: "Active energy", systemImage: "flame.fill", tint: .orange,
                              level: level(Double(s?.activeCalories ?? 0), goal: 1500),
                              status: goalStatus(Double(s?.activeCalories ?? 0), goal: 1500))
-            HealthMetricCard(value: distanceText, unit: "km",
+            HealthMetricCard(value: distanceText, unit: "mi",
                              label: "Distance", systemImage: "figure.run", tint: .blue,
-                             level: level(s?.distanceKm ?? 0, goal: 10),
-                             status: goalStatus(s?.distanceKm ?? 0, goal: 10))
+                             level: level(s?.distanceMiles ?? 0, goal: 6),
+                             status: goalStatus(s?.distanceMiles ?? 0, goal: 6))
             HealthMetricCard(value: restingText, unit: "bpm",
                              label: "Resting HR", systemImage: "heart.fill", tint: .pink,
                              level: restingLevel, status: restingStatus)
@@ -317,7 +319,7 @@ struct StatsView: View {
         }
     }
 
-    private var distanceText: String { String(format: "%.1f", health.summary?.distanceKm ?? 0) }
+    private var distanceText: String { String(format: "%.1f", health.summary?.distanceMiles ?? 0) }
     private var restingText: String {
         if let hr = health.summary?.restingHR { return "\(Int(hr.rounded()))" }
         return "—"

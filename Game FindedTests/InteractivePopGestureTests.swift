@@ -38,4 +38,25 @@ struct InteractivePopGestureTests {
     @Test func doesNotBeginWithoutANavigationController() {
         #expect(PopGestureDelegate().canPop == false)
     }
+
+    @Test func doesNotTreatNavigatingDeeperAsACompletedPop() {
+        let root = UIViewController()
+        let detail = UIViewController()
+        let deeperScreen = UIViewController()
+        let nav = UINavigationController(rootViewController: root)
+        nav.pushViewController(detail, animated: false)
+        nav.pushViewController(deeperScreen, animated: false)
+
+        #expect(PopGestureHost.didPop(detail, from: nav) == false)
+    }
+
+    @Test func recognizesACompletedPopAfterTheScreenLeavesTheStack() {
+        let root = UIViewController()
+        let detail = UIViewController()
+        let nav = UINavigationController(rootViewController: root)
+        nav.pushViewController(detail, animated: false)
+        nav.popViewController(animated: false)
+
+        #expect(PopGestureHost.didPop(detail, from: nav))
+    }
 }

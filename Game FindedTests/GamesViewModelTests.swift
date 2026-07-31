@@ -520,6 +520,20 @@ struct GamesViewModelTests {
         #expect(vm.upNextMatch?.id == soon.id)
     }
 
+    @Test func browseMatches_excludesTheUpNextHeroGame() async {
+        let me = UUID()
+        let match = MockMatchService()
+        let upNext = Fixtures.match(startInHours: 5, confirmedUser: me)
+        match.openMatchesResult = .success([upNext])
+        let session = MockSession()
+        session.userID = me
+        let vm = makeVM(match: match, session: session)
+
+        await vm.load()
+
+        #expect(vm.browseMatches().isEmpty)
+    }
+
     // MARK: Ranking
 
     @Test func ranked_ordersByRelevance_nearBeatsFar() async {

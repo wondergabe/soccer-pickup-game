@@ -44,17 +44,42 @@ private struct InteractivePopGestureEnabler: UIViewControllerRepresentable {
 /// way out so no other screen inherits our delegate.
 final class PopGestureHost: UIViewController {
     private let popDelegate = PopGestureDelegate()
+    private let completionFeedback = UIImpactFeedbackGenerator(style: .light)
     private weak var armedGesture: UIGestureRecognizer?
+    private weak var armedNavigationController: UINavigationController?
+    private weak var armedScreen: UIViewController?
     private var originalDelegate: UIGestureRecognizerDelegate?
+    private var isInteractiveTransition = false
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        isInteractiveTransition = false
         arm()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        isInteractiveTransition =
+            armedNavigationController?.transitionCoordinator?.isInteractive == true
+        if isInteractiveTransition {
+            completionFeedback.prepare()
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        let completedInteractivePop: Bool
+        if isInteractiveTransition,
+           let navigationController = armedNavigationController,
+           let screen = armedScreen {
+            completedInteractivePop = Self.didPop(screen, from: navigationController)
+        } else {
+            completedInteractivePop = false
+        }
         disarm()
+        if completedInteractivePop {
+            completionFeedback.impactOccurred(intensity: 0.7)
+        }
     }
 
     private func arm() {
@@ -67,6 +92,8 @@ final class PopGestureHost: UIViewController {
         gesture.delegate = popDelegate
         gesture.isEnabled = true
         armedGesture = gesture
+        armedNavigationController = navigationController
+        armedScreen = navigationController.topViewController
     }
 
     private func disarm() {
@@ -75,7 +102,21 @@ final class PopGestureHost: UIViewController {
         guard let gesture = armedGesture else { return }
         gesture.delegate = originalDelegate
         armedGesture = nil
+        armedNavigationController = nil
+        armedScreen = nil
         originalDelegate = nil
+        popDelegate.navigationController = nil
+        isInteractiveTransition = false
+    }
+
+    /// A push makes this host disappear too, so disappearance alone is not proof
+    /// that the detail was popped. A completed pop is the case where the screen
+    /// that armed the gesture no longer exists in the navigation stack.
+    static func didPop(
+        _ screen: UIViewController,
+        from navigationController: UINavigationController
+    ) -> Bool {
+        !navigationController.viewControllers.contains { $0 === screen }
     }
 }
 

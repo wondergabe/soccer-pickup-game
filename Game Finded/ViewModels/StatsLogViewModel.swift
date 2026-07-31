@@ -67,6 +67,7 @@ final class StatsLogViewModel {
             healthState = .unavailable
             return
         }
+        await healthService.restoreAuthorizationState()
         guard healthService.authorizationRequested else {
             healthState = .notConnected
             return
