@@ -20,24 +20,29 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selection) {
             GamesView(viewModel: gamesViewModel)
+                .tabBarContentInset()
                 .tag(0)
                 .tabItem { Label("Games", systemImage: "sportscourt") }
 
             DiscoveryView(viewModel: gamesViewModel)
+                .tabBarContentInset()
                 .tag(1)
                 .tabItem { Label("Nearby", systemImage: "map.fill") }
 
             MyGamesView(viewModel: gamesViewModel)
+                .tabBarContentInset()
                 .tag(2)
                 .tabItem { Label("My Games", systemImage: "calendar") }
 
             StatsView()
+                .tabBarContentInset()
                 .tag(3)
                 .tabItem { Label("Stats", systemImage: "chart.bar.fill") }
 
             ProfileView(onBoundaryChanged: {
                 await gamesViewModel.loadSafetyBoundaries()
             })
+                .tabBarContentInset()
                 .tag(4)
                 .tabItem { Label("Profile", systemImage: "person.crop.circle") }
         }
@@ -84,6 +89,22 @@ struct MainTabView: View {
         }
     }
 
+}
+
+// MARK: - Floating tab-bar clearance
+
+private extension View {
+    /// The floating tab bar visually overlaps its tab's root view on current iOS.
+    /// Reserve a shared strip in every tab so the final row/action can scroll fully
+    /// above the glass bar instead of fixing each screen independently.
+    func tabBarContentInset() -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear
+                .frame(height: 64)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
 }
 
 // MARK: - Profile
