@@ -116,7 +116,6 @@ struct MatchDetailView: View {
                     .padding(.bottom)
                     .brandAnimation(value: match.reservations)
                 }
-                .ignoresSafeArea(edges: .top)
                 .background(Brand.background)
                 .safeAreaInset(edge: .bottom) { joinBar(match) }
                 .sheet(isPresented: $showJoinSheet) {
@@ -432,12 +431,11 @@ struct MatchDetailView: View {
     }
 
     /// Floating liquid-glass controls (back, host menu) over the full-bleed hero.
-    /// The GeometryReader reads the REAL top safe-area inset (it must NOT itself
-    /// ignore the safe area, or the inset reads 0 and the buttons jam under the
-    /// Dynamic Island). We sit them a comfortable gap below that inset.
+    /// The detail scroll view starts below the top safe area, so these controls get
+    /// a dedicated strip above the hero copy instead of sharing the title's space.
     @ViewBuilder
     private func heroControls(_ match: Match) -> some View {
-        GeometryReader { proxy in
+        GeometryReader { _ in
             HStack {
                 Button {
                     Haptics.tap()
@@ -463,8 +461,7 @@ struct MatchDetailView: View {
                 }
             }
             .padding(.horizontal, 16)
-            // Clear the status bar / Dynamic Island by the real inset + a gap.
-            .padding(.top, proxy.safeAreaInsets.top + 10)
+            .padding(.top, 10)
             .frame(maxWidth: .infinity, alignment: .top)
         }
     }
