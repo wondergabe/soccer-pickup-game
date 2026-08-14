@@ -19,11 +19,11 @@ nonisolated enum MatchUrgency: Equatable {
     /// so this stays free of SwiftUI.
     nonisolated enum Level {
         case critical   // act now — last spot / almost gone
-        case notice     // worth knowing — filling, needs players, waitlist
+        case notice     // worth knowing — filling, needs players
         case calm       // plenty of room
     }
 
-    case full                       // every seat taken; waitlist is the path in
+    case full                       // every seat taken; the game is closed
     case lastSpot                   // exactly one seat left
     case almostFull(spotsLeft: Int) // 2–3 seats left
     case needsPlayers(remaining: Int) // below the minimum needed to actually run
@@ -57,7 +57,7 @@ nonisolated enum MatchUrgency: Equatable {
     /// Warm, non-alarmist copy for the capacity line.
     var label: String {
         switch self {
-        case .full:                     "Full · waitlist open"
+        case .full:                     "Full"
         case .lastSpot:                 "Last spot!"
         case let .almostFull(left):     "Only \(left) spots left"
         case let .needsPlayers(n):      n == 1 ? "1 more to lock it in" : "\(n) more to lock it in"
@@ -69,7 +69,8 @@ nonisolated enum MatchUrgency: Equatable {
     /// An SF Symbol that reinforces the copy, or nil for the calm state.
     var systemImage: String? {
         switch self {
-        case .full:         "hourglass"
+        // Not an hourglass: nothing is pending. The game is closed.
+        case .full:         "person.2.slash"
         case .lastSpot:     "bolt.fill"
         case .almostFull:   "flame.fill"
         case .needsPlayers: "person.badge.plus"

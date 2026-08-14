@@ -2,7 +2,7 @@
 //  JoinGameSheet.swift
 //  Game Finded
 //
-//  Compact review-and-pay / waitlist sheet. Form state is transient, payment
+//  Compact review-and-pay sheet. Form state is transient, payment
 //  progress is owned per game by GamesViewModel, and success is shown only after
 //  Supabase confirms the reservation.
 //
@@ -12,7 +12,6 @@ import SwiftUI
 
 struct JoinGameSheet: View {
     let match: Match
-    let isWaitlist: Bool
     let joinState: GamesViewModel.JoinState
     let onConfirm: (_ position: PlayerPosition, _ note: String?) async -> Bool
     let onAddCalendar: () async -> Bool
@@ -28,7 +27,6 @@ struct JoinGameSheet: View {
 
     init(
         match: Match,
-        isWaitlist: Bool,
         joinState: GamesViewModel.JoinState,
         initialPosition: PlayerPosition?,
         onConfirm: @escaping (_ position: PlayerPosition, _ note: String?) async -> Bool,
@@ -36,7 +34,6 @@ struct JoinGameSheet: View {
         onDismiss: @escaping () -> Void
     ) {
         self.match = match
-        self.isWaitlist = isWaitlist
         self.joinState = joinState
         self.onConfirm = onConfirm
         self.onAddCalendar = onAddCalendar
@@ -53,7 +50,11 @@ struct JoinGameSheet: View {
                     review
                 }
             }
-            .navigationTitle(completed ? (isWaitlist ? "Waitlist joined" : "You’re in!") : sheetTitle)
+            // Without the brand canvas the white `.card()` surfaces sit on the
+            // system's white sheet background and read as flat panels, unlike
+            // every other card screen in the app.
+            .background(Brand.background.ignoresSafeArea())
+            .navigationTitle(completed ? "You’re in!" : sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -73,7 +74,6 @@ struct JoinGameSheet: View {
                 positionPicker
                 noteSection
                 priceAndPolicy
-                if isWaitlist { waitlistExplanation }
                 primaryAction
             }
             .padding(20)
@@ -141,7 +141,7 @@ struct JoinGameSheet: View {
     private var priceAndPolicy: some View {
         VStack(spacing: 12) {
             policyRow(
-                title: isWaitlist ? "Price if a spot opens" : "Player total",
+                title: "Player total",
                 value: match.perHeadFeeText,
                 valueColor: .primary
             )
@@ -179,18 +179,6 @@ struct JoinGameSheet: View {
         }
     }
 
-    private var waitlistExplanation: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Label("Estimated position: #\(match.waitlistCount + 1)", systemImage: "number")
-            Label("No charge until a spot opens", systemImage: "creditcard")
-            Label("We’ll notify you when it’s your turn", systemImage: "bell")
-            Label("You’ll have 10 minutes to review and pay", systemImage: "timer")
-        }
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     private var primaryAction: some View {
         VStack(spacing: 9) {
             Button {
@@ -209,13 +197,11 @@ struct JoinGameSheet: View {
                 .background(Brand.primary, in: Capsule())
             }
             .buttonStyle(PressableCardStyle())
-            .disabled(isProcessing || (!isWaitlist && !match.hasAuthoritativePrice))
+            .disabled(isProcessing || !match.hasAuthoritativePrice)
 
-            if !isWaitlist {
-                Label("Secure Apple Pay with card fallback", systemImage: "lock.fill")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            Label("Secure Apple Pay with card fallback", systemImage: "lock.fill")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Text("By joining, you agree to the game rules and cancellation policy.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -226,10 +212,10 @@ struct JoinGameSheet: View {
     private var confirmation: some View {
         ScrollView {
             VStack(spacing: 22) {
-                Image(systemName: isWaitlist ? "hourglass.circle.fill" : "checkmark.circle.fill")
+                Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 64))
-                    .foregroundStyle(isWaitlist ? .orange : Brand.primary)
-                Text(isWaitlist ? "You’re on the waitlist" : "You’re in!")
+                    .foregroundStyle(Brand.primary)
+                Text("You’re in!")
                     .font(.largeTitle.bold())
                 if let slot = match.slot {
                     VStack(spacing: 5) {
@@ -239,14 +225,7 @@ struct JoinGameSheet: View {
                     }
                 }
 
-                if isWaitlist {
-                    Text("No charge now. We’ll notify you when a spot opens, then you’ll have 10 minutes to review and pay \(match.perHeadFeeText).")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                } else {
-                    successActions
-                }
+                successActions
                 Button("Done") { close() }
                     .buttonStyle(.borderedProminent)
                     .tint(Brand.primary)
@@ -285,7 +264,7 @@ struct JoinGameSheet: View {
         .controlSize(.large)
     }
 
-    private var sheetTitle: String { isWaitlist ? "Join Waitlist" : "Review & Pay" }
+    private var sheetTitle: String { "Review & Pay" }
 
     private var isProcessing: Bool { joinState.isProcessing }
 
@@ -300,7 +279,7 @@ struct JoinGameSheet: View {
         case .failed:
             return "Try Payment Again"
         default:
-            return isWaitlist ? "Join Waitlist" : "Pay \(match.priceAmountText) & Join"
+            return "Pay \(match.priceAmountText) & Join"
         }
     }
 

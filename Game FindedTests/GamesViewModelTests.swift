@@ -635,7 +635,7 @@ struct GamesViewModelTests {
         #expect(payments.previewRefundCallCount == 0)
     }
 
-    // MARK: Claim payment (promoted off the waitlist)
+    // MARK: Claim payment (an unpaid hold during checkout)
 
     @Test func payForClaim_success_reloadsToConfirmed() async {
         let me = UUID()
@@ -704,6 +704,50 @@ struct GamesViewModelTests {
 
     // MARK: Default position writes to Supabase
 
+    @Test func quickJoin_usesSavedPositionAndNoteThroughVerifiedPaymentFlow() async {
+        let game = Fixtures.match(basePrice: 180)
+        let match = MockMatchService()
+        match.openMatchesResult = .success([game])
+        let payments = MockPaymentService()
+        let profile = MockProfileService()
+        profile.myProfileResult = .success(
+            Fixtures.profile(prefs: Fixtures.playerPrefs(
+                defaultPosition: "gk",
+                defaultNote: "Blue jersey"
+            ))
+        )
+        let vm = makeVM(match: match, profile: profile, payments: payments)
+
+        await vm.load()
+        #expect(vm.quickJoinEligible(game))
+        let joined = await vm.quickJoin(game)
+
+        #expect(joined)
+        #expect(!vm.quickJoinEligible(game))
+        #expect(payments.payAndJoinCallCount == 1)
+        #expect(payments.lastArgs?.position == "gk")
+        #expect(payments.lastArgs?.note == "Blue jersey")
+    }
+
+    @Test func quickJoin_isHiddenWithoutSavedPosition() async {
+        let game = Fixtures.match(basePrice: 180)
+        let match = MockMatchService()
+        match.openMatchesResult = .success([game])
+        let profile = MockProfileService()
+        profile.myProfileResult = .success(
+            Fixtures.profile(prefs: Fixtures.playerPrefs(defaultPosition: nil))
+        )
+        let payments = MockPaymentService()
+        let vm = makeVM(match: match, profile: profile, payments: payments)
+
+        await vm.load()
+        let joined = await vm.quickJoin(game)
+
+        #expect(!vm.quickJoinEligible(game))
+        #expect(!joined)
+        #expect(payments.payAndJoinCallCount == 0)
+    }
+
     @Test func rememberDefaultPosition_writesPrefs() async {
         let profile = MockProfileService()
         let vm = makeVM(profile: profile)
@@ -715,9 +759,9 @@ struct GamesViewModelTests {
         #expect(vm.prefs.defaultPosition == .goalkeeper)
     }
 
-    // MARK: Waitlist join does not charge until a spot is offered
+    // MARK: A full game is closed, not a waitlist
 
-    @Test func joinWhenFull_joinsWaitlistWithoutCharge_noPaymentCall() async {
+    @Test func joinWhenFull_isRefusedAndNeverCharges() async {
         let session = MockSession()
         let matchSvc = MockMatchService()
         let payments = MockPaymentService()
@@ -727,10 +771,13 @@ struct GamesViewModelTests {
         await vm.load()
 
         #expect(full.isFull == true)
-        await vm.join(full, position: .midfield, note: nil)
+        let joined = await vm.join(full, position: .midfield, note: nil)
 
-        #expect(payments.payAndJoinCallCount == 0)   // no charge to join a waitlist
-        #expect(matchSvc.joinWaitlistCallCount == 1) // server-ordered waitlist RPC
+        // There is no waitlist to fall back to, so this is a dead end — and above
+        // all it must never reach checkout for a spot that does not exist.
+        #expect(joined == false)
+        #expect(payments.payAndJoinCallCount == 0)
+        #expect(vm.actionError == "This game is full.")
     }
 
     // MARK: "Changed my mind" undo visibility
@@ -784,24 +831,6 @@ struct GamesViewModelTests {
 
     // MARK: Realtime roster-promotion diff (pure helper)
 
-    @Test func diff_promotedToClaim() {
-        let me = UUID(); let mid = UUID()
-        let deadline = Date(timeIntervalSince1970: 1_800_000_000)
-        let previous = [Fixtures.match(id: mid, waitlistUser: me)]
-        let current = [Fixtures.match(id: mid, pendingUser: me, paymentDeadline: deadline)]
-
-        #expect(RosterPromotion.events(previous: previous, current: current, userId: me)
-                == [.promotedToClaim(matchId: mid, deadline: deadline)])
-    }
-
-    @Test func diff_waitlistCannotPromoteDirectlyToConfirmed() {
-        let me = UUID(); let mid = UUID()
-        let previous = [Fixtures.match(id: mid, waitlistUser: me)]
-        let current = [Fixtures.match(id: mid, confirmedUser: me)]
-
-        #expect(RosterPromotion.events(previous: previous, current: current, userId: me).isEmpty)
-    }
-
     @Test func diff_claimConfirmed_isTheCelebrationEvent() {
         // pending_payment → confirmed is the only promotion that makes a spot yours.
         let me = UUID(); let mid = UUID()
@@ -832,33 +861,6 @@ struct GamesViewModelTests {
             previous: [Fixtures.match(id: mid)],
             current: [Fixtures.match(id: mid, confirmedUser: me)],
             userId: me).isEmpty)
-    }
-
-    // MARK: Single claim notification per promotion
-
-    @Test func promotion_schedulesClaimNotificationExactlyOnce() async {
-        let me = UUID(); let mid = UUID()
-        let session = MockSession(); session.userID = me
-        let matchSvc = MockMatchService()
-        let notifications = MockNotificationService()
-
-        // Prior load: the player is waitlisted (establishes the "before" snapshot).
-        matchSvc.openMatchesResult = .success([Fixtures.match(id: mid, waitlistUser: me, basePrice: 180)])
-        let vm = makeVM(match: matchSvc, session: session, notifications: notifications)
-        await vm.load()
-
-        // Promotion: waitlist → pending_payment → exactly one claim notification.
-        matchSvc.openMatchesResult = .success([
-            Fixtures.match(id: mid, pendingUser: me, paymentDeadline: Date().addingTimeInterval(600), basePrice: 180)
-        ])
-        await vm.load()
-
-        let claimId = "claim-\(mid.uuidString)"
-        #expect(notifications.scheduled.filter { $0.id == claimId }.count == 1)
-
-        // A further reload while still pending must NOT re-notify.
-        await vm.load()
-        #expect(notifications.scheduled.filter { $0.id == claimId }.count == 1)
     }
 
     // MARK: Post-game prompt

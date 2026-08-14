@@ -90,14 +90,12 @@ struct DemoData {
 
         func game(_ facility: Facility, start: Date, minutes: Int, size: String, price: Double,
                   vibe: Vibe, gender: String, cap: Int, min: Int, host: PlayerProfile?,
-                  confirmed: [PlayerProfile], waitlist: [PlayerProfile] = [],
-                  meConfirmed: Bool = false, meWaitlist: Bool = false,
+                  confirmed: [PlayerProfile],
+                  meConfirmed: Bool = false,
                   desc: String?) {
             let slot = Slot.demo(facility: facility, start: start, minutes: minutes, size: size, price: price)
             var roster = confirmed.map { RosterEntry.confirmed($0.id, at: start) }
             if meConfirmed { roster.append(RosterEntry.confirmed(me, at: start, position: .striker)) }
-            roster += waitlist.map { RosterEntry.waitlist($0.id, at: start) }
-            if meWaitlist { roster.append(RosterEntry.waitlist(me, at: start)) }
             let match = Match(
                 id: UUID(), slotId: slot.id, hostId: host?.id,
                 skillLevel: vibe.storedSkillLevel, genderMix: gender,
@@ -128,12 +126,11 @@ struct DemoData {
              confirmed: [marcus, leo, kenji, mateo, omar, noah, sam, aisha, jonas, priya, diego, theo, jonas],
              desc: "Competitive 7v7. Quick touches, keep it clean.")
 
-        // 4) Tomorrow, FULL with a waitlist → "Full · waitlist open"; I'm on the waitlist.
+        // 4) Tomorrow, FULL → the "Full" urgency pill; the game is closed.
         game(mueller, start: day(1, hour: 19), minutes: 60, size: "6v6", price: 0, vibe: .casual,
              gender: "coed", cap: 12, min: 8, host: leo,
              confirmed: [leo, sam, aisha, mateo, kenji, noah, omar, theo, jonas, diego, priya, marcus],
-             waitlist: [omar, kenji], meWaitlist: true,
-             desc: "Popular Tuesday night game — join the waitlist, spots open up often.")
+             desc: "Popular Tuesday night game — these fill fast, so grab a spot early.")
 
         // 5) Tomorrow, women's, room to spare, new host.
         game(north, start: day(1, hour: 20, minute: 30), minutes: 60, size: "5v5", price: 40, vibe: .casual,
@@ -282,10 +279,6 @@ private extension RosterEntry {
     static func confirmed(_ id: UUID, at date: Date, position: PlayerPosition = .any) -> RosterEntry {
         RosterEntry(playerId: id, status: "confirmed", createdAt: date.addingTimeInterval(-86_400),
                     position: position, note: nil, paymentDeadline: nil)
-    }
-    static func waitlist(_ id: UUID, at date: Date) -> RosterEntry {
-        RosterEntry(playerId: id, status: "waitlist", createdAt: date.addingTimeInterval(-3_600),
-                    position: .any, note: nil, paymentDeadline: nil)
     }
 }
 #endif

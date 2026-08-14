@@ -8,17 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		F8A9BE4D300395E7007AF891 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = F8A9BE4C300395E7007AF891 /* Supabase */; };
-		F8A9BF1D3005D859007AF891 /* Stripe in Frameworks */ = {isa = PBXBuildFile; productRef = F8A9BF1C3005D859007AF891 /* Stripe */; };
-		F8A9BF1F3005D859007AF891 /* StripeApplePay in Frameworks */ = {isa = PBXBuildFile; productRef = F8A9BF1E3005D859007AF891 /* StripeApplePay */; };
-		F8A9BF213005D859007AF891 /* StripeCardScan in Frameworks */ = {isa = PBXBuildFile; productRef = F8A9BF203005D859007AF891 /* StripeCardScan */; };
-		F8A9BF233005D859007AF891 /* StripeConnect in Frameworks */ = {isa = PBXBuildFile; productRef = F8A9BF223005D859007AF891 /* StripeConnect */; };
-		F8A9BF253005D859007AF891 /* StripeCryptoOnramp in Frameworks */ = {isa = PBXBuildFile; productRef = F8A9BF243005D859007AF891 /* StripeCryptoOnramp */; };
-		F8A9BF273005D859007AF891 /* StripeFinancialConnections in Frameworks */ = {isa = PBXBuildFile; productRef = F8A9BF263005D859007AF891 /* StripeFinancialConnections */; };
-		F8A9BF293005D859007AF891 /* StripeIdentity in Frameworks */ = {isa = PBXBuildFile; productRef = F8A9BF283005D859007AF891 /* StripeIdentity */; };
-		F8A9BF2B3005D859007AF891 /* StripeIssuing in Frameworks */ = {isa = PBXBuildFile; productRef = F8A9BF2A3005D859007AF891 /* StripeIssuing */; };
-		F8A9BF2D3005D859007AF891 /* StripePayments in Frameworks */ = {isa = PBXBuildFile; productRef = F8A9BF2C3005D859007AF891 /* StripePayments */; };
 		F8A9BF2F3005D859007AF891 /* StripePaymentSheet in Frameworks */ = {isa = PBXBuildFile; productRef = F8A9BF2E3005D859007AF891 /* StripePaymentSheet */; };
-		F8A9BF313005D859007AF891 /* StripePaymentsUI in Frameworks */ = {isa = PBXBuildFile; productRef = F8A9BF303005D859007AF891 /* StripePaymentsUI */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -54,18 +44,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				F8A9BF2D3005D859007AF891 /* StripePayments in Frameworks */,
-				F8A9BF213005D859007AF891 /* StripeCardScan in Frameworks */,
-				F8A9BF1F3005D859007AF891 /* StripeApplePay in Frameworks */,
 				F8A9BE4D300395E7007AF891 /* Supabase in Frameworks */,
-				F8A9BF273005D859007AF891 /* StripeFinancialConnections in Frameworks */,
-				F8A9BF253005D859007AF891 /* StripeCryptoOnramp in Frameworks */,
-				F8A9BF313005D859007AF891 /* StripePaymentsUI in Frameworks */,
-				F8A9BF1D3005D859007AF891 /* Stripe in Frameworks */,
-				F8A9BF233005D859007AF891 /* StripeConnect in Frameworks */,
-				F8A9BF2B3005D859007AF891 /* StripeIssuing in Frameworks */,
 				F8A9BF2F3005D859007AF891 /* StripePaymentSheet in Frameworks */,
-				F8A9BF293005D859007AF891 /* StripeIdentity in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -126,17 +106,7 @@
 			name = "Game Finded";
 			packageProductDependencies = (
 				F8A9BE4C300395E7007AF891 /* Supabase */,
-				F8A9BF1C3005D859007AF891 /* Stripe */,
-				F8A9BF1E3005D859007AF891 /* StripeApplePay */,
-				F8A9BF203005D859007AF891 /* StripeCardScan */,
-				F8A9BF223005D859007AF891 /* StripeConnect */,
-				F8A9BF243005D859007AF891 /* StripeCryptoOnramp */,
-				F8A9BF263005D859007AF891 /* StripeFinancialConnections */,
-				F8A9BF283005D859007AF891 /* StripeIdentity */,
-				F8A9BF2A3005D859007AF891 /* StripeIssuing */,
-				F8A9BF2C3005D859007AF891 /* StripePayments */,
 				F8A9BF2E3005D859007AF891 /* StripePaymentSheet */,
-				F8A9BF303005D859007AF891 /* StripePaymentsUI */,
 			);
 			productName = "Game Finded";
 			productReference = F8A9BE2B30038C3D007AF891 /* Game Finded.app */;
@@ -378,19 +348,19 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Game Finded/Game Finded.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = QGPQ468D32;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = kickr;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
-				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Game Finded adds games you join to your calendar so you don't miss kickoff.";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Game Finded uses the camera so you can scan your payment card when paying for a game.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Game Finded reads your Apple Health data to show your soccer stats.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Game Finded asks permission to update Apple Health so your pickup games can be saved as soccer workouts.";
+				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Kickr adds games you join to your calendar so you don't miss kickoff.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Kickr uses the camera so you can scan your payment card instead of typing it when you pay for a game.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Kickr reads your Apple Health data to show your soccer stats.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Kickr asks permission to update Apple Health so your pickup games can be saved as soccer workouts.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 kickr LLC. All rights reserved.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Game Finder uses your location to show pickup games near you";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Kickr uses your location to show pickup games near you.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -400,7 +370,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "Soccer.Game-Finded";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -421,19 +391,19 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Game Finded/Game Finded.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = QGPQ468D32;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = kickr;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
-				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Game Finded adds games you join to your calendar so you don't miss kickoff.";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Game Finded uses the camera so you can scan your payment card when paying for a game.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Game Finded reads your Apple Health data to show your soccer stats.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Game Finded asks permission to update Apple Health so your pickup games can be saved as soccer workouts.";
+				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Kickr adds games you join to your calendar so you don't miss kickoff.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Kickr uses the camera so you can scan your payment card instead of typing it when you pay for a game.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Kickr reads your Apple Health data to show your soccer stats.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Kickr asks permission to update Apple Health so your pickup games can be saved as soccer workouts.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 kickr LLC. All rights reserved.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Game Finder uses your location to show pickup games near you";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Kickr uses your location to show pickup games near you.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -443,7 +413,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "Soccer.Game-Finded";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -461,10 +431,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = QGPQ468D32;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "Soccer.Game-FindedTests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -482,10 +452,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = QGPQ468D32;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "Soccer.Game-FindedTests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -555,60 +525,10 @@
 			package = F8A9BE4A3003959C007AF891 /* XCRemoteSwiftPackageReference "supabase-swift" */;
 			productName = Supabase;
 		};
-		F8A9BF1C3005D859007AF891 /* Stripe */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = F8A9BF1B3005D56F007AF891 /* XCRemoteSwiftPackageReference "stripe-ios" */;
-			productName = Stripe;
-		};
-		F8A9BF1E3005D859007AF891 /* StripeApplePay */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = F8A9BF1B3005D56F007AF891 /* XCRemoteSwiftPackageReference "stripe-ios" */;
-			productName = StripeApplePay;
-		};
-		F8A9BF203005D859007AF891 /* StripeCardScan */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = F8A9BF1B3005D56F007AF891 /* XCRemoteSwiftPackageReference "stripe-ios" */;
-			productName = StripeCardScan;
-		};
-		F8A9BF223005D859007AF891 /* StripeConnect */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = F8A9BF1B3005D56F007AF891 /* XCRemoteSwiftPackageReference "stripe-ios" */;
-			productName = StripeConnect;
-		};
-		F8A9BF243005D859007AF891 /* StripeCryptoOnramp */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = F8A9BF1B3005D56F007AF891 /* XCRemoteSwiftPackageReference "stripe-ios" */;
-			productName = StripeCryptoOnramp;
-		};
-		F8A9BF263005D859007AF891 /* StripeFinancialConnections */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = F8A9BF1B3005D56F007AF891 /* XCRemoteSwiftPackageReference "stripe-ios" */;
-			productName = StripeFinancialConnections;
-		};
-		F8A9BF283005D859007AF891 /* StripeIdentity */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = F8A9BF1B3005D56F007AF891 /* XCRemoteSwiftPackageReference "stripe-ios" */;
-			productName = StripeIdentity;
-		};
-		F8A9BF2A3005D859007AF891 /* StripeIssuing */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = F8A9BF1B3005D56F007AF891 /* XCRemoteSwiftPackageReference "stripe-ios" */;
-			productName = StripeIssuing;
-		};
-		F8A9BF2C3005D859007AF891 /* StripePayments */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = F8A9BF1B3005D56F007AF891 /* XCRemoteSwiftPackageReference "stripe-ios" */;
-			productName = StripePayments;
-		};
 		F8A9BF2E3005D859007AF891 /* StripePaymentSheet */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = F8A9BF1B3005D56F007AF891 /* XCRemoteSwiftPackageReference "stripe-ios" */;
 			productName = StripePaymentSheet;
-		};
-		F8A9BF303005D859007AF891 /* StripePaymentsUI */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = F8A9BF1B3005D56F007AF891 /* XCRemoteSwiftPackageReference "stripe-ios" */;
-			productName = StripePaymentsUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

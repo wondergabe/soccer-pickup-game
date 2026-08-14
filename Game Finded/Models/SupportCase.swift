@@ -78,7 +78,7 @@ enum SupportCategory: String, Codable, CaseIterable, Identifiable {
         case .incorrectDirections: "Address, access, parking, or field issue"
         case .hostAbsent: "Host absent or late"
         case .cannotFindGame: "I can't find the game"
-        case .rosterError: "Roster or waitlist error"
+        case .rosterError: "Roster error"
         case .calendarIssue: "Calendar or notification issue"
         case .accountAccess: "Account access"
         case .privacyOrDeletion: "Privacy or deletion request"

@@ -69,9 +69,6 @@ struct MatchDetailView: View {
                             }
                         }
                         hostTrustSummary(match)
-                        if let position = match.waitlistPosition(of: viewModel.currentUserId) {
-                            waitlistBanner(position: position)
-                        }
                         if match.isPendingPayment(by: viewModel.currentUserId) {
                             claimBanner(match)
                         }
@@ -116,13 +113,11 @@ struct MatchDetailView: View {
                     .padding(.bottom)
                     .brandAnimation(value: match.reservations)
                 }
-                .ignoresSafeArea(edges: .top)
                 .background(Brand.background)
                 .safeAreaInset(edge: .bottom) { joinBar(match) }
                 .sheet(isPresented: $showJoinSheet) {
                     JoinGameSheet(
                         match: match,
-                        isWaitlist: match.isFull,
                         joinState: viewModel.joinState(for: match.id),
                         initialPosition: viewModel.prefs.defaultPosition ?? viewModel.playerPosition,
                         onConfirm: { position, note in
@@ -432,12 +427,11 @@ struct MatchDetailView: View {
     }
 
     /// Floating liquid-glass controls (back, host menu) over the full-bleed hero.
-    /// The GeometryReader reads the REAL top safe-area inset (it must NOT itself
-    /// ignore the safe area, or the inset reads 0 and the buttons jam under the
-    /// Dynamic Island). We sit them a comfortable gap below that inset.
+    /// The detail scroll view starts below the top safe area, so these controls get
+    /// a dedicated strip above the hero copy instead of sharing the title's space.
     @ViewBuilder
     private func heroControls(_ match: Match) -> some View {
-        GeometryReader { proxy in
+        GeometryReader { _ in
             HStack {
                 Button {
                     Haptics.tap()
@@ -463,8 +457,7 @@ struct MatchDetailView: View {
                 }
             }
             .padding(.horizontal, 16)
-            // Clear the status bar / Dynamic Island by the real inset + a gap.
-            .padding(.top, proxy.safeAreaInsets.top + 10)
+            .padding(.top, 10)
             .frame(maxWidth: .infinity, alignment: .top)
         }
     }
@@ -523,18 +516,6 @@ struct MatchDetailView: View {
                     .font(.subheadline).foregroundStyle(.secondary)
             }
         }
-    }
-
-    private func waitlistBanner(position: Int) -> some View {
-        Label(
-            "You’re #\(position) on the waitlist. No charge now; if a spot opens, you’ll have 10 minutes to review and pay.",
-            systemImage: "hourglass"
-        )
-        .font(.footnote)
-        .foregroundStyle(.orange)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func hostTrustSummary(_ match: Match) -> some View {
@@ -740,19 +721,6 @@ struct MatchDetailView: View {
 
             ForEach(match.confirmed, id: \.playerId) { entry in
                 playerRow(entry, match: match)
-            }
-
-            let waitlisted = match.reservations
-                .filter { $0.status == "waitlist" }
-                .sorted { ($0.createdAt ?? .distantFuture) < ($1.createdAt ?? .distantFuture) }
-            if !waitlisted.isEmpty {
-                Text("Waitlist").font(.subheadline.bold()).padding(.top, 4)
-                ForEach(Array(waitlisted.enumerated()), id: \.element.playerId) { index, entry in
-                    HStack(alignment: .top) {
-                        Text("#\(index + 1)").font(.caption.bold()).foregroundStyle(.secondary)
-                        playerRow(entry, match: match)
-                    }
-                }
             }
         }
         .card()
@@ -1032,11 +1000,12 @@ struct MatchDetailView: View {
         let isHost = match.isHosted(by: userId)
         let confirmed = match.isConfirmed(by: userId)
         let pending = match.isPendingPayment(by: userId)
-        let waitlisted = match.isWaitlisted(by: userId)
+        // A full game offers nothing to tap: there is no waitlist to fall back to.
+        let full = match.isFull && !confirmed && !pending && !isHost
         // The glow only breathes when the button is inviting a fresh join / claim.
         let processing = viewModel.joinState(for: match.id).isProcessing
         let glowing = viewModel.hasVerifiedLatest
-            && !confirmed && !waitlisted && !isHost
+            && !confirmed && !full && !isHost
             && !(pending && claimExpired(match))
 
         return VStack(spacing: 0) {
@@ -1050,7 +1019,6 @@ struct MatchDetailView: View {
                             match,
                             confirmed: confirmed,
                             pending: pending,
-                            waitlisted: waitlisted,
                             isHost: isHost
                         )
                     }
@@ -1068,11 +1036,11 @@ struct MatchDetailView: View {
                 }
                 .buttonStyle(PressableCardStyle())
                 .disabled(
-                    isHost || (pending && claimExpired(match))
+                    isHost || full || (pending && claimExpired(match))
                         || processing
                 )
                 .opacity(
-                    (isHost || (pending && claimExpired(match))
+                    (isHost || full || (pending && claimExpired(match))
                         || processing) ? 0.55 : 1
                 )
 
@@ -1096,13 +1064,6 @@ struct MatchDetailView: View {
                         .tint(.red)
                         .frame(minHeight: 44)
                     }
-                } else if waitlisted {
-                    Button("Leave waitlist", role: .destructive) {
-                        Task { await viewModel.leave(match) }
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .tint(.red)
-                    .frame(minHeight: 44)
                 }
             }
             .padding()
@@ -1111,12 +1072,12 @@ struct MatchDetailView: View {
     }
 
     /// Routes the primary CTA tap to the right flow.
-    private func handlePrimary(_ match: Match, confirmed: Bool, pending: Bool, waitlisted: Bool, isHost: Bool) {
+    private func handlePrimary(_ match: Match, confirmed: Bool, pending: Bool, isHost: Bool) {
         if !viewModel.hasVerifiedLatest {
             Haptics.warning()
             return
         }
-        if isHost || confirmed || waitlisted {
+        if isHost || confirmed || match.isFull {
             Haptics.tap()   // acknowledgment only; leave/undo live in the secondary row
             return
         }
@@ -1141,11 +1102,10 @@ struct MatchDetailView: View {
         if match.isHosted(by: userId) { return "You’re hosting · Your spot is covered" }
         if match.isConfirmed(by: userId) { return "You're In ✓" }
         if match.isPendingPayment(by: userId) {
-            return claimExpired(match) ? "Spot went to the next player"
-                                       : "Claim your spot · \(match.perHeadFeeText)"
+            return claimExpired(match) ? "Payment window closed"
+                                       : "Finish paying · \(match.perHeadFeeText)"
         }
-        if let position = match.waitlistPosition(of: userId) { return "You're #\(position) on the waitlist" }
-        if match.isFull { return "Join waitlist · pay only if you get in" }
+        if match.isFull { return "Game full" }
         guard match.hasAuthoritativePrice else { return "Refresh price to join" }
         return "Review & Pay · \(match.priceAmountText)"
     }
@@ -1165,14 +1125,19 @@ struct MatchDetailView: View {
         }
     }
 
-    // MARK: - Claim banner (promoted off the waitlist)
+    // MARK: - Unpaid-hold banner
+    //
+    // A `pending_payment` row is no longer an offer of a spot — with the waitlist
+    // gone it can only be the viewer's own unfinished checkout. The seat is held
+    // for ten minutes purely so a second player cannot be sold it mid-payment;
+    // `expire_paid_waitlist_claims` deletes the row a minute after it lapses.
 
     @ViewBuilder
     private func claimBanner(_ match: Match) -> some View {
         if let deadline = match.claimDeadline(for: viewModel.currentUserId), deadline > Date() {
             TimelineView(.periodic(from: Date(), by: 1)) { context in
                 Label {
-                    Text("A spot opened — claim it by \(deadline.formatted(date: .omitted, time: .shortened)) · \(Self.countdown(to: deadline, now: context.date))")
+                    Text("Payment unfinished — your spot is held until \(deadline.formatted(date: .omitted, time: .shortened)) · \(Self.countdown(to: deadline, now: context.date))")
                 } icon: {
                     Image(systemName: "bolt.fill")
                 }
@@ -1183,7 +1148,7 @@ struct MatchDetailView: View {
                 .background(Brand.primary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
             }
         } else {
-            Label("This claim window has passed — the spot went to the next player.",
+            Label("Your payment window closed, so the spot was released. Join again if one is still open.",
                   systemImage: "clock.badge.xmark")
                 .font(.footnote)
                 .foregroundStyle(.secondary)

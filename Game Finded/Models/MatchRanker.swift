@@ -11,7 +11,7 @@
 //   • It never matches on the player's *skill* — there is no skill input. Instead it
 //     rewards accessibility: "All levels" games rank above vibe-restricted ones for
 //     everyone, so a beginner and an ex-pro see the same openness signal.
-//   • Nothing is hidden. Full / waitlist-only games are ranked *down*, never dropped.
+//   • Nothing is hidden. Full games are ranked *down*, never dropped.
 //   • Missing signals are neutral, not penalties (e.g. unknown distance).
 //
 
@@ -50,7 +50,7 @@ enum MatchRanker {
     /// The proximity factor used when we can't measure distance — neutral, so a
     /// missing location neither helps nor hurts a game relative to its peers.
     static let neutralDistanceScore = 0.5
-    /// The (negative) urgency factor for a full, waitlist-only game — ranked down.
+    /// The (negative) urgency factor for a full, closed game — ranked down.
     static let fullGameUrgency = -1.0
     private static let metersPerMile = 1609.344
 
@@ -127,7 +127,7 @@ enum MatchRanker {
     }
 
     /// Rewards the almost-full sweet spot: 0 wide-open → ~1 nearly-full, following
-    /// the confirmed fill ratio. A full (waitlist-only) game drops to a negative
+    /// the confirmed fill ratio. A full (closed) game drops to a negative
     /// factor so it sinks below open games without being removed.
     static func urgencyFactor(for match: Match) -> Double {
         guard match.playerCap > 0 else { return 0 }

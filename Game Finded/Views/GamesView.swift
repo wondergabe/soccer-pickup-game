@@ -248,7 +248,8 @@ struct GamesView: View {
                 players: viewModel.players,
                 distanceMiles: distance,
                 isFavorite: isFavorite(match),
-                onToggleFavorite: favoriteToggle(for: match)
+                onToggleFavorite: favoriteToggle(for: match),
+                onQuickJoin: quickJoin(for: match)
             )
         }
         .buttonStyle(PressableCardStyle())
@@ -262,6 +263,11 @@ struct GamesView: View {
     private func favoriteToggle(for match: Match) -> (() -> Void)? {
         guard let facilityId = match.slot?.facilityId else { return nil }
         return { Task { await viewModel.toggleFavorite(facilityId: facilityId) } }
+    }
+
+    private func quickJoin(for match: Match) -> (() -> Void)? {
+        guard viewModel.quickJoinEligible(match) else { return nil }
+        return { Task { await viewModel.quickJoin(match) } }
     }
 
     // MARK: - Designed empty states (per filter combination)

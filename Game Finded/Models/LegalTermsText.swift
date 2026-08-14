@@ -27,7 +27,7 @@ enum LegalDocumentText {
     **\(AppLegal.entityName)**
 
     **Effective Date:** July 26, 2026
-    **Last Updated:** July 26, 2026
+    **Last Updated:** August 14, 2026
 
     ---
 
@@ -92,15 +92,11 @@ enum LegalDocumentText {
 
     Each Game displays a Minimum to Play. If the Game reaches its Minimum by the cutoff time stated on the Game listing, it is locked in and will proceed. If it does not, the Game **automatically cancels** and all Players receive a full refund under Section 7.
 
-    ### 5.3 Waitlists
-
-    If a Game is full you may join a waitlist at no charge. If a Spot opens, we offer it to waitlisted Players in order. For a paid Game, you have 10 minutes to complete payment after the offer; the Spot is confirmed only after payment succeeds. If the offer expires, it passes to the next Player.
-
-    ### 5.4 Changes and cancellations by Hosts or Facilities
+    ### 5.3 Changes and cancellations by Hosts or Facilities
 
     Hosts and Facilities may cancel or reschedule a Game — because of weather, field conditions, venue conflicts, or other circumstances. We will notify you as promptly as we can and refund you in full under Section 7. **Beyond that refund, kickr is not responsible for costs you incur in reliance on a Game taking place**, including travel, parking, childcare, equipment, or time.
 
-    ### 5.5 What we do not guarantee
+    ### 5.4 What we do not guarantee
 
     We do not guarantee that any particular Game will run, that a Game will have any particular number or mix of participants, that a venue will be in any particular condition, or that any Game will be free of risk. Skill level is not screened. Participant counts, distances, and times shown on the Platform are estimates.
 

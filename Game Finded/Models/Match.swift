@@ -4,8 +4,8 @@
 //
 //  A hosted game: one host claims an open slot and sets the match parameters.
 //  Other players RSVP via `reservations`. We embed the slot (+ facility) and the
-//  roster (player id + status + created_at) so we can show counts, waitlist
-//  position, and whether the current user is in.
+//  roster (player id + status + created_at) so we can show counts and whether the
+//  current user is in. A full game is simply closed — there is no waitlist.
 //
 
 import Foundation
@@ -13,14 +13,14 @@ import Foundation
 /// A roster entry as returned by the embedded `reservations(...)` select.
 struct RosterEntry: Codable, Hashable {
     let playerId: UUID
-    let status: String        // "confirmed" | "waitlist" | "pending_payment"
+    let status: String        // "confirmed" | "pending_payment"
     let createdAt: Date?
     let position: PlayerPosition?
     let note: String?         // optional note to the host
     var paymentStatus: String? = nil
     var exemptionReason: String? = nil
     var amountPaidCents: Int? = nil
-    /// When a promoted-off-the-waitlist player must pay by before losing the spot;
+    /// When a player holding an unpaid claim must pay by before losing the spot;
     /// only present while `status == "pending_payment"`.
     let paymentDeadline: Date?
 
@@ -77,18 +77,17 @@ struct Match: Codable, Identifiable, Hashable {
         case reservations
     }
 
-    // MARK: - Roster math (confirmed vs pending-payment vs waitlist)
+    // MARK: - Roster math (confirmed vs pending-payment)
 
     var confirmed: [RosterEntry] { reservations.filter { $0.status == "confirmed" } }
-    /// Players promoted off the waitlist who haven't paid yet — they hold their spot
-    /// (occupy capacity) until their payment deadline passes.
+    /// Players who have claimed a paid spot but haven't paid yet — they hold their
+    /// spot (occupy capacity) until their payment deadline passes.
     var pendingPayment: [RosterEntry] { reservations.filter { $0.status == "pending_payment" } }
     /// Everyone taking up a seat: confirmed + pending-payment. Drives capacity.
     var occupied: [RosterEntry] { reservations.filter { $0.status == "confirmed" || $0.status == "pending_payment" } }
 
     var joinedCount: Int { confirmed.count }
     var occupiedCount: Int { occupied.count }
-    var waitlistCount: Int { reservations.filter { $0.status == "waitlist" }.count }
     /// Capacity counts pending-payment holds, so a promoted-but-unpaid seat isn't
     /// double-sold while the player still has time to pay.
     var spotsLeft: Int { max(0, playerCap - occupiedCount) }
@@ -129,7 +128,6 @@ struct Match: Codable, Identifiable, Hashable {
 
     func isJoined(by userId: UUID?) -> Bool { myStatus(userId) != nil }
     func isConfirmed(by userId: UUID?) -> Bool { myStatus(userId) == "confirmed" }
-    func isWaitlisted(by userId: UUID?) -> Bool { myStatus(userId) == "waitlist" }
     func isPendingPayment(by userId: UUID?) -> Bool { myStatus(userId) == "pending_payment" }
     func isHosted(by userId: UUID?) -> Bool {
         guard let userId, let hostId else { return false }
@@ -159,16 +157,6 @@ struct Match: Codable, Identifiable, Hashable {
         return now.timeIntervalSince(joined) <= 600 && start.timeIntervalSince(now) > 24 * 3600
     }
 
-    /// 1-based waitlist position for the given user, or nil if not waitlisted.
-    func waitlistPosition(of userId: UUID?) -> Int? {
-        guard let userId else { return nil }
-        let ordered = reservations
-            .filter { $0.status == "waitlist" }
-            .sorted { ($0.createdAt ?? .distantFuture) < ($1.createdAt ?? .distantFuture) }
-        guard let index = ordered.firstIndex(where: { $0.playerId == userId }) else { return nil }
-        return index + 1
-    }
-
     // MARK: - Display labels
 
     var skillLabel: String {
@@ -195,9 +183,6 @@ struct Match: Codable, Identifiable, Hashable {
 /// A change in the current user's roster standing between two loads. Pure and
 /// view-agnostic so the realtime diff can be unit-tested in isolation.
 enum RosterPromotion: Equatable {
-    /// waitlist → pending_payment: a spot opened; the player must claim + pay by the
-    /// deadline. Fires the claim banner + notification.
-    case promotedToClaim(matchId: UUID, deadline: Date?)
     /// pending_payment → confirmed: the claim payment landed. This is the celebration.
     case claimConfirmed(matchId: UUID)
 
@@ -218,8 +203,6 @@ enum RosterPromotion: Equatable {
         for match in current {
             guard let newStatus = match.myStatus(userId) else { continue }
             switch (previousStatus[match.id], newStatus) {
-            case ("waitlist", "pending_payment"):
-                events.append(.promotedToClaim(matchId: match.id, deadline: match.claimDeadline(for: userId)))
             case ("pending_payment", "confirmed"):
                 events.append(.claimConfirmed(matchId: match.id))
             default:
