@@ -173,3 +173,24 @@ Deno.test("checkout rejects a stale amount, snapshot, or version", () => {
   );
   assertEquals(pricingQuoteMatches({ ...current, version: 1 }, current), false);
 });
+
+Deno.test("checkout accepts an uppercase UUID snapshot id from iOS", () => {
+  const current = {
+    amountCents: 2_299,
+    snapshotId: "cc2db1b1-875e-406f-9bca-28d915597263",
+    version: 1,
+  };
+  const fromSwift = {
+    ...current,
+    snapshotId: "CC2DB1B1-875E-406F-9BCA-28D915597263",
+  };
+
+  assertEquals(pricingQuoteMatches(fromSwift, current), true);
+  assertEquals(
+    pricingQuoteMatches(
+      { ...fromSwift, snapshotId: "861227FA-2D7A-4442-83F6-1C43759E7B7F" },
+      current,
+    ),
+    false,
+  );
+});

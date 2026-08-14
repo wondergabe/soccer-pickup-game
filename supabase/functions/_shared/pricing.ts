@@ -55,8 +55,16 @@ export function pricingQuoteMatches(
   current: PricingQuoteIdentity,
 ): boolean {
   return expected.amountCents === current.amountCents &&
-    expected.snapshotId === current.snapshotId &&
+    sameSnapshotId(expected.snapshotId, current.snapshotId) &&
     expected.version === current.version;
+}
+
+/// Snapshot ids are UUIDs, and a UUID's canonical text form is case-insensitive:
+/// Postgres renders it lowercase while Foundation's `UUID.uuidString` renders it
+/// uppercase. Comparing the raw strings rejects every iOS checkout as stale, so
+/// fold case before comparing.
+function sameSnapshotId(expected: string, current: string): boolean {
+  return expected.toLowerCase() === current.toLowerCase();
 }
 
 export function minimumPaidPlayers(
