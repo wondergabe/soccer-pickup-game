@@ -64,7 +64,7 @@ struct MatchUrgencyTests {
     }
 
     @Test func labels_readWarmlyAndPluralize() {
-        #expect(MatchUrgency.full.label == "Full · waitlist open")
+        #expect(MatchUrgency.full.label == "Full")
         #expect(MatchUrgency.lastSpot.label == "Last spot!")
         #expect(MatchUrgency.almostFull(spotsLeft: 2).label == "Only 2 spots left")
         #expect(MatchUrgency.needsPlayers(remaining: 1).label == "1 more to lock it in")

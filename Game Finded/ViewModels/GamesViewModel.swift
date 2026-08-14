@@ -439,8 +439,8 @@ final class GamesViewModel {
     }
 
     /// Subscribes to reservation changes so spots-left / rosters update live.
-    /// Any insert/update/delete (someone joins, leaves, or gets promoted off the
-    /// waitlist) triggers a refresh. Safe to call repeatedly — only starts once.
+    /// Any insert/update/delete (someone joins or leaves) triggers a refresh.
+    /// Safe to call repeatedly — only starts once.
     func startRealtime() {
         guard !realtimeStarted else { return }
         realtimeStarted = true
@@ -488,9 +488,16 @@ final class GamesViewModel {
             actionError = message
             return false
         }
-        let joiningWaitlist = match.isFull
+        // A full game is closed. There is no waitlist to fall back to, so this is a
+        // dead end rather than a second path in.
+        if match.isFull {
+            Haptics.warning()
+            actionError = "This game is full."
+            joinStates[match.id] = .failed(actionError ?? "")
+            return false
+        }
 
-        if !joiningWaitlist, !match.hasAuthoritativePrice {
+        if !match.hasAuthoritativePrice {
             Haptics.warning()
             actionError = "The price for this game is unavailable. Refresh before joining."
             joinStates[match.id] = .failed(actionError ?? "")
@@ -498,32 +505,23 @@ final class GamesViewModel {
         }
 
         do {
-            if joiningWaitlist {
-                joinStates[match.id] = .confirmingReservation
-                try await matchService.joinWaitlist(matchId: match.id, position: position, note: note)
-            } else {
-                guard let quote = PaymentQuote(match: match) else { throw PaymentError.priceChanged }
-                try await payments.payAndJoin(
-                    matchId: match.id,
-                    quote: quote,
-                    position: position,
-                    note: note,
-                    onProgress: { [weak self] progress in
-                        guard let self else { return }
-                        switch progress {
-                        case .creatingPayment: self.joinStates[match.id] = .creatingPayment
-                        case .awaitingPayment: self.joinStates[match.id] = .awaitingPayment
-                        case .confirmingReservation: self.joinStates[match.id] = .confirmingReservation
-                        }
+            guard let quote = PaymentQuote(match: match) else { throw PaymentError.priceChanged }
+            try await payments.payAndJoin(
+                matchId: match.id,
+                quote: quote,
+                position: position,
+                note: note,
+                onProgress: { [weak self] progress in
+                    guard let self else { return }
+                    switch progress {
+                    case .creatingPayment: self.joinStates[match.id] = .creatingPayment
+                    case .awaitingPayment: self.joinStates[match.id] = .awaitingPayment
+                    case .confirmingReservation: self.joinStates[match.id] = .confirmingReservation
                     }
-                )
-            }
-            if joiningWaitlist {
-                Haptics.success()
-            } else {
-                HapticEngine.shared.playJoin()
-                await scheduleReminders(for: match)
-            }
+                }
+            )
+            HapticEngine.shared.playJoin()
+            await scheduleReminders(for: match)
             await load()
             joinStates[match.id] = .confirmed
             return true
@@ -730,9 +728,9 @@ final class GamesViewModel {
         match.isPaid && !match.isHosted(by: currentUserId)
     }
 
-    // MARK: - Pending-payment claim (promoted off the waitlist)
+    // MARK: - Pending-payment claim (an unpaid hold during checkout)
 
-    /// The pay-by deadline if the current user holds a promoted, unpaid spot.
+    /// The pay-by deadline if the current user holds an unpaid claimed spot.
     func claimDeadline(for match: Match) -> Date? { match.claimDeadline(for: currentUserId) }
 
     /// When the current user joined — anchors the grace-window undo affordance.
@@ -786,39 +784,16 @@ final class GamesViewModel {
 
     // MARK: - Realtime promotion diffing
 
-    /// Match ids we've already scheduled a claim notification for, so a promotion
-    /// notifies exactly once even across repeated reloads.
-    private var claimNotified: Set<UUID> = []
-
     /// Diffs the user's roster status across a reload and reacts to promotions:
-    /// waitlist→pending_payment surfaces the claim nudge (banner is state-driven; a
-    /// one-shot notification + gentle tap here); a flip to confirmed celebrates.
+    /// a flip from an unpaid claim to confirmed means the payment landed.
     private func processPromotions(previous: [Match], current: [Match]) async {
         for event in RosterPromotion.events(previous: previous, current: current, userId: currentUserId) {
             switch event {
-            case let .promotedToClaim(matchId, deadline):
-                await notifyClaim(matchId: matchId, deadline: deadline)
-                Haptics.tap()
             case .claimConfirmed:
                 // The spot is truly yours now — celebrate.
                 HapticEngine.shared.playJoin()
             }
         }
-    }
-
-    /// Schedules the "a spot opened" claim notification once per promotion.
-    private func notifyClaim(matchId: UUID, deadline: Date?) async {
-        guard !claimNotified.contains(matchId) else { return }
-        claimNotified.insert(matchId)
-        let by = deadline.map { " by \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
-        await notifications.scheduleGameReminder(
-            id: "claim-\(matchId.uuidString)",
-            title: "A spot opened",
-            body: "A spot opened — claim it\(by).",
-            // Fire promptly; the deadline itself lives in the body copy.
-            at: Date().addingTimeInterval(2),
-            matchId: matchId
-        )
     }
 
     /// Schedules the existing logistics reminder plus a second prompt fifteen

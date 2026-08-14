@@ -12,7 +12,7 @@ import SwiftUI
 struct MyGamesView: View {
     let viewModel: GamesViewModel
 
-    /// Games the user is hosting, confirmed in, or waitlisted for.
+    /// Games the user is hosting or confirmed in.
     private var mine: [Match] {
         viewModel.matches.filter {
             $0.isHosted(by: viewModel.currentUserId) || $0.isJoined(by: viewModel.currentUserId)

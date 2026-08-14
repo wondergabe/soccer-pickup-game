@@ -277,11 +277,10 @@ struct MatchCard: View {
     }
 
     /// The viewer's own standing — never the plain "Full" game state, which the
-    /// urgency pill ("Full · waitlist open") already covers with more useful copy.
+    /// urgency pill already covers.
     private var personalStatus: (text: String, tint: Color, systemImage: String)? {
         if match.isHosted(by: currentUserId) { return ("Hosting", .secondary, "flag.fill") }
         if match.isConfirmed(by: currentUserId) { return ("Joined", Brand.primary, "checkmark.circle.fill") }
-        if match.isWaitlisted(by: currentUserId) { return ("Waitlist", .orange, "hourglass") }
         return nil
     }
 }

@@ -37,7 +37,7 @@ extension LegalDocumentText {
     **\(AppLegal.entityName)** ("kickr," "we," "us," or "our")
 
     **Effective Date:** July 26, 2026
-    **Last Updated:** July 26, 2026
+    **Last Updated:** August 14, 2026
 
     ---
 
@@ -89,7 +89,7 @@ extension LegalDocumentText {
     |---|---|---|
     | **Account and identity** | Name, display name, email address, password or — if you use Sign in with Apple — an Apple authentication token and the email or private relay address you chose, profile photo | To create and secure your account, verify eligibility, and identify you to other Players |
     | **Profile and preferences** | Preferred position, short bio, preferred playing days and times, favorited facilities, self-reported skill level | To surface relevant games and to fill in your join requests |
-    | **Booking information** | Games you view, join, waitlist, or cancel; attendance history; games played and hosted | To operate rosters, minimums, waitlists, and the reliability features described in our Terms |
+    | **Booking information** | Games you view, join, or cancel; attendance history; games played and hosted | To operate rosters, minimums, and the reliability features described in our Terms |
     | **Payment information** | Transaction identifiers, amounts, currency, payment status, refund records, and dispute status supplied by Stripe | To charge you for a spot, issue refunds, and resolve disputes and chargebacks |
     | **Host and Facility information** | Contact phone number, city or postal code, hosting experience and intended frequency, venue name and address, field details and availability | To validate host eligibility, list games and venues, and reach you about a game |
     | **Communications** | Notes attached to a join request, support emails, ratings and reviews of Hosts | To operate bookings, provide support, and enforce our conduct rules |
@@ -120,7 +120,7 @@ extension LegalDocumentText {
 
     We use personal information for the following purposes:
 
-    1. **To provide the Services** — create your account, show you nearby games, reserve your spot, run rosters and waitlists, apply the minimum-to-play threshold, cancel games that do not fill, and issue refunds.
+    1. **To provide the Services** — create your account, show you nearby games, reserve your spot, run rosters, apply the minimum-to-play threshold, cancel games that do not fill, and issue refunds.
     2. **To process player payments** — charge the disclosed all-in price, handle refunds, reversals, and chargebacks, and reconcile the consumer ledger. Facility invoices are handled under separate partner agreements; the standard Host benefit is a complimentary playing spot rather than a cash payout.
     3. **To send you booking messages** — confirmations, reminders, roster changes, and cancellation notices.
     4. **To keep games reliable and safe** — apply our no-show, late-cancellation, and conduct policies; investigate reports; and suspend or remove accounts that violate our Terms.

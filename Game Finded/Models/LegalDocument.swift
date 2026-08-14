@@ -44,10 +44,14 @@ enum LegalDocument: String, CaseIterable, Identifiable, Codable {
     }
 
     /// Wording identifier recorded with acceptance of the signup documents.
+    /// Bumped per document, so amending one does not relabel the others.
     var version: String {
         switch self {
-        case .termsOfService, .privacyPolicy, .refundPolicy,
-             .communityStandards, .safetyGuidelines:
+        // Amended 2026-08-14: the waitlist was removed from the product, so the
+        // Terms clause describing it and the Privacy references to it are gone.
+        case .termsOfService, .privacyPolicy:
+            "2026-08-14"
+        case .refundPolicy, .communityStandards, .safetyGuidelines:
             "2026-07-26"
         }
     }
@@ -61,7 +65,12 @@ enum LegalDocument: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    var lastUpdatedDate: String { "July 26, 2026" }
+    var lastUpdatedDate: String {
+        switch self {
+        case .termsOfService, .privacyPolicy: "August 14, 2026"
+        case .refundPolicy, .communityStandards, .safetyGuidelines: "July 26, 2026"
+        }
+    }
 
     /// Canonical web copy. The in-app reader is the primary surface, but the URL
     /// is what we link from emails, App Store Connect, and share sheets — and

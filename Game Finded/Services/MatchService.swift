@@ -70,19 +70,6 @@ struct MatchService: MatchServicing {
             .execute()
     }
 
-    /// Joins a full game's waitlist without charging. The RPC locks capacity and
-    /// rejects the request if a spot reopened, preventing an unpaid reservation
-    /// from being confirmed during a race.
-    func joinWaitlist(matchId: UUID, position: PlayerPosition, note: String?) async throws {
-        try await client
-            .rpc("join_match_waitlist", params: WaitlistParams(
-                p_match_id: matchId,
-                p_position: position.rawValue,
-                p_note: note
-            ))
-            .execute()
-    }
-
     /// Host-only: cancel a game. Routes through the `cancel-match` Edge function so
     /// every confirmed payer is refunded 100% via Stripe BEFORE the match is
     /// cancelled and the slot freed (SQL can't call Stripe, so cancellation can't be
@@ -152,12 +139,6 @@ struct MatchService: MatchServicing {
             try c.encode(p_min_players, forKey: .p_min_players)
             try c.encode(p_description, forKey: .p_description)
         }
-    }
-
-    private struct WaitlistParams: Encodable {
-        let p_match_id: UUID
-        let p_position: String
-        let p_note: String?
     }
 
     private struct CancelRequest: Encodable {

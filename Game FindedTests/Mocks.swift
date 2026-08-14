@@ -126,7 +126,7 @@ enum Fixtures {
                         cleanSheet: cleanSheet, match: match)
     }
 
-    /// A roster entry for the given player. `status` may be confirmed / waitlist /
+    /// A roster entry for the given player. `status` may be confirmed /
     /// pending_payment; `paymentDeadline` matters only for the last.
     static func reservation(playerId: UUID, status: String = "confirmed",
                             createdAt: Date = Date(), paymentDeadline: Date? = nil) -> RosterEntry {
@@ -184,7 +184,7 @@ enum Fixtures {
 
     static func match(id: UUID = UUID(), startInHours: Double = 24, confirmedUser: UUID? = nil,
                       confirmedCount: Int = 0,
-                      pendingUser: UUID? = nil, waitlistUser: UUID? = nil,
+                      pendingUser: UUID? = nil,
                       joinedAt: Date? = nil, paymentDeadline: Date? = nil,
                       latitude: Double? = nil, longitude: Double? = nil,
                       basePrice: Double = 0, skillLevel: String = "all",
@@ -211,11 +211,6 @@ enum Fixtures {
             roster.append(RosterEntry(playerId: user, status: "pending_payment",
                                       createdAt: joinedAt ?? Date(), position: .midfield, note: nil,
                                       paymentDeadline: paymentDeadline))
-        }
-        if let user = waitlistUser {
-            roster.append(RosterEntry(playerId: user, status: "waitlist",
-                                      createdAt: joinedAt ?? Date(), position: .midfield, note: nil,
-                                      paymentDeadline: nil))
         }
         let retailCents = pricePerPlayerCents ?? 1_499
         return Match(
@@ -245,7 +240,6 @@ final class MockMatchService: MatchServicing {
     var mutationError: Error?
 
     private(set) var hostCallCount = 0
-    private(set) var joinWaitlistCallCount = 0
     private(set) var leaveCallCount = 0
     private(set) var cancelCallCount = 0
     private(set) var updateCallCount = 0
@@ -253,9 +247,6 @@ final class MockMatchService: MatchServicing {
     func fetchOpenMatches() async throws -> [Match] { try openMatchesResult.get() }
     func hostMatch(slotId: UUID, skillLevel: String, genderMix: String, playerCap: Int, minPlayers: Int, description: String?) async throws {
         if let mutationError { throw mutationError }; hostCallCount += 1
-    }
-    func joinWaitlist(matchId: UUID, position: PlayerPosition, note: String?) async throws {
-        if let mutationError { throw mutationError }; joinWaitlistCallCount += 1
     }
     func leave(matchId: UUID) async throws {
         if let mutationError { throw mutationError }; leaveCallCount += 1
