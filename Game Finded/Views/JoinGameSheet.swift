@@ -53,6 +53,10 @@ struct JoinGameSheet: View {
                     review
                 }
             }
+            // Without the brand canvas the white `.card()` surfaces sit on the
+            // system's white sheet background and read as flat panels, unlike
+            // every other card screen in the app.
+            .background(Brand.background.ignoresSafeArea())
             .navigationTitle(completed ? (isWaitlist ? "Waitlist joined" : "You’re in!") : sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

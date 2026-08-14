@@ -583,6 +583,31 @@ final class GamesViewModel {
         joinStates[matchId] = .idle
     }
 
+    /// Restores the feed's original one-tap join only when the player has already
+    /// chosen a default position and this feed load verified live availability/pricing.
+    func quickJoinEligible(_ match: Match) -> Bool {
+        guard hasVerifiedLatest, case .loaded = state else { return false }
+        guard prefs.defaultPosition != nil else { return false }
+        switch joinState(for: match.id) {
+        case .creatingPayment, .awaitingPayment, .confirmingReservation, .paymentPending, .confirmed:
+            return false
+        case .idle, .reviewing, .failed:
+            break
+        }
+        return match.hasAuthoritativePrice
+            && match.spotsLeft > 0
+            && !match.isJoined(by: currentUserId)
+            && !match.isHosted(by: currentUserId)
+    }
+
+    /// Uses the same payment-ledger and price-verification flow as Review & Pay;
+    /// Quick Join changes only the interaction, never the checkout guarantees.
+    @discardableResult
+    func quickJoin(_ match: Match) async -> Bool {
+        guard quickJoinEligible(match), let position = prefs.defaultPosition else { return false }
+        return await join(match, position: position, note: prefs.defaultNote)
+    }
+
     /// Saves the canonical default in the Supabase profile; no app-owned persistence.
     func rememberDefaultPosition(_ position: PlayerPosition) async {
         var updated = prefs

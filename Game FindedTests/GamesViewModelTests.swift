@@ -704,6 +704,50 @@ struct GamesViewModelTests {
 
     // MARK: Default position writes to Supabase
 
+    @Test func quickJoin_usesSavedPositionAndNoteThroughVerifiedPaymentFlow() async {
+        let game = Fixtures.match(basePrice: 180)
+        let match = MockMatchService()
+        match.openMatchesResult = .success([game])
+        let payments = MockPaymentService()
+        let profile = MockProfileService()
+        profile.myProfileResult = .success(
+            Fixtures.profile(prefs: Fixtures.playerPrefs(
+                defaultPosition: "gk",
+                defaultNote: "Blue jersey"
+            ))
+        )
+        let vm = makeVM(match: match, profile: profile, payments: payments)
+
+        await vm.load()
+        #expect(vm.quickJoinEligible(game))
+        let joined = await vm.quickJoin(game)
+
+        #expect(joined)
+        #expect(!vm.quickJoinEligible(game))
+        #expect(payments.payAndJoinCallCount == 1)
+        #expect(payments.lastArgs?.position == "gk")
+        #expect(payments.lastArgs?.note == "Blue jersey")
+    }
+
+    @Test func quickJoin_isHiddenWithoutSavedPosition() async {
+        let game = Fixtures.match(basePrice: 180)
+        let match = MockMatchService()
+        match.openMatchesResult = .success([game])
+        let profile = MockProfileService()
+        profile.myProfileResult = .success(
+            Fixtures.profile(prefs: Fixtures.playerPrefs(defaultPosition: nil))
+        )
+        let payments = MockPaymentService()
+        let vm = makeVM(match: match, profile: profile, payments: payments)
+
+        await vm.load()
+        let joined = await vm.quickJoin(game)
+
+        #expect(!vm.quickJoinEligible(game))
+        #expect(!joined)
+        #expect(payments.payAndJoinCallCount == 0)
+    }
+
     @Test func rememberDefaultPosition_writesPrefs() async {
         let profile = MockProfileService()
         let vm = makeVM(profile: profile)

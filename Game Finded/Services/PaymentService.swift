@@ -75,7 +75,10 @@ final class PaymentService: PaymentServicing {
                     body: CreatePaymentRequest(
                         matchId: matchId.uuidString,
                         expectedPriceCents: quote.amountCents,
-                        expectedPricingSnapshotId: quote.snapshotId.uuidString,
+                        // Lowercased to match Postgres' UUID text form. The server
+                        // folds case too, but sending the canonical form keeps the
+                        // stale-quote check honest against older deployments.
+                        expectedPricingSnapshotId: quote.snapshotId.uuidString.lowercased(),
                         expectedPricingVersion: quote.version,
                         position: position.rawValue,
                         note: note
