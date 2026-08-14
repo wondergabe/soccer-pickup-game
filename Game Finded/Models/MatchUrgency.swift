@@ -69,7 +69,8 @@ nonisolated enum MatchUrgency: Equatable {
     /// An SF Symbol that reinforces the copy, or nil for the calm state.
     var systemImage: String? {
         switch self {
-        case .full:         "hourglass"
+        // Not an hourglass: nothing is pending. The game is closed.
+        case .full:         "person.2.slash"
         case .lastSpot:     "bolt.fill"
         case .almostFull:   "flame.fill"
         case .needsPlayers: "person.badge.plus"
